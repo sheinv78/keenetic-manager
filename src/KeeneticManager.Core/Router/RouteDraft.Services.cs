@@ -142,6 +142,43 @@ public sealed partial class RouteDraft
         return new(prepared.Count, null);
     }
 
+    public bool CanDropBinding(int line, ServiceProfile profile) =>
+        Import == null && !changes.ContainsKey(line) && rows.TryGetValue(line, out var route) &&
+        route.Network != "0.0.0.0/0" && !ambiguous.Contains(route.Network) &&
+        IsInterface(route.Fields.Exit) && route.Fields.Exit != "reject" &&
+        (Address == null || Interfaces.Contains(route.Fields.Exit)) && route.Fields.Options is "" or "auto" &&
+        Owners(route).Contains(profile.Name) && !profile.Overlaps(IPNetwork.Parse(route.Network));
+
+    public ServicePlanResult StageDroppedBindings(IReadOnlyCollection<AssignedProfile> assignments,
+        IReadOnlyCollection<(int Line, string Owner)> selected)
+    {
+        var profiles = assignments.ToDictionary(a => a.Name, a => a.Profile, StringComparer.Ordinal);
+        var prepared = new List<RouteChange>();
+        var pending = changes.Values.Select(c => IPNetwork.Parse(c.Route.Network)).ToArray();
+        foreach (var group in selected.Distinct().GroupBy(item => item.Line))
+        {
+            if (!rows.TryGetValue(group.Key, out var route)) return new(0, $"#{group.Key}");
+            var removed = group.Select(item => item.Owner).ToHashSet(StringComparer.Ordinal);
+            if (removed.Any(owner => !profiles.TryGetValue(owner, out var profile) || !CanDropBinding(route.Line, profile)))
+                return new(0, route.Network);
+            var network = IPNetwork.Parse(route.Network);
+            if (pending.Any(other => network.Contains(other.BaseAddress) || other.Contains(network.BaseAddress)))
+                return new(0, route.Network);
+            var remaining = Owners(route).Except(removed).Order(StringComparer.Ordinal).ToArray();
+            if (remaining.Length == 0 && profiles.Values.Any(profile => profile.Overlaps(network)))
+                return new(0, route.Network);
+
+            var parameters = remaining.Length == 0 ? null : route.Fields.Exit +
+                (route.Fields.Options.Length == 0 ? "" : " " + route.Fields.Options) +
+                " !" + RouteFields.OwnerPrefix + string.Join('+', remaining);
+            var revisions = removed.ToDictionary(owner => owner, owner => profiles[owner].Fingerprint);
+            prepared.Add(new RouteChange(route, parameters == null ? null : route.Fields.Exit,
+                serviceParameters: parameters, sources: revisions));
+        }
+        foreach (var change in prepared) changes.Add(change.Route.Line, change);
+        return new(prepared.Count, null);
+    }
+
     public ServicePlanResult StageServiceRemoval(string name, string target)
     {
         if (Import != null) return new(0, Import.Name);

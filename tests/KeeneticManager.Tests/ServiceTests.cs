@@ -336,6 +336,32 @@ public class ServiceTests
         Assert.Equal(profile.Fingerprint, Assert.Single(empty.Changes).Sources!["Work"]);
     }
 
+    [Fact]
+    public async Task Removing_stale_bindings_preserves_shared_routes_and_refuses_partial_or_new_demand()
+    {
+        const string shared = "ip route 192.0.2.0/24 Wireguard0 auto !KM:Work+Calls";
+        const string exclusive = "ip route 203.0.113.1/32 Wireguard0 !KM:Work";
+        const string partial = "ip route 198.51.100.0/24 Wireguard0 !KM:Work";
+        const string manual = "ip route 192.0.2.7/32 ISP !Manual";
+        var config = string.Join('\n', Baseline, shared, exclusive, partial, manual);
+        var plan = new RouteDraft(Address, config);
+        var work = new AssignedProfile(ServiceProfile.FromNetworks("Work", "198.51.100.0/25"), "Wireguard0");
+        var newOwner = new AssignedProfile(ServiceProfile.FromNetworks("New", "203.0.113.1"), "ISP");
+        Assert.Equal(0, plan.StageDroppedBindings([work], [(4, "Work"), (6, "Work")]).Added);
+        Assert.Equal(0, plan.StageDroppedBindings([work, newOwner], [(4, "Work"), (5, "Work")]).Added);
+        Assert.Empty(plan.Changes);
+        Assert.Equal(2, plan.StageDroppedBindings([work], [(4, "Work"), (5, "Work")]).Added);
+        var router = new ServiceApplyHandler(config);
+        using var client = new RouterClient(Address, router);
+        var saved = await client.ApplyRoutesAsync(plan, null, default);
+        Assert.Contains("ip route 192.0.2.0/24 Wireguard0 auto !KM:Calls", saved);
+        Assert.DoesNotContain(exclusive, saved);
+        Assert.Contains(partial, saved);
+        Assert.Contains(manual, saved);
+        Assert.Equal(new[] { "no ip route 192.0.2.0/24 Wireguard0", "ip route 192.0.2.0/24 Wireguard0 auto !KM:Calls",
+            "no ip route 203.0.113.1/32 Wireguard0", "system configuration save" }, router.Commands);
+    }
+
     private sealed class ServiceApplyHandler(string baseline) : HttpMessageHandler
     {
         public string Saved { get; private set; } = baseline;

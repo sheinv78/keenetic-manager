@@ -5,6 +5,8 @@ namespace KeeneticManager.Desktop;
 
 public sealed record ComparisonRangeRow(string Network, string Description, bool Selectable);
 
+public sealed record DroppedBindingRow(int Line, string Owner, string Description, bool Selectable);
+
 public partial class MainWindow
 {
     private readonly Dictionary<string, AssignedProfile> assignments = new(StringComparer.Ordinal);
@@ -21,6 +23,21 @@ public partial class MainWindow
     private void InitializeProfileComparison()
     {
         ComparisonResults.SelectionChanged += (_, _) => UpdateComparisonAction();
+        DroppedRangesList.SelectionChanged += (_, _) => UpdateComparisonAction();
+        StageDroppedBindings.Click += (_, _) =>
+        {
+            UpdateComparisonAction();
+            if (!StageDroppedBindings.IsEnabled || VisiblePlan is not { } plan || !ReferenceEquals(plan.Report, report)) return;
+            var keys = DroppedRangesList.SelectedItems!.Cast<DroppedBindingRow>().Select(r => (r.Line, r.Owner)).ToArray();
+            var result = plan.StageDroppedBindings(assignments.Values.ToArray(), keys);
+            comparisonConflict = result.Conflict;
+            if (result.Added == 0) RenderProfileComparison();
+            else
+            {
+                DroppedRangesList.SelectedItems!.Clear();
+                OpenDraft();
+            }
+        };
         StageComparisonRanges.Click += (_, _) => StageComparisonSelection();
         AddComparisonProfile.Click += (_, _) =>
         {
@@ -85,10 +102,12 @@ public partial class MainWindow
     private void UpdateComparisonAction()
     {
         var selected = ComparisonResults.SelectedItems;
-        StageComparisonRanges.IsEnabled = VisiblePlan is { Import: null } && !comparingProfiles &&
+        bool editable = VisiblePlan is { Import: null } && !comparingProfiles &&
             !openingFile && connectionCancellation == null && applyCancellation == null &&
-            (fileCommentPlan != null || connected && session != null) &&
-            selected is { Count: > 0 } && selected.Cast<ComparisonRangeRow>().All(row => row.Selectable);
+            (fileCommentPlan != null || connected && session != null);
+        StageDroppedBindings.IsEnabled = editable && DroppedRangesList.SelectedItems is { Count: > 0 } bindings &&
+            bindings.Cast<DroppedBindingRow>().All(row => row.Selectable);
+        StageComparisonRanges.IsEnabled = editable && selected is { Count: > 0 } && selected.Cast<ComparisonRangeRow>().All(row => row.Selectable);
     }
 
     private void StageComparisonSelection()
@@ -104,6 +123,30 @@ public partial class MainWindow
             OpenDraft();
         }
         else RenderProfileComparison();
+    }
+
+    private DroppedBindingRow[] DescribeDroppedBindings()
+    {
+        var parts = from range in droppedRanges
+                    from source in range.Sources
+                    from owner in source.Fields.ServiceOwners().Intersect(range.DroppedOwners)
+                    group range by (Source: source, Owner: owner);
+        return parts.Select(binding =>
+        {
+            var (source, owner) = binding.Key;
+            var profile = assignments[owner].Profile;
+            bool partial = profile.CoveredAddresses(System.Net.IPNetwork.Parse(source.Network)) > 0;
+            bool selectable = VisiblePlan?.CanDropBinding(source.Line, profile) == true;
+            var detail = binding.Select(range => range.Network + " · " +
+                (range.RetainedOwners.Count == 0 ? T("NoRetainedOwners") :
+                    string.Format(culture, T("RetainedOwners"), string.Join(", ", range.RetainedOwners))) +
+                (range.Requested.Count == 0 ? "" : "\n" + string.Format(culture, T("RequestedBindings"),
+                    string.Join(", ", range.Requested.Select(a => $"{a.Name} → {a.Exit}")))));
+            var description = $"#{source.Line} · {source.Network} · {source.Parameters}\n" +
+                string.Format(culture, T("DroppedOwners"), owner) + "\n" +
+                (partial ? T("PartialBindingPreview") + "\n" : "") + string.Join("\n", detail);
+            return new DroppedBindingRow(source.Line, owner, description, selectable);
+        }).ToArray();
     }
 
     private void RenderProfileComparison()
@@ -123,14 +166,7 @@ public partial class MainWindow
             comparisonLanguage = culture.Name;
             DroppedRangesHeading.IsVisible = DroppedRangesList.IsVisible = droppedRanges.Count > 0;
             DroppedRangesHeading.Text = T("DroppedRangesHeading");
-            DroppedRangesList.ItemsSource = droppedRanges.Select(r =>
-                $"{r.Network} · {r.Exit}\n" +
-                string.Format(culture, T("DroppedOwners"), string.Join(", ", r.DroppedOwners)) + "\n" +
-                (r.RetainedOwners.Count == 0 ? T("NoRetainedOwners") :
-                    string.Format(culture, T("RetainedOwners"), string.Join(", ", r.RetainedOwners))) + "\n" +
-                (r.Requested.Count == 0 ? "" : string.Format(culture, T("RequestedBindings"),
-                    string.Join(", ", r.Requested.Select(a => $"{a.Name} → {a.Exit}"))) + "\n") +
-                string.Join("\n", r.Sources.Select(s => $"#{s.Line} · {s.Network} · {s.Parameters}"))).ToArray();
+            DroppedRangesList.ItemsSource = DescribeDroppedBindings();
             var pending = VisiblePlan?.Changes.Where(c => c.IsAddition).Select(c => c.Route.Network).ToHashSet() ?? [];
             ComparisonResults.ItemsSource = profileDifferences?.Select(row => new ComparisonRangeRow(row.Network,
                 (pending.Contains(row.Network) ? T("Planned") + " · " : "") + $"{row.Network} · {T("Difference" + row.Difference)}\n" +
@@ -138,6 +174,8 @@ public partial class MainWindow
                 (row.Saved.Count == 0 ? "" : "\n" + string.Join("\n", row.Saved.Select(r =>
                     $"#{r.Line} · {r.Network} · {r.Parameters}"))), row.NeedsDedicatedRoute && !pending.Contains(row.Network))).ToArray();
         }
+        StageDroppedBindings.IsVisible = droppedRanges.Count > 0;
+        StageDroppedBindings.Content = T("StageDroppedBindings");
         StageComparisonRanges.Content = T("StageComparisonRanges");
         StageComparisonRanges.IsVisible = profileDifferences != null;
         ComparisonStageMessage.IsVisible = comparisonConflict != null;

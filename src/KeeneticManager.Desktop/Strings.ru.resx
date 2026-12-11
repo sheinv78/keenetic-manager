@@ -251,4 +251,6 @@
   <data name="RetainedOwners"><value>Сохраняют привязку на этом выходе: {0}</value></data>
   <data name="NoRetainedOwners"><value>Других сохраняемых привязок на этом выходе нет.</value></data>
   <data name="RequestedBindings"><value>Требуется загруженным профилям: {0}</value></data>
+  <data name="StageDroppedBindings"><value>В план: убрать выбранные привязки</value></data>
+  <data name="PartialBindingPreview"><value>Покрытие частичное: для разделения исходного маршрута нужен отдельный план. Выпавшие диапазоны:</value></data>
 </root>
