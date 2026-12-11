@@ -14,6 +14,7 @@ public partial class MainWindow
     private IReadOnlyList<ProfileRange>? profileDifferences;
     private IReadOnlyList<ProfileRange>? displayedDifferences;
     private string? comparisonLanguage;
+    private IReadOnlyList<DroppedProfileRange> droppedRanges = [];
 
     private string? comparisonConflict;
 
@@ -51,6 +52,7 @@ public partial class MainWindow
         comparisonConflict = null;
         comparisonRevision++;
         profileDifferences = null;
+        droppedRanges = [];
         ComparisonProfiles.ItemsSource = assignments.Values.OrderBy(a => a.Name).ToArray();
         RenderProfileComparison();
     }
@@ -65,8 +67,13 @@ public partial class MainWindow
         RenderProfileComparison();
         try
         {
-            var rows = await Task.Run(() => ProfileRouteComparison.Compare(snapshot, selected));
-            if (revision == comparisonRevision && ReferenceEquals(report, snapshot)) profileDifferences = rows;
+            var compared = await Task.Run(() => (Routes: ProfileRouteComparison.Compare(snapshot, selected),
+                Dropped: ProfileRouteComparison.FindDroppedRanges(snapshot, selected)));
+            if (revision == comparisonRevision && ReferenceEquals(report, snapshot))
+            {
+                profileDifferences = compared.Routes;
+                droppedRanges = compared.Dropped;
+            }
         }
         finally
         {
@@ -114,6 +121,16 @@ public partial class MainWindow
         {
             displayedDifferences = profileDifferences;
             comparisonLanguage = culture.Name;
+            DroppedRangesHeading.IsVisible = DroppedRangesList.IsVisible = droppedRanges.Count > 0;
+            DroppedRangesHeading.Text = T("DroppedRangesHeading");
+            DroppedRangesList.ItemsSource = droppedRanges.Select(r =>
+                $"{r.Network} · {r.Exit}\n" +
+                string.Format(culture, T("DroppedOwners"), string.Join(", ", r.DroppedOwners)) + "\n" +
+                (r.RetainedOwners.Count == 0 ? T("NoRetainedOwners") :
+                    string.Format(culture, T("RetainedOwners"), string.Join(", ", r.RetainedOwners))) + "\n" +
+                (r.Requested.Count == 0 ? "" : string.Format(culture, T("RequestedBindings"),
+                    string.Join(", ", r.Requested.Select(a => $"{a.Name} → {a.Exit}"))) + "\n") +
+                string.Join("\n", r.Sources.Select(s => $"#{s.Line} · {s.Network} · {s.Parameters}"))).ToArray();
             var pending = VisiblePlan?.Changes.Where(c => c.IsAddition).Select(c => c.Route.Network).ToHashSet() ?? [];
             ComparisonResults.ItemsSource = profileDifferences?.Select(row => new ComparisonRangeRow(row.Network,
                 (pending.Contains(row.Network) ? T("Planned") + " · " : "") + $"{row.Network} · {T("Difference" + row.Difference)}\n" +

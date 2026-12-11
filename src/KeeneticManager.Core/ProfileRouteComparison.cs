@@ -15,6 +15,9 @@ public sealed record ProfileRange(string Network, IReadOnlyList<AssignedProfile>
     public bool NeedsDedicatedRoute => Difference is CoverageDifference.Missing or CoverageDifference.DefaultOnly;
 }
 
+public sealed record DroppedProfileRange(string Network, string Exit, IReadOnlyList<string> DroppedOwners,
+    IReadOnlyList<string> RetainedOwners, IReadOnlyList<AssignedProfile> Requested, IReadOnlyList<StaticRoute> Sources);
+
 public static class ProfileRouteComparison
 {
     private sealed class Prefix
@@ -37,6 +40,51 @@ public static class ProfileRouteComparison
         return result;
     }
 
+    public static IReadOnlyList<DroppedProfileRange> FindDroppedRanges(RouteReport snapshot, IReadOnlyList<AssignedProfile> profiles)
+    {
+        var selected = profiles.Select(a => a.Name).ToHashSet(StringComparer.Ordinal);
+        var root = new Prefix();
+        foreach (var route in snapshot.Routes)
+        {
+            if (route.Fields.ServiceOwners().Length > 0)
+                Find(root, IPNetwork.Parse(route.Network)).Saved.Add(route);
+        }
+        foreach (var profile in profiles)
+            foreach (var network in profile.Profile.Networks)
+                Find(root, network).Desired.Add(profile);
+
+        var result = new List<DroppedProfileRange>();
+        VisitOwnership(root, 0, 0, [], [], selected, result);
+        return result;
+    }
+
+    private static void VisitOwnership(Prefix? node, uint address, int depth, IReadOnlyList<AssignedProfile> desired,
+        IReadOnlyList<StaticRoute> bindings, HashSet<string> selected, List<DroppedProfileRange> result)
+    {
+        if (node?.Desired.Count > 0) desired = desired.Concat(node.Desired).ToArray();
+        // Ownership from a broader managed prefix still matters beneath a more specific route.
+        if (node?.Saved.Count > 0) bindings = bindings.Concat(node.Saved).ToArray();
+        if (node?.Left != null || node?.Right != null)
+        {
+            VisitOwnership(node.Left, address, depth + 1, desired, bindings, selected, result);
+            VisitOwnership(node.Right, address | (1u << (31 - depth)), depth + 1, desired, bindings, selected, result);
+            return;
+        }
+
+        foreach (var group in bindings.GroupBy(r => r.Fields.Exit))
+        {
+            var owners = group.SelectMany(r => r.Fields.ServiceOwners()).Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal).ToArray();
+            var dropped = owners.Where(o => selected.Contains(o) && !desired.Any(a => a.Name == o)).ToArray();
+            if (dropped.Length == 0) continue;
+            var retained = owners.Where(o => !selected.Contains(o) || desired.Any(a => a.Name == o && a.Exit == group.Key)).ToArray();
+            result.Add(new(FormatPrefix(address, depth), group.Key, dropped, retained, desired, group.ToArray()));
+        }
+    }
+
+    private static string FormatPrefix(uint address, int depth) =>
+        $"{address >> 24}.{address >> 16 & 255}.{address >> 8 & 255}.{address & 255}/{depth}";
+
     private static Prefix Find(Prefix node, IPNetwork network)
     {
         uint address = ServiceProfile.Start(network);
@@ -54,7 +102,7 @@ public static class ProfileRouteComparison
         if (node?.Left == null && node?.Right == null)
         {
             if (desired.Count == 0) return;
-            var network = $"{address >> 24}.{address >> 16 & 255}.{address >> 8 & 255}.{address & 255}/{depth}";
+            var network = FormatPrefix(address, depth);
             result.Add(new(network, desired, saved, Classify(desired, saved)));
             return;
         }

@@ -246,4 +246,9 @@
   <data name="DifferenceProfileConflict"><value>Profiles request different exits</value></data>
   <data name="DifferenceReview"><value>Review route options or redundancy</value></data>
   <data name="StageComparisonRanges"><value>Add selected ranges to plan</value></data>
+  <data name="DroppedRangesHeading"><value>Saved KM bindings outside the updated profiles</value></data>
+  <data name="DroppedOwners"><value>No longer in profiles: {0}</value></data>
+  <data name="RetainedOwners"><value>Retain a binding on this exit: {0}</value></data>
+  <data name="NoRetainedOwners"><value>No other binding is retained on this exit.</value></data>
+  <data name="RequestedBindings"><value>Requested by loaded profiles: {0}</value></data>
 </root>

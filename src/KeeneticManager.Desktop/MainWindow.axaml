@@ -118,6 +118,8 @@
                   </DataTemplate></ListBox.ItemTemplate>
                 </ListBox>
                 <Button Name="StageComparisonRanges"/>
+                <TextBlock Name="DroppedRangesHeading" FontWeight="SemiBold" TextWrapping="Wrap" IsVisible="False"/>
+                <ListBox Name="DroppedRangesList" MaxHeight="220" IsVisible="False"/>
                 <TextBlock Name="ComparisonStageMessage" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
               </StackPanel>
             </Expander>

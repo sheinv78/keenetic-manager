@@ -246,4 +246,9 @@
   <data name="DifferenceProfileConflict"><value>Профили требуют разных выходов</value></data>
   <data name="DifferenceReview"><value>Проверить параметры или резервирование</value></data>
   <data name="StageComparisonRanges"><value>Добавить выбранные диапазоны в план</value></data>
+  <data name="DroppedRangesHeading"><value>Привязки KM в снимке за пределами обновлённых профилей</value></data>
+  <data name="DroppedOwners"><value>Больше не входят в профили: {0}</value></data>
+  <data name="RetainedOwners"><value>Сохраняют привязку на этом выходе: {0}</value></data>
+  <data name="NoRetainedOwners"><value>Других сохраняемых привязок на этом выходе нет.</value></data>
+  <data name="RequestedBindings"><value>Требуется загруженным профилям: {0}</value></data>
 </root>

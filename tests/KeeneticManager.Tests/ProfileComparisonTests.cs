@@ -55,6 +55,29 @@ public class ProfileComparisonTests
         Assert.Equal(2, result[1].Desired.Count);
     }
 
+    [Fact]
+    public void Dropped_ranges_separate_remaining_coverage_from_old_bindings_and_new_demand()
+    {
+        const string config = """
+            ip route 192.0.2.0/24 VPN !KM:Work+Unselected
+            ip route 192.0.2.128/26 VPN !KM:Calls
+            ip route 192.0.2.192/26 ISP !Manual
+            ip route 198.51.100.0/24 VPN !Work
+            ip route 203.0.113.0/24 VPN !KM:Work
+            """;
+        var snapshot = RouteReport.Read(new StringReader(config));
+        var selected = new[] { Assign("Work", "VPN", "192.0.2.0/25"), Assign("Calls", "VPN", "192.0.2.128/26"),
+            Assign("New", "ISP", "192.0.2.192/26") };
+        var rows = ProfileRouteComparison.FindDroppedRanges(snapshot, selected).ToDictionary(r => r.Network);
+        Assert.Equal(3, rows.Count);
+        Assert.Equal(new[] { "Calls", "Unselected" }, rows["192.0.2.128/26"].RetainedOwners);
+        Assert.Equal(new[] { "Work" }, rows["192.0.2.128/26"].DroppedOwners);
+        Assert.Equal(new[] { 1, 2 }, rows["192.0.2.128/26"].Sources.Select(s => s.Line));
+        Assert.Equal(new[] { "Unselected" }, rows["192.0.2.192/26"].RetainedOwners);
+        Assert.Equal(selected[2], Assert.Single(rows["192.0.2.192/26"].Requested));
+        Assert.Empty(rows["203.0.113.0/24"].RetainedOwners);
+    }
+
     [AvaloniaFact]
     public async Task File_snapshot_compares_multiple_loaded_profiles_and_invalidates_changed_selection()
     {
@@ -64,7 +87,7 @@ public class ProfileComparisonTests
         window.Show();
         try
         {
-            using var file = new MemoryStream(Encoding.UTF8.GetBytes("ip route default ISP\nip route 192.0.2.0/24 VPN"));
+            using var file = new MemoryStream(Encoding.UTF8.GetBytes("ip route default ISP\nip route 192.0.2.0/24 VPN\nip route 203.0.113.0/24 ISP !KM:Telegram+Local"));
             await window.ReadConfigurationAsync("example.txt", file);
             void Click(string name) => window.FindControl<Button>(name)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Click("ServicesPageButton");
@@ -84,6 +107,11 @@ public class ProfileComparisonTests
             Assert.Contains("Google → VPN", row);
             Assert.Contains("Telegram → ISP", row);
             Assert.Contains("#2", row);
+            var dropped = window.FindControl<ListBox>("DroppedRangesList")!;
+            string observed = Assert.IsType<string>(Assert.Single(dropped.Items));
+            Assert.Contains("203.0.113.0/24", observed);
+            Assert.Contains("Local", observed);
+            Assert.Contains("#3", observed);
             Add("Telegram", "VPN");
             Assert.Empty(results.Items);
             var assignments = window.FindControl<ListBox>("ComparisonProfiles")!;
@@ -97,6 +125,7 @@ public class ProfileComparisonTests
             using var second = new MemoryStream("ip route default ISP"u8.ToArray());
             await window.ReadConfigurationAsync("replacement.txt", second);
             Assert.Empty(assignments.Items);
+            Assert.Empty(dropped.Items);
             Assert.Empty(results.Items);
         }
         finally { window.Close(); }
