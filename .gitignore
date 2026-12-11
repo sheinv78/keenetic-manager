@@ -1,0 +1,9 @@
+bin/
+obj/
+.vs/
+*.user
+.env
+.env.*
+startup-config*.txt
+running-config*.txt
+*.conf

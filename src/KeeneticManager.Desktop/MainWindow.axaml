@@ -1,0 +1,286 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:core="using:KeeneticManager.Core" xmlns:desktop="using:KeeneticManager.Desktop"
+        xmlns:router="using:KeeneticManager.Core.Router"
+        x:Class="KeeneticManager.Desktop.MainWindow"
+        Icon="/Assets/keenetic-manager.png"
+        Title="Keenetic Manager" Width="1100" Height="700" MinWidth="720" MinHeight="440"
+        Background="#F1F5F4" RequestedThemeVariant="Light">
+  <Grid ColumnDefinitions="210,*">
+    <ThemeVariantScope RequestedThemeVariant="Dark">
+    <Border Background="#153539" Padding="18,26">
+      <ScrollViewer HorizontalScrollBarVisibility="Disabled"><StackPanel Spacing="12">
+        <TextBlock Text="Keenetic Manager" FontSize="20" FontWeight="SemiBold" Foreground="#E5EFEB" Margin="0,0,0,18"/>
+        <TextBlock Name="ConnectionState" Foreground="#BBD2CC" TextWrapping="Wrap"/>
+        <Button Name="FindButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                Background="#E5EFEB" Foreground="#153539" FontWeight="SemiBold"/>
+        <Separator Margin="0,4"/>
+        <Button Name="RouterPageButton" HorizontalAlignment="Stretch"/>
+        <Button Name="ServicesPageButton" HorizontalAlignment="Stretch"/>
+        <Button Name="VpnPageButton" HorizontalAlignment="Stretch"/>
+        <Button Name="RoutesPageButton" HorizontalAlignment="Stretch"/>
+        <Button Name="ConfigurationPageButton" HorizontalAlignment="Stretch"/>
+        <Button Name="PlanPageButton" HorizontalAlignment="Stretch"/>
+      </StackPanel></ScrollViewer>
+    </Border>
+    </ThemeVariantScope>
+    <Grid Grid.Column="1" Margin="28" RowDefinitions="Auto,*,Auto">
+      <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,20">
+        <TextBlock Name="Heading" FontSize="28" FontWeight="SemiBold" Foreground="#172E32"/>
+        <ComboBox Grid.Column="1" Name="Language" MinWidth="125"/>
+      </Grid>
+      <ScrollViewer Grid.Row="1" Name="RouterPage" IsVisible="False" HorizontalScrollBarVisibility="Disabled">
+        <Border Background="White" BorderBrush="#CFDBD9" BorderThickness="1" CornerRadius="10" Padding="24" MaxWidth="620" HorizontalAlignment="Left">
+          <StackPanel Spacing="10">
+            <TextBlock Name="RouterDescription" TextWrapping="Wrap" Foreground="#52666B"/>
+            <TextBlock Name="AddressLabel" Margin="0,8,0,0"/>
+            <TextBox Name="Address" Watermark="http://192.168.1.1"/>
+            <TextBlock Name="TransportHint" Foreground="#8A5317" TextWrapping="Wrap" IsVisible="False"/>
+            <Button Name="CancelSearchButton" IsVisible="False"/>
+            <TextBlock Name="CandidatesLabel" IsVisible="False" TextWrapping="Wrap" Foreground="#52666B"/>
+            <ListBox Name="Candidates" IsVisible="False" MaxHeight="130">
+              <ListBox.ItemTemplate><DataTemplate><StackPanel>
+                <TextBlock Text="{Binding Address}"/>
+                <ItemsControl ItemsSource="{Binding Sources}"/>
+              </StackPanel></DataTemplate></ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock Name="UserLabel"/>
+            <TextBox Name="UserName" Text="admin"/>
+            <TextBlock Name="PasswordLabel"/>
+            <Grid Name="PasswordInput" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBox Name="Password" PasswordChar="●"/>
+              <Button Grid.Column="1" Name="PasswordVisibilityButton"/>
+            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+              <Button Name="ConnectButton" Classes="accent" IsDefault="{Binding IsFocused, ElementName=Password}"
+                      Padding="18,8" FontWeight="SemiBold"/>
+              <Button Name="CancelButton" IsVisible="False"/>
+              <Button Name="DisconnectButton" IsVisible="False"/>
+            </StackPanel>
+            <TextBlock Name="RouterStatus" TextWrapping="Wrap" Foreground="#52666B"/>
+          </StackPanel>
+        </Border>
+      </ScrollViewer>
+      <ScrollViewer Grid.Row="1" Name="ServicesPage" IsVisible="False">
+        <Border Background="White" BorderBrush="#CFDBD9" BorderThickness="1" CornerRadius="10"
+                Padding="24" MaxWidth="680" HorizontalAlignment="Left" VerticalAlignment="Top">
+          <StackPanel Spacing="10">
+            <TextBlock Name="CatalogHeading" FontWeight="SemiBold"/>
+            <WrapPanel>
+              <ComboBox Name="CatalogService" MinWidth="155" Margin="0,0,10,4"/>
+              <Button Name="LoadService" Margin="0,0,0,4"/>
+            </WrapPanel>
+            <TextBlock Name="CatalogSummary" TextWrapping="Wrap"/>
+            <TextBlock Name="ServiceExitTitle" Margin="0,8,0,0"/>
+            <ComboBox Name="ServiceExit" MinWidth="155"/>
+            <TextBlock Name="ServiceCounts" TextWrapping="Wrap"/>
+            <StackPanel Name="LegacyServiceActions" IsVisible="False" Spacing="6">
+              <TextBlock Name="LegacyServiceHint" TextWrapping="Wrap"/>
+              <Button Name="AdoptService"/>
+            </StackPanel>
+            <WrapPanel>
+              <Button Name="StageService" Classes="accent" Margin="0,0,8,4"/>
+              <Button Name="DisableService" Margin="0,0,0,4"/>
+            </WrapPanel>
+            <TextBlock Name="ServiceStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+            <Expander Name="CustomServiceEditor" HorizontalAlignment="Stretch">
+              <StackPanel Spacing="8">
+                <TextBlock Name="CustomServiceHint" TextWrapping="Wrap"/>
+                <TextBox Name="CustomName" MaxLength="48"/>
+                <TextBox Name="CustomNetworks" AcceptsReturn="True" MinHeight="90" MaxHeight="180"/>
+                <Button Name="SaveCustomService"/>
+                <TextBlock Name="CustomStatus" TextWrapping="Wrap"/>
+              </StackPanel>
+            </Expander>
+          </StackPanel>
+        </Border>
+      </ScrollViewer>
+      <ScrollViewer Grid.Row="1" Name="VpnPage" IsVisible="False">
+        <Border Background="White" BorderBrush="#CFDBD9" BorderThickness="1" CornerRadius="10"
+                Padding="24" MaxWidth="680" HorizontalAlignment="Left" VerticalAlignment="Top">
+          <StackPanel Spacing="9">
+            <TextBlock Name="VpnIntro" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            <Button Name="ImportWireGuard"/>
+            <CheckBox Name="EnableImported"/>
+            <TextBlock Name="ImportHint" TextWrapping="Wrap"/>
+            <TextBlock Name="VpnFromLabel"/>
+            <ComboBox Name="VpnFrom" MinWidth="200" DisplayMemberBinding="{Binding Label}"/>
+            <TextBlock Name="VpnToLabel"/>
+            <ComboBox Name="VpnTo" MinWidth="200" DisplayMemberBinding="{Binding Label}"/>
+            <CheckBox Name="VpnManual"/>
+            <TextBlock Name="VpnCounts" TextWrapping="Wrap"/>
+            <ItemsControl Name="VpnServices">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate><DataTemplate>
+                <Button Content="{Binding}" Click="OpenTunnelService" Margin="0,0,6,4"/>
+              </DataTemplate></ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Name="VpnHostLabel" TextWrapping="Wrap"/>
+            <TextBox Name="VpnHost" Watermark="192.0.2.1"/>
+            <Button Name="VpnStage" Classes="accent"/>
+            <TextBlock Name="VpnStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+          </StackPanel>
+        </Border>
+      </ScrollViewer>
+      <Grid Grid.Row="1" Name="RoutesPage">
+        <TabControl Name="RouteTabs" SelectedIndex="0">
+          <TabItem Name="ConfiguredTab">
+            <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto" Margin="0,10,0,0">
+              <StackPanel Margin="0,0,0,10">
+                <TextBlock Name="SnapshotLabel" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="#52666B"/>
+              </StackPanel>
+              <WrapPanel Grid.Row="1" Margin="0,0,0,8">
+                <StackPanel Margin="0,0,12,4"><TextBlock Name="GroupTitle"/><ComboBox Name="RouteGroup" SelectedIndex="0">
+                  <ComboBoxItem Name="GroupNone"/><ComboBoxItem Name="GroupExit"/><ComboBoxItem Name="GroupComment"/>
+                </ComboBox></StackPanel>
+                <StackPanel Margin="0,0,12,4"><TextBlock Name="SortTitle"/><ComboBox Name="RouteOrder" SelectedIndex="0">
+                  <ComboBoxItem Name="OrderLine"/><ComboBoxItem Name="OrderNetwork"/><ComboBoxItem Name="OrderPrefix"/><ComboBoxItem Name="OrderExit"/>
+                </ComboBox></StackPanel>
+                <CheckBox Name="Descending" VerticalAlignment="Bottom"/>
+              </WrapPanel>
+              <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,0,0,10">
+                <TextBox Name="Search"/>
+                <CheckBox Name="Duplicates" Grid.Column="1" VerticalAlignment="Center"/>
+              </Grid>
+              <Border Grid.Row="3" Background="White" BorderBrush="#CFDBD9" BorderThickness="1" CornerRadius="8" ClipToBounds="True">
+                <Grid RowDefinitions="Auto,*">
+                  <Grid ColumnDefinitions="Auto,54,125,1.3*,1*,1.5*,80" Margin="14,12,14,8">
+                    <Border Name="MarkColumnHeader" Width="32" IsVisible="False"/>
+                    <TextBlock Name="LineTitle" Grid.Column="1"/><TextBlock Name="NetworkTitle" Grid.Column="2"/>
+                    <TextBlock Name="ExitTitle" Grid.Column="3"/><TextBlock Name="ParametersTitle" Grid.Column="4"/>
+                    <TextBlock Name="CommentTitle" Grid.Column="5"/><TextBlock Name="RepeatTitle" Grid.Column="6"/>
+                  </Grid>
+                  <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+                    <ItemsControl Name="Routes">
+                      <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                      <ItemsControl.Resources>
+                        <DataTemplate x:Key="RouteCells">
+                          <Grid ColumnDefinitions="54,125,1.3*,1*,1.5*,80" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Line}"/><TextBlock Grid.Column="1" Text="{Binding Network}"/>
+                            <TextBlock Grid.Column="2" Text="{Binding Fields.Exit}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Fields.Exit}"/>
+                            <TextBlock Grid.Column="3" Text="{Binding Fields.Options}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Fields.Options}"/>
+                            <TextBlock Grid.Column="4" Text="{Binding Fields.Comment}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Fields.Comment}"/>
+                            <TextBlock Grid.Column="5" Text="{Binding FirstOccurrence}"/>
+                          </Grid>
+                        </DataTemplate>
+                      </ItemsControl.Resources>
+                      <ItemsControl.DataTemplates>
+                        <DataTemplate DataType="{x:Type desktop:RouteGroupHeading}">
+                          <Grid Background="#E7F0ED" ColumnDefinitions="*,Auto" Margin="0,3" MinHeight="30">
+                            <TextBlock Text="{Binding Title}" Margin="14,4" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <Button Grid.Column="1" Margin="0,2,14,2" IsVisible="{Binding CanSelect}" Content="{Binding SelectLabel}" Click="MarkRouteGroup"/>
+                          </Grid>
+                        </DataTemplate>
+                        <DataTemplate DataType="{x:Type core:StaticRoute}">
+                          <ContentControl Content="{Binding}" ContentTemplate="{StaticResource RouteCells}" Margin="14,0" MinHeight="30"
+                                          HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center"/>
+                        </DataTemplate>
+                        <DataTemplate DataType="{x:Type desktop:SelectableRoute}">
+                          <CheckBox Margin="14,0" MinHeight="30" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                    IsChecked="{Binding IsMarked, Mode=TwoWay}" AutomationProperties.Name="{Binding Route.Network}"
+                                    Content="{Binding Route}" ContentTemplate="{StaticResource RouteCells}"/>
+                        </DataTemplate>
+                      </ItemsControl.DataTemplates>
+                    </ItemsControl>
+                  </ScrollViewer>
+                </Grid>
+              </Border>
+              <WrapPanel Grid.Row="4" Margin="0,8,0,0" Name="EditActions">
+                <Button Name="ChooseRoutes" Margin="0,0,8,4"/>
+                <TextBlock Name="MarkedCount" VerticalAlignment="Center" Margin="0,0,8,4"/>
+                <Button Name="SelectVisible" Margin="0,0,8,4"/>
+                <Button Name="StageRemoval" Margin="0,0,8,4"/>
+                <ComboBox Name="TargetExit" MinWidth="130" MaxWidth="200" Margin="0,0,6,4"/>
+                <Button Name="StageMove" Margin="0,0,8,4"/>
+                <TextBox Name="NewNetwork" MinWidth="155" Margin="0,0,6,4"/>
+                <Button Name="StageAddition" Margin="0,0,4,4"/>
+              </WrapPanel>
+              <TextBlock Name="Status" Grid.Row="5" Margin="0,8,0,0" TextWrapping="Wrap"/>
+            </Grid>
+          </TabItem>
+          <TabItem Name="ActiveTab">
+            <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="0,10,0,0">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                <TextBlock Name="ActiveSource" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="#52666B"/>
+                <Button Name="RefreshActive" Grid.Column="1"/>
+              </Grid>
+              <StackPanel Grid.Row="1" Margin="0,8" Spacing="6">
+                <WrapPanel>
+                  <StackPanel Margin="0,0,12,4"><TextBlock Name="ActiveGroupTitle"/><ComboBox Name="ActiveGroup" SelectedIndex="0">
+                    <ComboBoxItem Name="ActiveGroupNone"/><ComboBoxItem Name="ActiveGroupExit"/>
+                  </ComboBox></StackPanel>
+                  <StackPanel Margin="0,0,12,4"><TextBlock Name="ActiveSortTitle"/><ComboBox Name="ActiveOrder" SelectedIndex="0">
+                    <ComboBoxItem Name="ActiveOrderResponse"/><ComboBoxItem Name="ActiveOrderNetwork"/>
+                    <ComboBoxItem Name="ActiveOrderPrefix"/><ComboBoxItem Name="ActiveOrderExit"/>
+                  </ComboBox></StackPanel>
+                  <CheckBox Name="ActiveDescending" VerticalAlignment="Bottom"/>
+                </WrapPanel>
+                <TextBox Name="ActiveSearch"/>
+              </StackPanel>
+              <Border Grid.Row="2" Background="White" BorderBrush="#CFDBD9" BorderThickness="1" CornerRadius="8" ClipToBounds="True">
+                <Grid RowDefinitions="Auto,*">
+                  <Grid ColumnDefinitions="1.3*,1.2*,1.2*,0.7*" Margin="14,10">
+                    <TextBlock Name="ActiveNetworkTitle"/><TextBlock Name="ActiveExitTitle" Grid.Column="1"/>
+                    <TextBlock Name="ActiveGatewayTitle" Grid.Column="2"/><TextBlock Name="ActiveMetricTitle" Grid.Column="3"/>
+                  </Grid>
+                  <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+                    <ItemsControl Name="ActiveRoutes">
+                      <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                      <ItemsControl.DataTemplates>
+                        <DataTemplate DataType="{x:Type desktop:RouteGroupHeading}">
+                          <Border Background="#E7F0ED" Margin="0,3" MinHeight="30">
+                            <TextBlock Text="{Binding Title}" Margin="14,4" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                          </Border>
+                        </DataTemplate>
+                        <DataTemplate DataType="{x:Type router:ActiveRoute}">
+                        <Grid ColumnDefinitions="1.3*,1.2*,1.2*,0.7*" Margin="14,5">
+                          <TextBlock Text="{Binding Network}"/>
+                          <TextBlock Grid.Column="1" Text="{Binding Exit}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Exit}"/>
+                          <TextBlock Grid.Column="2" Text="{Binding Gateway}"/><TextBlock Grid.Column="3" Text="{Binding Metric}"/>
+                        </Grid>
+                        </DataTemplate>
+                      </ItemsControl.DataTemplates>
+                    </ItemsControl>
+                  </ScrollViewer>
+                </Grid>
+              </Border>
+              <StackPanel Grid.Row="3" Margin="0,8,0,0" Spacing="6">
+                <TextBlock Name="ActiveStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                <ProgressBar Name="ActiveReadProgress" Height="6" IsIndeterminate="True" IsVisible="False"
+                             AutomationProperties.Name="{Binding Text, ElementName=ActiveStatus}"/>
+              </StackPanel>
+            </Grid>
+          </TabItem>
+        </TabControl>
+      </Grid>
+      <Grid Grid.Row="1" Name="ConfigurationPage" IsVisible="False" RowDefinitions="Auto,*">
+        <WrapPanel Margin="0,0,0,12">
+          <Button Name="OpenFile"/>
+          <Button Name="ShowConfiguration"/>
+          <Button Name="ExportConfiguration"/>
+          <TextBlock Name="ConfigurationHint" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="#52666B"/>
+        </WrapPanel>
+        <TextBox Grid.Row="1" Name="ConfigurationText" IsReadOnly="True" AcceptsReturn="True"
+                 TextWrapping="NoWrap" FontFamily="monospace"
+                 ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto"/>
+      </Grid>
+      <Grid Name="PlanPage" Grid.Row="1" IsVisible="False" RowDefinitions="Auto,*,Auto,Auto">
+        <TextBlock Name="PlanTarget" Margin="0,0,0,12" TextWrapping="Wrap"/>
+        <ListBox Grid.Row="1" Name="PlanList"><ListBox.ItemTemplate><DataTemplate>
+          <StackPanel Margin="4" Spacing="4">
+            <TextBlock Text="{Binding Description}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding Commands}" FontFamily="monospace" TextWrapping="Wrap"/>
+            <Button Content="{Binding UndoLabel}" Click="UndoPlanRow"/>
+          </StackPanel>
+        </DataTemplate></ListBox.ItemTemplate></ListBox>
+        <TextBlock Grid.Row="2" Name="PlanSummary" Margin="0,10" TextWrapping="Wrap"/>
+        <Button Grid.Row="3" Name="ApplyPlanButton" Classes="accent"/>
+      </Grid>
+      <StackPanel Grid.Row="2" Margin="0,12,0,0" Spacing="6">
+        <TextBlock Name="Footer" TextWrapping="Wrap" Foreground="#52666B"/>
+        <ProgressBar Name="ReadProgress" Height="6" IsVisible="False"
+                     AutomationProperties.Name="{Binding Text, ElementName=Footer}"/>
+      </StackPanel>
+    </Grid>
+  </Grid>
+</Window>

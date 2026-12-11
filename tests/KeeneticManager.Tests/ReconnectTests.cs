@@ -1,0 +1,267 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.Interactivity;
+using KeeneticManager.Core.Router;
+using KeeneticManager.Desktop;
+using Xunit;
+
+namespace KeeneticManager.Tests;
+
+public class ReconnectTests
+{
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Reopening_reads_a_fresh_snapshot_and_ending_the_session_prevents_another_login(bool disconnect)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt");
+        IReconnectStore store = OperatingSystem.IsWindows() ? new ReconnectStore(path + ".resume") : new MemoryStore();
+        var router = new TestRouter();
+        MainWindow Open() => new(path, address => new RouterClient(address, router),
+            OperatingSystem.IsWindows() ? new ReconnectStore(path + ".resume") : store);
+        var first = new MainWindow(path, address => new RouterClient(address, router), store);
+        try
+        {
+            first.Show();
+            Assert.Empty(router.Requests);
+            first.FindControl<TextBox>("Address")!.Text = "http://192.0.2.9:8081";
+            first.FindControl<TextBox>("UserName")!.Text = "operator";
+            first.FindControl<TextBox>("Password")!.Text = "example-only";
+            Click(first, "ConnectButton");
+            await WaitAsync(() => first.FindControl<Grid>("RoutesPage")!.IsVisible);
+            Assert.True(store.Exists);
+            first.Close();
+            await File.WriteAllTextAsync(path, "http://192.0.2.99");
+            router.Requests.Clear();
+
+            var second = Open();
+            second.Show();
+            try
+            {
+                await WaitAsync(() => second.FindControl<Grid>("RoutesPage")!.IsVisible);
+                Assert.Equal(new[] { "GET /auth", "POST /auth", "GET /ci/startup-config.txt" }, router.Requests);
+                Assert.Equal("operator", second.FindControl<TextBox>("UserName")!.Text);
+                Assert.Equal("", second.FindControl<TextBox>("Password")!.Text);
+                Assert.Equal(2, second.FindControl<ItemsControl>("Routes")!.ItemCount);
+                if (disconnect)
+                {
+                    Click(second, "RouterPageButton");
+                    Click(second, "DisconnectButton");
+                }
+                else
+                {
+                    using var file = new MemoryStream("ip route default ISP"u8.ToArray());
+                    await second.ReadConfigurationAsync("example.txt", file);
+                }
+                Assert.False(store.Exists);
+            }
+            finally { second.Close(); }
+            var prior = router.Requests.Count;
+            var third = Open();
+            third.Show();
+            try { Assert.Equal(prior, router.Requests.Count); }
+            finally { third.Close(); }
+        }
+        finally { if (first.IsVisible) first.Close(); await store.ForgetAsync(); File.Delete(path); }
+    }
+
+    [AvaloniaFact]
+    public async Task Failed_restore_leaves_manual_login_available_without_looping()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt");
+        var store = new MemoryStore();
+        await store.SaveAsync(new RouterLogin("http://192.0.2.9:8081", "operator", "example-only"), default);
+        var router = new TestRouter { Reject = true };
+        var window = new MainWindow(path, address => new RouterClient(address, router), store);
+        window.Show();
+        try
+        {
+            await WaitAsync(() => !store.Exists && window.FindControl<Button>("ConnectButton")!.IsEnabled);
+            Assert.Equal(new[] { "GET /auth", "POST /auth" }, router.Requests);
+            Assert.True(window.FindControl<ScrollViewer>("RouterPage")!.IsVisible);
+            Assert.False(string.IsNullOrWhiteSpace(window.FindControl<TextBlock>("RouterStatus")!.Text));
+            Assert.Equal("", window.FindControl<TextBox>("Password")!.Text);
+        }
+        finally { window.Close(); File.Delete(path); }
+    }
+
+    [Fact]
+    public async Task Windows_vault_keeps_the_profile_when_auto_login_is_paused()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var path = Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.resume");
+        var store = new ReconnectStore(path);
+        try
+        {
+            await store.SaveAsync(new RouterLogin("https://example.test", "example", "test-only"), default);
+            Assert.True(store.AutoRestore);
+            store.SetAutoRestore(false);
+            var reopened = new ReconnectStore(path);
+            Assert.False(reopened.AutoRestore);
+            Assert.Equal("test-only", (await reopened.LoadAsync(default)).Password);
+            reopened.SetAutoRestore(true);
+            Assert.True(store.AutoRestore);
+        }
+        finally { await store.ForgetAsync(); }
+    }
+
+    [AvaloniaFact]
+    public async Task Transient_startup_failure_keeps_password_for_manual_retry_on_same_origin_and_account()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt");
+        var store = new MemoryStore();
+        await store.SaveAsync(new RouterLogin("http://192.0.2.9:8081", "operator", "example-only"), default);
+        var offline = new TestRouter { Offline = true };
+        var first = new MainWindow(path, address => new RouterClient(address, offline), store);
+        first.Show();
+        try
+        {
+            await WaitAsync(() => !store.AutoRestore && first.FindControl<Button>("ConnectButton")!.IsEnabled);
+            Assert.True(store.Exists);
+        }
+        finally { first.Close(); }
+
+        var router = new TestRouter();
+        var second = new MainWindow(path, address => new RouterClient(address, router), store);
+        second.Show();
+        try
+        {
+            Assert.Empty(router.Requests);
+            var address = second.FindControl<TextBox>("Address")!;
+            var user = second.FindControl<TextBox>("UserName")!;
+            var password = second.FindControl<TextBox>("Password")!;
+            foreach (var other in new[] { "https://192.0.2.9:8081", "http://192.0.2.10:8081", "http://192.0.2.9:8082" })
+            {
+                address.Text = other;
+                Click(second, "ConnectButton");
+                Assert.Empty(router.Requests);
+            }
+            address.Text = "http://192.0.2.9:8081";
+            user.Text = "different";
+            Click(second, "ConnectButton");
+            Assert.Empty(router.Requests);
+            user.Text = "operator";
+            Assert.True(string.IsNullOrEmpty(password.Text));
+            Click(second, "ConnectButton");
+            await WaitAsync(() => second.FindControl<Grid>("RoutesPage")!.IsVisible);
+            Assert.True(store.AutoRestore);
+            Click(second, "RouterPageButton");
+            Click(second, "ConnectButton");
+            await WaitAsync(() => second.FindControl<ItemsControl>("Routes")!.ItemCount == 2);
+            Assert.Equal(2, router.Requests.Count(r => r == "POST /auth"));
+        }
+        finally { second.Close(); File.Delete(path); }
+    }
+
+    [Fact]
+    public async Task Earlier_window_cannot_clear_a_different_router_profile()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var path = Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.resume");
+        var first = new ReconnectStore(path);
+        var second = new ReconnectStore(path);
+        try
+        {
+            await first.SaveAsync(new RouterLogin("https://first.example", "first", "test-only"), default);
+            await second.SaveAsync(new RouterLogin("https://second.example", "second", "test-only"), default);
+            await first.ForgetAsync();
+            Assert.Equal("https://second.example", (await second.LoadAsync(default)).Address);
+        }
+        finally { await first.ForgetAsync(); await second.ForgetAsync(); }
+    }
+
+    [AvaloniaFact]
+    public async Task Manual_login_succeeds_when_secure_storage_is_unavailable()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt");
+        var store = new MemoryStore { CannotSave = true };
+        var window = new MainWindow(path, address => new RouterClient(address, new TestRouter()), store);
+        window.Show();
+        try
+        {
+            window.FindControl<TextBox>("Address")!.Text = "http://192.0.2.9:8081";
+            window.FindControl<TextBox>("UserName")!.Text = "operator";
+            window.FindControl<TextBox>("Password")!.Text = "example-only";
+            Click(window, "ConnectButton");
+            await WaitAsync(() => window.FindControl<Grid>("RoutesPage")!.IsVisible);
+            Assert.Equal(1, window.FindControl<ItemsControl>("Routes")!.ItemCount);
+            Assert.False(store.Exists);
+        }
+        finally { window.Close(); File.Delete(path); }
+    }
+
+    [Fact]
+    public async Task Windows_vault_round_trips_only_the_app_profile()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var path = Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.resume");
+        var store = new ReconnectStore(path);
+        try
+        {
+            await store.SaveAsync(new RouterLogin("https://router.example:8443", "operator", "test-only\n+密"), default);
+            Assert.True(Guid.TryParseExact(await File.ReadAllTextAsync(path), "N", out _));
+            var login = await new ReconnectStore(path).LoadAsync(default);
+            Assert.Equal("https://router.example:8443", login.Address);
+            Assert.Equal("operator", login.Username);
+            Assert.Equal("test-only\n+密", login.Password);
+        }
+        finally { await store.ForgetAsync(); }
+        Assert.False(store.Exists);
+    }
+
+    private static void Click(Window window, string name) =>
+        window.FindControl<Button>(name)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+    private static async Task WaitAsync(Func<bool> done)
+    {
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        while (!done()) await Task.Delay(10, limit.Token);
+    }
+
+    private sealed class MemoryStore : IReconnectStore
+    {
+        private RouterLogin? login;
+        public bool CannotSave { get; init; }
+        public bool Exists => login != null;
+        public bool AutoRestore { get; private set; }
+        public void SetAutoRestore(bool enabled) => AutoRestore = enabled && Exists;
+        public Task<RouterLogin> LoadAsync(CancellationToken token) => Task.FromResult(login!);
+        public Task SaveAsync(RouterLogin value, CancellationToken token)
+        {
+            if (CannotSave) throw new IOException("Cannot access test storage.");
+            login = value;
+            AutoRestore = true;
+            return Task.CompletedTask;
+        }
+        public Task ForgetAsync() { login = null; AutoRestore = false; return Task.CompletedTask; }
+    }
+
+    private sealed class TestRouter : HttpMessageHandler
+    {
+        public List<string> Requests { get; } = [];
+        public bool Reject { get; init; }
+        public bool Offline { get; init; }
+        private int reads;
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            Assert.Equal("http://192.0.2.9:8081", request.RequestUri!.GetLeftPart(UriPartial.Authority));
+            Requests.Add($"{request.Method} {request.RequestUri.AbsolutePath}");
+            if (Offline) throw new HttpRequestException("Test router is offline.");
+            if (request.RequestUri.AbsolutePath == "/ci/startup-config.txt")
+                return new(HttpStatusCode.OK) { Content = new StringContent(string.Concat(Enumerable.Repeat("ip route default ISP\n", ++reads))) };
+            if (request.Method == HttpMethod.Post)
+            {
+                using var form = await request.Content!.ReadFromJsonAsync<JsonDocument>(token);
+                Assert.Equal("operator", form!.RootElement.GetProperty("login").GetString());
+                return new(Reject ? HttpStatusCode.Unauthorized : HttpStatusCode.OK);
+            }
+            var response = new HttpResponseMessage(HttpStatusCode.Unauthorized);
+            response.Headers.Add("X-NDM-Realm", "Keenetic");
+            response.Headers.Add("X-NDM-Challenge", "xyz");
+            return response;
+        }
+    }
+}

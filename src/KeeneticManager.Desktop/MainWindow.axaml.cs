@@ -1,0 +1,602 @@
+using System.Globalization;
+using System.Resources;
+using System.Text;
+using Avalonia.Controls;
+using Avalonia.Platform.Storage;
+using KeeneticManager.Core;
+using KeeneticManager.Core.Discovery;
+using KeeneticManager.Core.Router;
+
+namespace KeeneticManager.Desktop;
+
+public partial class MainWindow : Window
+{
+    private static readonly ResourceManager Strings = new("KeeneticManager.Desktop.Strings", typeof(MainWindow).Assembly);
+    private static readonly string LanguageFile = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KeeneticManager", "language.txt");
+    private static readonly string AddressFile = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KeeneticManager", "router-address.txt");
+    private readonly string addressFile;
+    private readonly Func<Uri, RouterClient> createClient;
+    private readonly Func<string, CancellationToken, Task<ServiceProfile>> downloadService;
+    private readonly IReconnectStore? reconnectStore;
+    private bool reconnectStorageError;
+    private (Uri Address, string Username)? savedLoginIdentity;
+    private CultureInfo culture = CultureInfo.CurrentUICulture;
+    private RouteReport? report;
+    private string fileName = "";
+    private string? notice;
+    private int repeatCount;
+    private CancellationTokenSource? connectionCancellation;
+    private int? downloadPercent;
+    private CancellationTokenSource? discoveryCancellation;
+    private bool connected;
+    private string? connectionMessage;
+    private string? snapshotMessage;
+    private string? configurationText;
+    private bool configurationVisible;
+    private DateTimeOffset? snapshotTime;
+    private string currentPage = "router";
+
+    public MainWindow() : this(AddressFile, reconnectStore: new ReconnectStore(AddressFile + ".resume"))
+    {
+    }
+
+    internal MainWindow(string addressFile, Func<Uri, RouterClient>? createClient = null, IReconnectStore? reconnectStore = null,
+        Func<string, CancellationToken, Task<ServiceProfile>>? downloadService = null)
+    {
+        this.addressFile = addressFile;
+        this.downloadService = downloadService ?? ServiceProfile.DownloadAsync;
+        this.reconnectStore = reconnectStore;
+        this.createClient = createClient ?? (address => new RouterClient(address));
+        InitializeComponent();
+        int selectedLanguage = 0;
+        try
+        {
+            var language = File.Exists(LanguageFile) ? File.ReadAllText(LanguageFile).Trim() : null;
+            if (language is "en" or "ru")
+            {
+                culture = CultureInfo.GetCultureInfo(language);
+                selectedLanguage = language == "ru" ? 2 : 1;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        Language.ItemsSource = new[] { T("SystemLanguage"), "English", "Русский" };
+        Language.SelectedIndex = selectedLanguage;
+        Language.SelectionChanged += LanguageSelectionChanged;
+        OpenFile.Click += async (_, _) => await LoadFileAsync();
+        RouterPageButton.Click += (_, _) => ShowPage("router");
+        RoutesPageButton.Click += (_, _) => ShowPage("routes");
+        ConfigurationPageButton.Click += (_, _) => ShowPage("configuration");
+        InitializeRouteActions();
+        InitializeActiveRoutes();
+        InitializeServices();
+        InitializeVpn();
+        ShowConfiguration.Click += (_, _) =>
+        {
+            configurationVisible = !configurationVisible;
+            ConfigurationText.Text = configurationVisible ? configurationText : "";
+            Translate();
+        };
+        ExportConfiguration.Click += async (_, _) => await ExportConfigurationAsync();
+        ConnectButton.Click += async (_, _) => await ConnectAsync();
+        PasswordVisibilityButton.Click += (_, _) => SetPasswordVisibility(!Password.RevealPassword);
+        CancelButton.Click += (_, _) => connectionCancellation?.Cancel();
+        FindButton.Click += async (_, _) => await FindRoutersAsync();
+        CancelSearchButton.Click += (_, _) => discoveryCancellation?.Cancel();
+        Candidates.SelectionChanged += (_, _) =>
+        {
+            if (Candidates.SelectedItem is RouterCandidate candidate)
+            {
+                Address.Text = candidate.Address.OriginalString.TrimEnd('/');
+                if (connectionMessage == "SearchComplete")
+                {
+                    connectionMessage = null;
+                    RouterStatus.Text = "";
+                }
+            }
+        };
+        Address.TextChanged += (_, _) => { UpdateTransportHint(); UpdatePasswordHint(); };
+        UserName.TextChanged += (_, _) => UpdatePasswordHint();
+        DisconnectButton.Click += async (_, _) => await DisconnectAsync();
+        Opened += RestoreConnectionOnOpen;
+        Closed += (_, _) =>
+        {
+            activeRead?.Cancel();
+            serviceRead?.Cancel();
+            vpnProbe?.Cancel();
+            discoveryCancellation?.Cancel();
+            if (applyCancellation != null)
+                applyCancellation.Cancel();
+            else if (connectionCancellation != null)
+                connectionCancellation.Cancel();
+            else
+                session?.Dispose();
+        };
+        Search.TextChanged += (_, _) => RefreshRows();
+        Duplicates.IsCheckedChanged += (_, _) => RefreshRows();
+        Address.Text = "http://192.168.1.1";
+        try
+        {
+            if (File.Exists(addressFile) && TryAddress(File.ReadAllText(addressFile).Trim(), out var savedAddress))
+                Address.Text = savedAddress!.OriginalString.TrimEnd('/');
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        Translate();
+        ShowPage("router");
+    }
+
+    private string T(string key) => Strings.GetString(key, culture) ?? throw new MissingManifestResourceException(key);
+
+    private async void RestoreConnectionOnOpen(object? sender, EventArgs args)
+    {
+        Opened -= RestoreConnectionOnOpen;
+        if (reconnectStore?.Exists == true)
+            await ConnectAsync(restore: true);
+        else if (reconnectStore != null && File.Exists(addressFile))
+        {
+            connectionMessage = "SavedAddressOnly";
+            Translate();
+        }
+    }
+
+    private async Task ForgetConnectionAsync()
+    {
+        savedLoginIdentity = null;
+        UpdatePasswordHint();
+        if (reconnectStore?.Exists != true) return;
+        try { await reconnectStore.ForgetAsync(); }
+        catch (Exception ex) when (ReconnectStore.IsStorageError(ex)) { reconnectStorageError = true; }
+    }
+
+    private void LanguageSelectionChanged(object? sender, SelectionChangedEventArgs args)
+    {
+        var index = Language.SelectedIndex;
+        culture = index switch
+        {
+            1 => CultureInfo.GetCultureInfo("en"),
+            2 => CultureInfo.GetCultureInfo("ru"),
+            _ => CultureInfo.CurrentUICulture
+        };
+        Language.SelectionChanged -= LanguageSelectionChanged;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(LanguageFile)!);
+            File.WriteAllText(LanguageFile, index == 0 ? "system" : culture.Name);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            notice = "SettingsError";
+        }
+        Language.ItemsSource = new[] { T("SystemLanguage"), "English", "Русский" };
+        Language.SelectedIndex = index;
+        Language.SelectionChanged += LanguageSelectionChanged;
+        Translate();
+    }
+
+    private void Translate()
+    {
+        Heading.Text = PageTitle(currentPage);
+        RouterPageButton.Content = T("Router");
+        RoutesPageButton.Content = T("Heading");
+        ConfigurationPageButton.Content = T("Configuration");
+        ShowConfiguration.Content = T(configurationVisible ? "HideConfiguration" : "ShowConfiguration");
+        ShowConfiguration.IsEnabled = configurationText != null;
+        ExportConfiguration.Content = T("ExportConfiguration");
+        ExportConfiguration.IsEnabled = configurationText != null;
+        ConfigurationHint.Text = T("ConfigurationHint");
+        UpdateTransportHint();
+        RouterDescription.Text = T("RouterDescription");
+        AddressLabel.Text = T("Address");
+        UserLabel.Text = T("Username");
+        PasswordLabel.Text = T("Password");
+        UpdatePasswordHint();
+        SetPasswordVisibility(Password.RevealPassword);
+        ConnectButton.Content = T(connected ? "Refresh" : "Connect");
+        CancelButton.Content = T("Cancel");
+        FindButton.Content = T("FindRouters");
+        CancelSearchButton.Content = T("Cancel");
+        CandidatesLabel.Text = T("Candidates");
+        DisconnectButton.Content = T("Disconnect");
+        ConnectionState.Text = T(connectionCancellation != null ? "Connecting" : connected ? "Connected" : "Disconnected");
+        RouterStatus.IsVisible = connectionCancellation == null;
+        RouterStatus.Text = connectionMessage == null ? "" : T(connectionMessage);
+        SnapshotLabel.Text = snapshotMessage == null ? "" : T(snapshotMessage) + " · " + fileName +
+            (snapshotTime.HasValue ? " · " + snapshotTime.Value.ToString("g", culture) : "");
+        UpdateReadProgress();
+        OpenFile.Content = T("OpenFile");
+        Search.Watermark = T("Search");
+        Duplicates.Content = T("Duplicates");
+        LineTitle.Text = T("Line");
+        NetworkTitle.Text = T("Network");
+        ParametersTitle.Text = T("Parameters");
+        RepeatTitle.Text = T("First");
+        TranslateRouteActions();
+        RenderServices();
+        RenderVpn();
+        RenderActiveRoutes();
+        RefreshRows();
+    }
+
+    private async Task LoadFileAsync()
+    {
+        if (openingFile || applyCancellation != null || connectionCancellation != null || session != null && draft?.PlanCount > 0)
+            return;
+        openingFile = true;
+        UpdatePlanView();
+        try
+        {
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = T("OpenFile") });
+            if (files.Count == 0)
+                return;
+            using var file = files[0];
+            notice = "Loading";
+            UpdateReadProgress();
+            Status.Text = T(notice);
+            await using var stream = await file.OpenReadAsync();
+            await ReadConfigurationAsync(file.Name, stream);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DecoderFallbackException)
+        {
+            notice = "Error";
+        }
+        finally
+        {
+            openingFile = false;
+            UpdatePlanView();
+            UpdateReadProgress();
+            RefreshRows();
+        }
+    }
+
+    internal async Task ReadConfigurationAsync(string name, Stream stream)
+    {
+        var (text, loaded) = await Task.Run(() =>
+        {
+            using var reader = new StreamReader(stream, new UTF8Encoding(false, true), true, 65536, true);
+            var text = reader.ReadToEnd();
+            return (text, RouteReport.Read(new StringReader(text)));
+        });
+        configurationText = text;
+        ResetRouteSession();
+        connected = false;
+        await ForgetConnectionAsync();
+        connectionMessage = null;
+        DisconnectButton.IsVisible = false;
+        configurationVisible = false;
+        ConfigurationText.Text = "";
+        snapshotTime = DateTimeOffset.Now;
+        report = loaded;
+        repeatCount = loaded.Routes.Count(r => r.FirstOccurrence.HasValue);
+        fileName = name;
+        notice = null;
+        Search.Text = "";
+        Duplicates.IsChecked = false;
+        snapshotMessage = "FromFile";
+        RouteTabs.SelectedIndex = 0;
+        ShowPage("routes");
+        Translate();
+    }
+
+    private void ShowPage(string page)
+    {
+        if (page != "services") serviceRead?.Cancel();
+        if (page != "vpn") vpnProbe?.Cancel();
+        if (currentPage == "routes" && page != "routes")
+            ExitRouteSelection();
+        if (page != "routes" && RouteTabs.SelectedIndex == 1)
+            RouteTabs.SelectedIndex = 0;
+        if (page != "router")
+            SetPasswordVisibility(false);
+        currentPage = page;
+        RouterPage.IsVisible = page == "router";
+        VpnPage.IsVisible = page == "vpn";
+        if (page == "vpn") RenderVpn();
+        ServicesPage.IsVisible = page == "services";
+        if (page == "services") RenderServices();
+        RoutesPage.IsVisible = page == "routes";
+        ConfigurationPage.IsVisible = page == "configuration";
+        PlanPage.IsVisible = page == "plan";
+        Heading.Text = PageTitle(page);
+    }
+
+    private void SetPasswordVisibility(bool visible)
+    {
+        Password.RevealPassword = visible;
+        PasswordVisibilityButton.Content = T(visible ? "HidePassword" : "ShowPassword");
+    }
+
+    private void UpdateReadProgress()
+    {
+        var stage = connectionCancellation != null ? connectionMessage : notice == "Loading" ? "Loading" : null;
+        ReadProgress.IsVisible = stage != null;
+        ReadProgress.IsIndeterminate = stage != null && !downloadPercent.HasValue;
+        ReadProgress.Value = downloadPercent ?? 0;
+        Footer.Text = downloadPercent is int percent
+            ? string.Format(culture, T("DownloadedPercent"), percent)
+            : T(stage ?? (reconnectStorageError ? "ReconnectStorageError" : "ReadOnly"));
+    }
+
+    private static bool TryAddress(string? text, out Uri? address)
+    {
+        return Uri.TryCreate(text, UriKind.Absolute, out address)
+            && (address.Scheme == Uri.UriSchemeHttps || address.Scheme == Uri.UriSchemeHttp)
+            && string.IsNullOrEmpty(address.UserInfo)
+            && address.AbsolutePath == "/"
+            && string.IsNullOrEmpty(address.Query)
+            && string.IsNullOrEmpty(address.Fragment);
+    }
+
+    private static bool SameRouter(Uri first, Uri second) => first.Scheme == second.Scheme && first.Port == second.Port &&
+        string.Equals(first.DnsSafeHost, second.DnsSafeHost, StringComparison.OrdinalIgnoreCase);
+
+    private void UpdatePasswordHint()
+    {
+        Password.Watermark = savedLoginIdentity is { } saved && saved.Username == UserName.Text &&
+            TryAddress(Address.Text?.Trim(), out var current) && SameRouter(current!, saved.Address)
+            ? T("UseSavedPassword") : null;
+    }
+
+    private async Task ConnectAsync(bool restore = false)
+    {
+        if (connectionCancellation != null || applyCancellation != null || openingFile || session != null && draft?.PlanCount > 0)
+            return;
+        Uri? address = null;
+        var username = UserName.Text;
+        var password = Password.Text;
+        if (!restore && !TryAddress(Address.Text?.Trim(), out address))
+        {
+            connectionMessage = "InvalidAddress";
+            Translate();
+            return;
+        }
+        bool useSaved = restore || string.IsNullOrEmpty(password) && reconnectStore?.Exists == true;
+        if (!restore && (string.IsNullOrWhiteSpace(username) || !useSaved && string.IsNullOrEmpty(password)))
+        {
+            connectionMessage = "CredentialsRequired";
+            Translate();
+            return;
+        }
+        using var cancellation = new CancellationTokenSource();
+        connectionCancellation = cancellation;
+        SetPasswordVisibility(false);
+        PasswordInput.IsEnabled = false;
+        ConnectButton.IsEnabled = false;
+        Address.IsEnabled = false;
+        UserName.IsEnabled = false;
+        OpenFile.IsEnabled = false;
+        FindButton.IsEnabled = false;
+        CancelButton.IsVisible = true;
+        DisconnectButton.IsVisible = false;
+        reconnectStorageError = false;
+        connectionMessage = restore ? "Reconnecting" : "Connecting";
+        Translate();
+        bool attempted = false;
+        try
+        {
+            if (useSaved)
+            {
+                var login = await reconnectStore!.LoadAsync(cancellation.Token);
+                cancellation.Token.ThrowIfCancellationRequested();
+                if (!TryAddress(login.Address, out var savedAddress) || string.IsNullOrWhiteSpace(login.Username) || string.IsNullOrEmpty(login.Password))
+                    throw new InvalidDataException("Invalid reconnect profile.");
+                savedLoginIdentity = (savedAddress!, login.Username);
+                if (restore)
+                {
+                    address = savedAddress;
+                    Address.Text = address!.OriginalString.TrimEnd('/');
+                    UserName.Text = username = login.Username;
+                    if (!reconnectStore.AutoRestore)
+                    {
+                        connectionMessage = "SavedLoginReady";
+                        return;
+                    }
+                }
+                else if (!SameRouter(address!, savedAddress!) || username != login.Username)
+                {
+                    connectionMessage = "CredentialsRequired";
+                    return;
+                }
+                password = login.Password;
+            }
+            attempted = true;
+            ResetRouteSession();
+            connected = false;
+            var client = createClient(address!);
+            session = client;
+            var progress = new Progress<int?>(percent =>
+            {
+                if (connectionCancellation != cancellation || connectionMessage is not ("Connecting" or "Reconnecting" or "Loading"))
+                    return;
+                connectionMessage = "Loading";
+                downloadPercent = percent;
+                UpdateReadProgress();
+            });
+            var configuration = await client.ReadStartupConfigurationAsync(username!, password!, cancellation.Token, progress);
+            connectionMessage = "ReadingRoutes";
+            downloadPercent = null;
+            UpdateReadProgress();
+            var newDraft = await Task.Run(() => new RouteDraft(address!, configuration), cancellation.Token);
+            var loaded = newDraft.Report;
+            cancellation.Token.ThrowIfCancellationRequested();
+            if (reconnectStore != null)
+            {
+                try
+                {
+                    if (useSaved)
+                        reconnectStore.SetAutoRestore(true);
+                    else
+                        await reconnectStore.SaveAsync(new RouterLogin(address!.OriginalString, username!, password!), cancellation.Token);
+                    savedLoginIdentity = (address!, username!);
+                }
+                catch (Exception ex) when (ReconnectStore.IsStorageError(ex)) { reconnectStorageError = true; }
+            }
+            cancellation.Token.ThrowIfCancellationRequested();
+            configurationText = configuration;
+            configurationVisible = false;
+            ConfigurationText.Text = "";
+            snapshotTime = DateTimeOffset.Now;
+            report = loaded;
+            draft = newDraft;
+            TargetExit.ItemsSource = draft.Interfaces;
+            repeatCount = loaded.Routes.Count(r => r.FirstOccurrence.HasValue);
+            fileName = address!.GetLeftPart(UriPartial.Authority);
+            notice = null;
+            snapshotMessage = "FromRouter";
+            connected = true;
+            connectionMessage = "ReadSuccess";
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(addressFile)!);
+                File.WriteAllText(addressFile, address.OriginalString.TrimEnd('/'));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                connectionMessage = "AddressSaveError";
+            }
+            RouteTabs.SelectedIndex = 0;
+            ShowPage("routes");
+        }
+        catch (OperationCanceledException)
+        {
+            connectionMessage = "Cancelled";
+        }
+        catch (Exception ex) when (useSaved && ReconnectStore.IsStorageError(ex))
+        {
+            connectionMessage = "ReconnectLoginUnavailable";
+        }
+        catch (RouterException exception)
+        {
+            connected = false;
+            if (useSaved && exception.Kind == RouterError.AuthenticationFailed)
+                await ForgetConnectionAsync();
+            connectionMessage = exception.Kind switch
+            {
+                RouterError.AuthenticationFailed => "AuthError",
+                RouterError.AccessDenied => "PermissionError",
+                RouterError.CertificateError => "CertificateError",
+                RouterError.Timeout => "TimeoutError",
+                RouterError.Unreachable => "NetworkError",
+                _ => "RouterError"
+            };
+        }
+        finally
+        {
+            Password.Text = "";
+            if (attempted && draft == null)
+            {
+                connected = false;
+                ResetRouteSession();
+                try { reconnectStore?.SetAutoRestore(false); }
+                catch (Exception ex) when (ReconnectStore.IsStorageError(ex)) { reconnectStorageError = true; }
+            }
+            connectionCancellation = null;
+            downloadPercent = null;
+            PasswordInput.IsEnabled = true;
+            ConnectButton.IsEnabled = true;
+            Address.IsEnabled = true;
+            UserName.IsEnabled = true;
+            OpenFile.IsEnabled = true;
+            FindButton.IsEnabled = true;
+            CancelButton.IsVisible = false;
+            DisconnectButton.IsVisible = connected;
+            Translate();
+        }
+    }
+
+    private async Task DisconnectAsync()
+    {
+        ResetRouteSession();
+        connected = false;
+        SetPasswordVisibility(false);
+        Password.Text = "";
+        DisconnectButton.IsVisible = false;
+        connectionMessage = "Disconnected";
+        Translate();
+        await ForgetConnectionAsync();
+        UpdateReadProgress();
+    }
+
+    private async Task ExportConfigurationAsync()
+    {
+        if (configurationText == null)
+            return;
+        try
+        {
+            var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = T("ExportConfiguration"),
+                SuggestedFileName = "startup-config.txt"
+            });
+            if (file == null)
+                return;
+            using (file)
+            await using (var stream = await file.OpenWriteAsync())
+            await using (var writer = new StreamWriter(stream, new UTF8Encoding(false)))
+                await writer.WriteAsync(configurationText);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            connectionMessage = "ExportError";
+            ShowPage("router");
+            Translate();
+        }
+    }
+
+    private void UpdateTransportHint()
+    {
+        TransportHint.IsVisible = Address.Text?.TrimStart().StartsWith("http://", StringComparison.OrdinalIgnoreCase) == true;
+        TransportHint.Text = T("HttpWarning");
+    }
+
+    private async Task FindRoutersAsync()
+    {
+        if (discoveryCancellation != null)
+            return;
+        ShowPage("router");
+        using var cancellation = new CancellationTokenSource();
+        discoveryCancellation = cancellation;
+        FindButton.IsEnabled = false;
+        ConnectButton.IsEnabled = false;
+        CancelSearchButton.IsVisible = true;
+        connectionMessage = "Searching";
+        Translate();
+        try
+        {
+            var candidates = await new RouterDiscovery().FindAsync(cancellation.Token);
+            Candidates.ItemsSource = candidates;
+            Candidates.IsVisible = candidates.Count > 0;
+            CandidatesLabel.IsVisible = candidates.Count > 0;
+            connectionMessage = candidates.Count > 0 ? "SearchComplete" : "NoCandidates";
+        }
+        catch (OperationCanceledException)
+        {
+            connectionMessage = "Cancelled";
+        }
+        catch (System.Net.NetworkInformation.NetworkInformationException)
+        {
+            connectionMessage = "SearchError";
+        }
+        finally
+        {
+            discoveryCancellation = null;
+            FindButton.IsEnabled = true;
+            ConnectButton.IsEnabled = true;
+            CancelSearchButton.IsVisible = false;
+            Translate();
+        }
+    }
+
+    private void RefreshRows()
+    {
+        var term = Search.Text?.Trim() ?? "";
+        var rows = report?.Routes;
+        if (rows is not null && (term.Length > 0 || Duplicates.IsChecked == true))
+            rows = rows.Where(r => (Duplicates.IsChecked != true || r.FirstOccurrence.HasValue) &&
+                (r.Network.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                 r.Parameters.Contains(term, StringComparison.OrdinalIgnoreCase))).ToArray();
+        SetRouteRows(rows);
+        Status.Text = notice != null ? T(notice) : report == null ? T("Initial") :
+            string.Format(culture, T("Result"), fileName, report.Routes.Count, repeatCount, report.Skipped, rows!.Count);
+    }
+}

@@ -1,0 +1,826 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'">
+<title>Keenetic Manager — макет</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--ink:#172e32;--muted:#52666b;--stroke:#cfdbd9;--green:#00675e}
+body{margin:0;background:#f1f5f4;color:var(--ink);font:15px/1.5 Inter,"Segoe UI",sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;background:white;border:1px solid var(--stroke);border-radius:7px;padding:8px 14px}
+button:hover{border-color:var(--green)}button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid #e89a38;outline-offset:2px}
+.app{min-height:100vh;display:grid;grid-template-columns:230px minmax(0,1fr)}
+aside{background:#153539;color:#e5efeb;padding:28px 18px;display:flex;flex-direction:column;gap:26px}
+.brand{font-weight:680;letter-spacing:-.04em;font-size:21px;display:flex;gap:10px;align-items:center}
+.mark{width:26px;height:26px;border:2px solid #99d9c6;border-radius:7px;display:grid;place-items:center;font:700 14px monospace;color:#acf0d8}
+.router{padding:14px 0;border-block:1px solid #3b585a}.router b,.router small{display:block}
+.router-link{padding:0;border:0;background:transparent;color:inherit;text-align:left;width:100%}.router-link:hover{color:#acf0d8}
+.router-state{display:flex;align-items:center;gap:8px;font-size:13px;margin-top:8px;color:#bbcecc}
+.router-state::before{content:"";width:8px;height:8px;border-radius:50%;background:#dfaa61}
+.router-state[data-state=live]::before{background:#83dfbd}
+.router-state[data-state=failed]::before{background:#f69d89}
+.router small,aside footer{color:#bbcecc}
+nav{display:grid;gap:4px}nav button{background:transparent;color:#e5efeb;text-align:left;border:0}
+nav button[aria-current=page]{background:#2e5151;box-shadow:inset 3px 0 #92ddc3}
+aside footer{margin-top:auto;font-size:13px}
+main{width:100%;max-width:1450px;padding:clamp(20px,4vw,60px)}
+.toolbar,.controls,header,.actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.toolbar{justify-content:space-between;margin-bottom:26px;color:var(--muted)}
+.status{display:inline-flex;align-items:center;gap:8px;font-weight:600}.status:before{content:"";width:9px;height:9px;background:#a67426;border-radius:50%}.status[data-state=live]:before{background:#08775f}
+h1{font-size:clamp(28px,4vw,44px);line-height:1.15;letter-spacing:-.045em;margin:0}
+h2{font-size:19px;margin:0}header{justify-content:space-between;margin-bottom:20px}
+.primary{background:var(--green);color:white;border-color:var(--green)}
+.panel{background:white;border:1px solid var(--stroke);border-radius:12px;overflow:hidden}
+.panel-head,.controls,.panel-foot{padding:16px 20px}.panel-head{border-bottom:1px solid var(--stroke)}
+.controls{background:#f9fbfa;border-bottom:1px solid var(--stroke)}.controls input[type=search]{flex:1;min-width:140px}
+input:not([type=checkbox]),select{border:1px solid #aebebb;border-radius:6px;padding:8px 10px;background:white}
+.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}th,td{text-align:left;padding:12px 18px;border-bottom:1px solid #e6eceb}
+th{font-size:13px;color:var(--muted);font-weight:600;background:#fbfcfb}
+code,pre,.mono{font:14px/1.6 "Cascadia Mono",Consolas,monospace}
+.panel-foot,small,.muted{color:var(--muted)}.repeat{color:#855116}.empty{padding:24px;color:var(--muted)}
+pre{margin:0;padding:20px;overflow:auto;line-height:1.9}
+dialog{width:min(460px,95vw);padding:24px;border:1px solid var(--stroke);border-radius:14px;color:var(--ink)}
+dialog::backdrop{background:#082c317a}dialog label{display:grid;margin:14px 0 0;gap:5px;font-weight:600}
+dialog .actions{margin-top:22px;justify-content:flex-end}
+.notice{margin:14px 0;padding:12px 16px;border:1px solid #e3c9a7;background:#fff7e9;border-radius:8px}
+[hidden]{display:none!important}
+@media(max-width:800px){.app{grid-template-columns:1fr}aside{flex-direction:row;align-items:center;flex-wrap:wrap;padding:12px 18px;gap:12px}.router{display:none}nav{display:flex}aside footer{margin:0 0 0 auto}.toolbar{margin-bottom:16px}}
+nav button{padding:7px 12px}.nav-count{float:right;font-size:.86em}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:16px}.sheet{padding:20px;min-width:0}.sheet p{margin:8px 0 16px}.sheet label{display:block;margin:10px 0}.sheet select,.sheet input:not([type=checkbox]){max-width:100%}.sheet h3{margin:0 0 8px;font-size:17px}.sheet .actions{margin-top:14px}.draft{border-left:3px solid #63a997}.kv{word-break:break-word}.stack{display:grid;gap:14px}.effects{margin:8px 0;padding-left:22px}.feedback{color:var(--green)}nav{max-width:100%}@media(max-width:800px){nav{overflow:auto}nav button{white-space:nowrap}aside footer{display:none}} 
+main,aside,nav,.stack{min-width:0}
+@media(max-width:800px){.app{grid-template-columns:minmax(0,1fr)}aside nav{flex:1 0 100%;width:0}}
+.route-options{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end;padding:12px 20px;border-bottom:1px solid var(--stroke)}
+.route-options label{display:grid;gap:3px;font-size:13px;color:var(--muted)}
+.route-group th{background:#e7f0ed;color:#284f49;font-weight:650}
+.route-head-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.route-source{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.route-tabs{display:inline-flex;gap:2px;background:#e6eeec;border-radius:8px;padding:3px}
+.route-tabs button{border:0;background:transparent;color:var(--muted)}
+.route-tabs button[aria-pressed=true]{background:white;color:var(--green);box-shadow:0 1px 3px #18352e25;font-weight:600}
+textarea{display:block;width:min(100%,36em);padding:10px;border:1px solid var(--stroke);border-radius:6px;font:inherit}.sheet details{margin:12px 0}.sheet summary{cursor:pointer}
+.service-link{padding:0;border:0;border-radius:2px;background:transparent;color:var(--green);text-decoration:underline;text-underline-offset:3px}
+.service-link:hover{color:#00483f}
+.service-target{outline:2px solid #61a792;outline-offset:2px}
+.plan-list{list-style:none;padding:0;margin:12px 0}
+.plan-list li{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 0;border-bottom:1px solid var(--stroke)}
+.plan-list li span{overflow-wrap:anywhere}
+</style>
+<div class="app">
+  <aside>
+    <div class="brand"><span class="mark" aria-hidden="true">K</span>Keenetic Manager</div>
+    <div class="router"><button id="routerShortcut" class="router-link" type="button"><b>Домашний роутер</b><small class="mono" id="deviceAddress"></small><span class="router-state" id="sideStatus"></span></button></div>
+    <nav aria-label="Разделы"><button data-page="router">Роутер</button><button data-page="services">Сервисы</button><button data-page="vpn">Подключения VPN</button><button id="routesTab" aria-current="page">Маршруты</button><button id="configTab">Конфигурация</button><button data-page="audit">Оптимизация</button><button data-page="zones">Доменные зоны</button><button data-page="dns">Защищённый DNS</button><button data-page="updates">Обновления списков</button><button data-page="plan">План изменений <span class="nav-count" id="planCount"></span></button><button data-page="settings">Настройки</button></nav>
+    <footer>Интерактивный макет</footer>
+  </aside>
+  <main>
+    <header><h1 id="title">Маршруты</h1><div class="route-head-actions"><button id="exportConfig" hidden></button><button id="importConfig" hidden></button><input id="configFile" type="file" hidden></div></header>
+    <div id="notice" role="status" class="notice" hidden></div>
+    <div id="work"></div>
+    <section id="routerPage" class="panel sheet" hidden>
+      <h2 id="routerPageTitle"></h2>
+      <p><span id="status" class="status" role="status"></span></p>
+      <p id="routerInfo" class="muted"></p>
+      <div class="actions"><button id="connect" class="primary" type="button"></button><button id="disconnect" type="button"></button></div>
+    </section>
+    <div id="noSnapshot" class="panel sheet" hidden></div>
+    <section id="snapshot" class="panel" aria-labelledby="title">
+      <div class="panel-head toolbar" style="margin:0"><strong id="routeSource"></strong><button id="draftLink"></button></div>
+      <div id="configHead" class="panel-head"><h2 id="source"></h2><small id="metadata"></small></div>
+      <div id="routeView">
+        <div class="route-options">
+          <div class="route-tabs" id="tableMode" role="group"><button id="configuredRoutes" type="button"></button><button id="activeRoutes" type="button"></button></div>
+          <label><span id="groupLabel"></span><select id="groupBy"><option value="none"></option><option value="via"></option><option value="service"></option></select></label>
+          <label><span id="sortLabel"></span><select id="sortBy"><option value="line"></option><option value="network"></option><option value="length"></option><option value="via"></option></select></label>
+          <button id="reverseSort" type="button"></button>
+          <button id="chooseRoutes" type="button" aria-controls="selectionBar" hidden></button>
+        </div>
+        <div class="controls"><input type="search" id="query" aria-label="Поиск маршрутов" placeholder="Поиск по сети или интерфейсу"><label><input id="duplicates" type="checkbox"> Только повторы</label></div>
+        <div class="controls" id="selectionBar" hidden><label><input id="selectVisible" type="checkbox"><span id="selectVisibleText"></span></label><span id="selectedCount" role="status"></span><button id="deleteSelected" disabled></button></div>
+        <div class="table-wrap"><table><thead><tr><th id="selectionHeading"></th><th>Строка</th><th>Сеть</th><th>Выход</th><th>Параметры</th><th>Повтор</th></tr></thead><tbody id="rows"></tbody></table></div>
+        <div id="empty" class="empty" hidden>По вашему фильтру маршрутов нет.</div>
+      </div>
+      <pre id="configView" hidden></pre>
+      <div class="panel-foot" id="summary"></div>
+    </section>
+  </main>
+</div>
+<dialog id="connection" aria-labelledby="dialogTitle">
+  <form id="form">
+    <h2 id="dialogTitle">Подключение к роутеру</h2>
+    <p class="muted">Демонстрационная форма. Используйте вымышленные данные.</p>
+    <label>Адрес HTTPS<input id="address" type="url" required pattern="https://.+" value="https://192.168.1.1" autocomplete="off"></label>
+    <label>Пользователь<input value="demo" readonly></label>
+    <label>Пароль<input value="example" type="password" readonly></label>
+    <label>Сценарий макета<select id="scenario">
+      <option value="success">Успешное чтение</option><option value="timeout">Роутер недоступен</option>
+      <option value="auth">Ошибка входа</option><option value="tls">Ошибка сертификата</option>
+      <option value="denied">Нет прав на чтение</option><option value="invalid">Ошибка чтения конфигурации</option>
+    </select></label>
+    <div class="actions"><button type="button" id="cancel">Отмена</button><button class="primary">Подключиться</button></div>
+  </form>
+</dialog>
+<dialog id="deleteDialog" aria-labelledby="deleteTitle">
+  <h2 id="deleteTitle"></h2>
+  <div id="deleteDetails"></div>
+  <div class="actions"><button id="cancelDelete" type="button"></button><button id="stageDelete" class="primary" type="button"></button></div>
+</dialog>
+<script>
+const byId = id => document.getElementById(id);
+const demoConfig=['!', 'interface Wireguard0', '    description Main-VPN', '!', 'ip route default ISP', 'ip route 192.0.2.0/24 Wireguard0 auto', 'ip route 198.51.100.0/24 Wireguard0', 'ip route 203.0.113.0/25 ISP', 'ip route 192.0.2.0/24 Wireguard0 auto'];
+const errors = {
+  timeout:'Роутер не ответил. Проверьте адрес и доступность сети или VPN.',
+  auth:'Роутер отклонил учётные данные. Проверьте имя пользователя и пароль.',
+  tls:'Не удалось подтвердить сертификат. Проверьте адрес роутера и доверие к сертификату.',
+  denied:'Вход выполнен, но для этой учётной записи недоступно чтение конфигурации.',
+  invalid:'Ответ получен, но конфигурацию прочитать не удалось.'
+};
+let page = 'services', phase = 'offline', sample = demoConfig;
+let imported=null, importedOnDevice=false, requiresRefresh=false;
+let captured = '', host = '', error = '', pending;
+let addressStorageError=false;
+try {
+  const savedAddress=localStorage.getItem('keenetic-manager-router-address');
+  if(savedAddress){
+    const url=new URL(savedAddress);
+    if(url.protocol==='https:'&&!url.username&&!url.password&&url.origin===savedAddress)
+      byId('address').value=savedAddress;
+  }
+} catch { addressStorageError=true }
+function render() {
+  if(selectingRoutes&&!canSelectRoutes()) exitRouteSelection();
+  const snapshotPage = ['routes','config'].includes(page);
+  byId('routerPage').hidden=page!=='router';
+  byId('snapshot').hidden = !snapshotPage||!host;
+  byId('noSnapshot').hidden=!snapshotPage||!!host;
+  byId('noSnapshot').replaceChildren();
+  const noSnapshotText=document.createElement('p');
+  noSnapshotText.textContent=tx('Подключитесь к роутеру, чтобы прочитать его конфигурацию и таблицу маршрутов. В макете подключение имитируется.','Connect to read the router configuration and routing table. The connection is simulated in this prototype.');
+  const openRouter=document.createElement('button');openRouter.textContent=tx('Открыть подключение','Open connection');openRouter.onclick=()=>visit('router');
+  byId('noSnapshot').append(noSnapshotText,openRouter);
+  byId('importConfig').hidden=page!=='config';
+  byId('exportConfig').hidden=page!=='config';
+  byId('exportConfig').textContent=tx('Экспортировать конфигурацию…','Export configuration…');
+  byId('exportConfig').disabled=!host;
+  byId('importConfig').textContent=tx('Импортировать конфигурацию из файла…','Import configuration file…');
+  byId('importConfig').disabled=phase!=='live'||unresolved;
+  byId('routeSource').textContent=tx('Данные с роутера ','Router data from ')+host+tx(' · Получены в ',' · Retrieved at ')+captured+
+    (phase!=='live'?tx(' · Нет связи, последний снимок',' · Offline, last snapshot'):requiresRefresh?tx(' · Требуется повторное чтение',' · Refresh required'):'');
+  const pendingCount=changes().length+(imported?1:0);
+  byId('draftLink').textContent=tx('Локальные правки · ','Pending local changes · ')+pendingCount;
+  byId('configHead').hidden = page!=='config';
+  byId('work').hidden = snapshotPage;
+  const live = phase === 'live', busy = phase === 'busy';
+  byId('status').textContent = ({live:'Подключено', busy:'Чтение конфигурации…', failed:'Не удалось получить снимок', offline:'Роутер не подключён'})[phase];
+  byId('status').dataset.state = phase;
+  byId('sideStatus').dataset.state=phase;
+  byId('deviceAddress').textContent=host||tx('Адрес не указан','No address');
+  byId('sideStatus').textContent=tx(
+    ({live:'Подключено',busy:'Подключение…',failed:'Ошибка подключения',offline:'Отключено'})[phase],
+    ({live:'Connected',busy:'Connecting…',failed:'Connection failed',offline:'Disconnected'})[phase]);
+  byId('routerPageTitle').textContent=tx('Домашний роутер','Home router');
+  byId('routerInfo').textContent=host?host+tx(' · Последнее чтение в ',' · Last read at ')+captured:tx('Укажите адрес и учётные данные, чтобы прочитать конфигурацию.','Enter an address and credentials to read the configuration.');
+  byId('disconnect').textContent=tx('Отключиться','Disconnect');
+  byId('disconnect').hidden=phase!=='live';
+  byId('connect').textContent = busy ? 'Отменить' : live ? 'Обновить снимок' : phase === 'failed' ? 'Повторить подключение' : 'Подключиться';
+  byId('notice').hidden = !error&&!addressStorageError;
+  byId('notice').textContent = error||tx('Не удалось сохранить адрес в браузере. В этом сеансе его можно ввести вручную.','The browser could not save the address. You can enter it manually for this session.');
+  byId('title').textContent = titles()[page];
+  document.querySelectorAll('nav [data-page]').forEach(button => button.setAttribute('aria-current',button.dataset.page === page ? 'page' : 'false'));
+  renderWorkspace();
+  for (const [tab, name] of [['routesTab','routes'],['configTab','config']])
+    byId(tab).setAttribute('aria-current', page === name ? 'page' : 'false');
+  byId('source').textContent = 'startup-config';
+  byId('metadata').textContent = tx('Сохранённая конфигурация устройства','Saved device configuration');
+  byId('routeView').hidden = page !== 'routes';
+  byId('configView').hidden = page !== 'config';
+  byId('configView').textContent = page==='config'&&host ? effectiveSample().map((s,i) => String(i+1).padStart(3) + '   ' + (importedOnDevice&&!s.startsWith('ip route ')?'…':s)).join('\n') : '';
+  byId('summary').textContent = 'Строк в снимке: ' + effectiveSample().length;
+  translateShell();
+  if(page==='routes'&&host) renderRouteTable();
+}
+let descending=false, showActive=false, selectingRoutes=false;
+const selectedRoutes=new Map();
+function canSelectRoutes(){
+  return page==='routes'&&!!host&&phase==='live'&&!showActive&&!requiresRefresh&&!unresolved;
+}
+function exitRouteSelection(){
+  selectingRoutes=false;
+  selectedRoutes.clear();
+}
+byId('chooseRoutes').onclick=()=>{
+  if(selectingRoutes) exitRouteSelection();
+  else if(canSelectRoutes()) selectingRoutes=true;
+  render();
+};
+byId('configuredRoutes').onclick=()=>{showActive=false;render()};
+byId('activeRoutes').onclick=()=>{showActive=true;render()};
+for(const id of ['groupBy','sortBy']) byId(id).onchange=render;
+byId('reverseSort').onclick=()=>{descending=!descending;render()};
+
+function renderRouteTable(){
+  const active=showActive;
+  const groups=byId('groupBy').value, order=byId('sortBy').value;
+  const collator=new Intl.Collator(language,{numeric:true});
+  const text=(ru,en)=>tx(ru,en);
+  const labels=(id,items)=>items.forEach(([ru,en],i)=>byId(id).options[i].textContent=text(ru,en));
+  byId('tableMode').setAttribute('aria-label',text('Таблица маршрутов','Routing table'));
+  byId('configuredRoutes').textContent=text('Настроенные','Configured');
+  byId('activeRoutes').textContent=text('Действующие','Active');
+  byId('configuredRoutes').setAttribute('aria-pressed',String(!active));
+  byId('activeRoutes').setAttribute('aria-pressed',String(active));
+  byId('groupLabel').textContent=text('Группировка','Group by');
+  byId('sortLabel').textContent=text('Сортировка','Sort by');
+  labels('groupBy',[['Без группировки','None'],['По выходу','Interface'],['По сервисам','Services']]);
+  labels('sortBy',[[active?'Порядок ответа':'Строка',active?'Response order':'Line'],['IP-адрес сети','Network address'],['Длина префикса','Prefix length'],['Выход','Interface']]);
+  byId('reverseSort').textContent=descending?text('↓ По убыванию','↓ Descending'):text('↑ По возрастанию','↑ Ascending');
+  byId('reverseSort').setAttribute('aria-pressed',String(descending));
+  const owners=new Map(installedRoutes(saved).map(r=>[r.prefix+' '+r.via,r.owners]));
+  const entries=[], first=new Map();
+  function add(line,prefix,via,params,repeat=null){
+    const [address,length]=prefix.split('/');
+    const ip=address.split('.').reduce((n,octet)=>n*256+Number(octet),0);
+    const ownerList=owners.get(prefix+' '+via)||[];
+    entries.push({line,prefix,via,params,repeat,ip,length:Number(length),owners:ownerList,service:ownerList.join(' + ')||text('Без привязки к сервису','Unassigned')});
+  }
+  if(active){
+    const heads=document.querySelectorAll('#routeView thead th');
+    heads[1].textContent='№';heads[4].textContent=text('Шлюз','Gateway');
+    heads[5].textContent=text('Метрика','Metric');
+    add(1,'0.0.0.0/0','ISP','192.0.2.1');add(2,'10.0.0.0/24','Home','0.0.0.0');
+    add(3,'192.0.2.0/24','ISP','0.0.0.0');add(4,'2.0.0.1/32','Wireguard0','0.0.0.0');
+  }else{
+    effectiveSample().forEach((s,i)=>{
+      if(!s.startsWith('ip route '))return;
+      const [, , dest,via,...args]=s.split(' ');
+      add(i+1,dest==='default'?'0.0.0.0/0':dest,via,args.join(' ')||'—',first.get(s));
+      entries[entries.length-1].raw=s;
+      if(!first.has(s))first.set(s,i+1);
+    });
+  }
+  byId('duplicates').parentElement.hidden=active;
+  const query=byId('query').value.trim().toLowerCase();
+  const filtered=entries.filter(r=>(active||!byId('duplicates').checked||r.repeat)&&
+    [r.prefix,r.via,r.params,r.service].join(' ').toLowerCase().includes(query));
+  const compare=(a,b)=>{
+    if(order==='network')return a.ip-b.ip||a.length-b.length;
+    if(order==='length')return a.length-b.length||a.ip-b.ip;
+    if(order==='via')return collator.compare(a.via,b.via);
+    return a.line-b.line;
+  };
+  filtered.sort((a,b)=>(descending?-1:1)*compare(a,b)||a.line-b.line);
+  const buckets=new Map();
+  for(const r of filtered){
+    const key=groups==='none'?'':r[groups];
+    if(!buckets.has(key))buckets.set(key,[]);
+    buckets.get(key).push(r);
+  }
+  const body=byId('rows');body.replaceChildren();
+  byId('chooseRoutes').hidden=!canSelectRoutes();
+  byId('chooseRoutes').textContent=selectingRoutes?text('Завершить выбор','Finish selection'):text('Выбрать маршруты','Select routes');
+  byId('chooseRoutes').setAttribute('aria-expanded',String(selectingRoutes));
+  byId('selectionBar').hidden=!selectingRoutes;
+  byId('selectionHeading').hidden=!selectingRoutes;
+  byId('selectVisibleText').textContent=text('Выбрать показанные','Select visible routes');
+  byId('selectedCount').textContent=text('Отмечено маршрутов: ','Routes selected: ')+selectedRoutes.size;
+  byId('deleteSelected').textContent=text('Удалить выбранное…','Remove selected…');
+  byId('deleteSelected').disabled=!selectingRoutes||!selectedRoutes.size;
+  byId('selectVisible').disabled=!filtered.length;
+  byId('selectVisible').checked=filtered.length>0&&filtered.every(r=>selectedRoutes.has(r.line));
+  byId('selectVisible').indeterminate=filtered.some(r=>selectedRoutes.has(r.line))&&!byId('selectVisible').checked;
+  byId('selectVisible').onchange=e=>{for(const r of filtered){if(e.target.checked)selectedRoutes.set(r.line,r);else selectedRoutes.delete(r.line)}render()};
+  for(const key of [...buckets.keys()].sort(collator.compare)){
+    const routes=buckets.get(key);
+    if(key){
+      const header=body.insertRow();header.className='route-group';
+      const th=document.createElement('th');th.colSpan=selectingRoutes?6:5;
+      if(selectingRoutes){
+        const groupCheck=document.createElement('input');groupCheck.type='checkbox';
+        groupCheck.checked=routes.every(r=>selectedRoutes.has(r.line));
+        groupCheck.indeterminate=routes.some(r=>selectedRoutes.has(r.line))&&!groupCheck.checked;
+        groupCheck.setAttribute('aria-label',text('Выбрать группу ','Select group ')+key);
+        groupCheck.onchange=()=>{for(const r of routes){if(groupCheck.checked)selectedRoutes.set(r.line,r);else selectedRoutes.delete(r.line)}render()};
+        th.append(groupCheck,document.createTextNode('  '));
+      }
+      th.append(document.createTextNode(key+' · '+routes.length));header.append(th);
+    }
+    for(const r of routes){
+      const row=body.insertRow();
+      if(selectingRoutes){
+        const cell=row.insertCell(), checkbox=document.createElement('input');
+        checkbox.type='checkbox';checkbox.checked=selectedRoutes.has(r.line);
+        checkbox.setAttribute('aria-label',text('Выбрать маршрут ','Select route ')+r.prefix+' · '+r.line);
+        checkbox.onchange=()=>{if(checkbox.checked)selectedRoutes.set(r.line,r);else selectedRoutes.delete(r.line);render()};
+        cell.append(checkbox);
+      }
+      const last=active?'0':r.repeat?text('Строка ','Line ')+r.repeat:'—';
+      for(const value of [r.line,r.prefix,r.via,r.params,last])row.insertCell().textContent=value;
+      row.cells[selectingRoutes?2:1].className='mono';if(r.repeat)row.cells[selectingRoutes?5:4].className='repeat';
+    }
+  }
+  byId('empty').hidden=filtered.length>0;
+  byId('summary').textContent=text('Показано ','Showing ')+filtered.length+text(' из ',' of ')+entries.length;
+}
+byId('routesTab').onclick = () => {page = 'routes'; render()};
+byId('configTab').onclick = () => {page = 'config'; render()};
+byId('duplicates').onchange = byId('query').oninput = render;
+byId('draftLink').onclick=()=>visit('plan');
+byId('exportConfig').onclick=()=>{
+  if(!host)return;
+  const contents=effectiveSample().join('\n')+'\n';
+  const url=URL.createObjectURL(new Blob([contents],{type:'text/plain;charset=utf-8'}));
+  const link=document.createElement('a');link.href=url;link.download='startup-config.txt';link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),2000);
+};
+byId('importConfig').onclick=()=>byId('configFile').click();
+byId('configFile').onchange=async event=>{
+  const file=event.target.files[0];event.target.value='';
+  if(!file)return;
+  const target=host;
+  try{
+    const text=await file.text();
+    if(!text.trim()||text.includes('\0'))throw Error();
+    if(target!==host||phase!=='live')return;
+    imported={name:file.name,lines:text.replace(/^\uFEFF/,'').trimEnd().split(/\r?\n/),target};
+    visit('plan');
+  }catch{error=tx('Не удалось прочитать текстовую конфигурацию.','Could not read the text configuration.');render()}
+};
+let phaseBeforeAttempt='offline';
+byId('routerShortcut').onclick=()=>visit('router');
+byId('disconnect').onclick=()=>{clearTimeout(pending);phase='offline';error='';render()};
+byId('connect').onclick = () => {
+  if (phase === 'busy') { clearTimeout(pending); phase = phaseBeforeAttempt; render(); return; }
+  byId('connection').showModal();
+};
+byId('cancel').onclick = () => byId('connection').close();
+byId('form').onsubmit = event => {
+  event.preventDefault();
+  let endpoint;
+  try { endpoint = new URL(byId('address').value) } catch { return; }
+  if(endpoint.protocol!=='https:'||endpoint.username||endpoint.password){
+    byId('address').setCustomValidity(tx('Укажите HTTPS-адрес без логина и пароля.','Enter an HTTPS address without credentials.'));
+    byId('address').reportValidity();return;
+  }
+  byId('address').setCustomValidity('');
+  const result = byId('scenario').value;
+  byId('connection').close(); phaseBeforeAttempt=phase;phase = 'busy'; error = ''; render();
+  pending = setTimeout(() => {
+    if (result === 'success') {
+      if(host && host!==endpoint.host && (imported||changes().length||unresolved)){phase='failed';error=tx('Завершите или отмените правки для ','Finish or discard changes for ')+host;render();return}
+      if(host && host!==endpoint.host){saved=structuredClone(initial);draft=structuredClone(saved);previous=null;sample=demoConfig;importedOnDevice=false}
+      exitRouteSelection();
+      if(requiresRefresh){sample=demoConfig;importedOnDevice=false;saved=structuredClone(initial);draft=structuredClone(saved);requiresRefresh=false}
+      host = endpoint.host; byId('deviceAddress').textContent = host;
+      try { localStorage.setItem('keenetic-manager-router-address',endpoint.origin);addressStorageError=false; }
+      catch { addressStorageError=true; }
+      phase = 'live';
+      captured = new Date().toLocaleTimeString('ru-RU');
+    } else {
+      error = endpoint.host + ' · ' + errors[result]; phase = 'failed';
+    }
+    render();
+  }, 650);
+};
+byId('address').addEventListener('input',()=>byId('address').setCustomValidity(''));
+
+const tx=(ru,en)=>language==='en'?en:ru;
+let language='ru';
+const titles=()=>Object.fromEntries([
+ ['router','Роутер','Router'],['services','Сервисы','Services'],['routes','Маршруты','Routes'],['config','Конфигурация','Configuration'],['audit','Оптимизация','Route audit'],['profiles','Свой сервис','Custom service'],['vpn','Подключения VPN','VPN connections'],['zones','Доменные зоны','Domain zones'],['dns','Защищённый DNS','Encrypted DNS'],['updates','Обновления списков','Catalog updates'],['plan','План изменений','Change plan'],['settings','Настройки','Settings']
+].map(([key,ru,en])=>[key,tx(ru,en)]));
+const initialServices=[
+ {name:'YouTube',nets:['203.0.113.128/26'],domains:['video.example'],on:true,via:'VPN',src:'RockBlack'},
+ {name:'Google',nets:['203.0.113.128/26','203.0.113.192/26'],domains:['search.example'],on:false,via:'VPN',src:'RockBlack'},
+ {name:'Telegram',nets:['192.0.2.128/26'],domains:['chat.example'],on:false,via:'VPN',src:'RockBlack'}
+];
+const initial={services:initialServices,vpn:'Wireguard0',interfaces:['Wireguard0','Wireguard1'],zone:null,dns:null,dedup:false,note:'',revision:1,choice:'',manualRemovals:[]};
+let saved=structuredClone(initial), draft=structuredClone(saved), previous=null, unresolved=false;
+let background=false, autoStart=false, interval='24', result='', checked=false, tray=false, observations=false, catalogChecked=false;
+let probe='', zoneCapability=true, noteText='RockBlack · Google (demo)', planFailure='ok', record='', revision=2;
+let dnsForm={kind:'DoH',endpoint:'https://dns.example/dns-query',tls:'dns.example',result:'ok'};
+const escapeHtml=value=>String(value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+const btn=(label,action,attrs='')=>`<button data-action="${action}" ${attrs}>${label}</button>`;
+const panel=(title,body)=>`<section class="panel sheet"><h2>${title}</h2>${body}</section>`;
+const select=(id,values,current)=>`<select id="${id}">${values.map(([value,label])=>`<option value="${escapeHtml(value)}" ${value===current?'selected':''}>${escapeHtml(label)}</option>`).join('')}</select>`;
+const field=(label,control)=>`<label>${label} ${control}</label>`;
+const exits=()=>[['VPN',tx('Основной VPN','Main VPN')],['ISP',tx('Провайдер','ISP')]];
+const list=items=>`<ul class="effects">${items.map(x=>`<li>${escapeHtml(x)}</li>`).join('')}</ul>`;
+const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+function managed(state){
+ const entries=new Map();
+ for(const svc of state.services.filter(s=>s.on)){
+   for(const prefix of svc.nets){
+     if((svc.excluded||[]).includes(prefix))continue;
+     if(!entries.has(prefix))entries.set(prefix,[]);
+     entries.get(prefix).push(svc);
+   }
+ }
+ return [...entries].map(([prefix,owners])=>{
+   const paths=[...new Set(owners.map(s=>s.via))];
+   const chosen=paths.length===1?paths[0]:state.choice;
+   return {prefix,owners:owners.map(s=>s.name),via:chosen==='VPN'?state.vpn:chosen,conflict:!chosen};
+ });
+}
+function changeItems(){
+ const items=[];
+ const add=(label,undo)=>items.push({label,undo});
+ const catalogChanged=saved.revision!==draft.revision;
+ for(const svc of draft.services){
+   const old=saved.services.find(s=>s.name===svc.name);
+   if(!old){add(tx('Добавить сервис ','Add service ')+svc.name,()=>{draft.services=draft.services.filter(s=>s.name!==svc.name)});continue}
+   if(old.on!==svc.on)add(svc.name+' · '+(svc.on?tx('Включить','Enable'):tx('Выключить','Disable')),()=>{svc.on=old.on});
+   if(old.via!==svc.via)add(svc.name+' · '+tx('Подключение: ','Connection: ')+svc.via,()=>{svc.via=old.via});
+   const exclusions=new Set([...(old.excluded||[]),...(svc.excluded||[])]);
+   for(const prefix of exclusions){
+     const was=(old.excluded||[]).includes(prefix),now=(svc.excluded||[]).includes(prefix);
+     if(was===now)continue;
+     add(svc.name+' · '+(now?tx('Исключить сеть ','Exclude network '):tx('Вернуть сеть ','Restore network '))+prefix,()=>{
+       svc.excluded=(svc.excluded||[]).filter(x=>x!==prefix);
+       if(was)svc.excluded.push(prefix);
+     });
+   }
+   if(!catalogChanged&&(!same(old.nets,svc.nets)||!same(old.domains,svc.domains)))
+     add(svc.name+' · '+tx('Изменить список адресов','Update address list'),()=>{svc.nets=structuredClone(old.nets);svc.domains=structuredClone(old.domains)});
+ }
+ for(const old of saved.services.filter(s=>!draft.services.some(d=>d.name===s.name)))
+   add(tx('Удалить сервис ','Remove service ')+old.name,()=>{const index=saved.services.findIndex(s=>s.name===old.name);draft.services.splice(Math.min(index,draft.services.length),0,structuredClone(old))});
+ const restore=key=>()=>{draft[key]=structuredClone(saved[key])};
+ if(!same(saved.vpn,draft.vpn))add(tx('Перенести подключение: ','Move connection: ')+saved.vpn+' → '+draft.vpn,restore('vpn'));
+ if(!same(saved.interfaces,draft.interfaces)){
+   const added=draft.interfaces.filter(x=>!saved.interfaces.includes(x)),removed=saved.interfaces.filter(x=>!draft.interfaces.includes(x));
+   add(tx('Изменить подключения','Update connections')+' · '+[...added.map(x=>'+ '+x),...removed.map(x=>'− '+x)].join(', '),restore('interfaces'));
+ }
+ if(!same(saved.zone,draft.zone))add(tx('Доменные зоны','Domain zones')+' · '+(draft.zone?draft.zone.suffix+' → '+draft.zone.exit+' · '+draft.zone.scope:tx('удалить правило','remove rule')),restore('zone'));
+ if(!same(saved.dns,draft.dns))add(tx('DNS','DNS')+' · '+describeDns(draft.dns),restore('dns'));
+ if(saved.dedup!==draft.dedup)add(tx('Удаление дубля','Duplicate removal'),restore('dedup'));
+ if(saved.note!==draft.note)add(tx('Комментарий к маршруту','Route comment')+' · '+(draft.note||tx('убрать','remove')),restore('note'));
+ if(catalogChanged)add(tx('Обновить каталог RockBlack','Update RockBlack catalog')+' · demo-'+draft.revision,()=>{
+   draft.revision=saved.revision;
+   for(const svc of draft.services){
+     const old=saved.services.find(s=>s.name===svc.name);
+     if(old){svc.nets=structuredClone(old.nets);svc.domains=structuredClone(old.domains)}
+   }
+ });
+ if(saved.choice!==draft.choice)add(tx('Выход для общей сети','Shared network exit')+' · '+(draft.choice||tx('не выбран','not selected')),restore('choice'));
+ for(const raw of draft.manualRemovals.filter(x=>!saved.manualRemovals.includes(x)))
+   add(tx('Удалить выбранный маршрут ','Remove selected route ')+raw,()=>{draft.manualRemovals=draft.manualRemovals.filter(x=>x!==raw)});
+ return items;
+}
+function changes(){return changeItems().map(item=>item.label)}
+function routeDelta(){
+ const before=installedRoutes(saved),after=installedRoutes(draft);
+ const effect=(r)=>`${r.prefix} → ${r.via||'?'} (${r.owners.join(', ')})`;
+ return [...before.filter(r=>!after.some(n=>n.prefix===r.prefix&&n.via===r.via)).map(r=>'− '+effect(r)),
+ ...after.filter(r=>!before.some(n=>n.prefix===r.prefix&&n.via===r.via)).map(r=>'+ '+effect(r)),
+ ...after.filter(r=>before.some(n=>n.prefix===r.prefix&&n.via===r.via&&!same(n.owners,r.owners))).map(r=>tx('Сохранить маршрут · ','Keep route · ')+effect(r))];
+}
+// В примере эти две соседние сети свободны от ручных исключений.
+function installedRoutes(state){
+ const routes=managed(state);
+ const halves=['203.0.113.128/26','203.0.113.192/26'].map(prefix=>routes.find(r=>r.prefix===prefix));
+ if(!halves[0]||!halves[1]||halves[0].conflict||halves[1].conflict||halves[0].via!==halves[1].via)return routes;
+ const combined={prefix:'203.0.113.128/25',via:halves[0].via,owners:[...new Set(halves.flatMap(r=>r.owners))]};
+ return [...routes.filter(r=>!halves.includes(r)),combined];
+}
+function effectiveSample(){
+ let lines=sample.filter(line=>!saved.manualRemovals.includes(line));
+ if(saved.dedup)lines=lines.filter((s,i)=>!s.startsWith('ip route ')||lines.indexOf(s)===i);
+ if(saved.note)lines=lines.map(s=>s.startsWith('ip route 192.0.2.0/24 ')?s+'  # '+saved.note:s);
+ return lines.concat(installedRoutes(saved).map(r=>`ip route ${r.prefix} ${r.via}`));
+}
+function visit(where){page=where;result='';render()}
+function serviceView(){
+ return `<div class="cards">${draft.services.map((s,i)=>panel(escapeHtml(s.name),`<small>${escapeHtml(s.src)}</small><p class="mono">${escapeHtml(s.nets.join(' · ') || '—')}</p><details><summary>${tx('Домены','Domains')} (${s.domains.length})</summary>${list(s.domains)}</details>${field(tx('Подключение','Connection'),select('via'+i,exits(),s.via))}<div class="actions">${btn(s.on?tx('Выключить','Disable'):tx('Включить','Enable'),'toggle',`data-i="${i}"`)}${btn(tx('Экспорт','Export'),'exportProfile',`data-i="${i}"`)}${btn(tx('Удалить','Remove'),'remove',`data-i="${i}"`)}</div>`).replace('<section class="panel sheet">',`<section class="panel sheet" data-service-index="${i}" tabindex="-1">`)).join('')}</div><div class="actions">${initialServices.filter(base=>!draft.services.some(s=>s.name===base.name)).map(base=>btn(tx('Вернуть из каталога · ','Restore from catalog · ')+base.name,'restoreService','data-name="'+base.name+'"')).join('')}${btn(tx('Добавить свой сервис','Add custom service'),'profile')}${btn(tx('Посмотреть план','Review plan'),'review','class="primary"')}</div>`;
+}
+function vpnView(){
+ return panel(tx('Основной VPN','Main VPN'),`<p>${tx('Текущий интерфейс','Current interface')} <code>${saved.vpn}</code></p>${field(tx('Новый интерфейс','New interface'),select('newVpn',draft.interfaces.map(x=>[x,x]),draft.vpn))}
+ <p>${tx('Сервисы через это назначение','Services using this connection')}: ${draft.services.map((s,i)=>s.on&&s.via==='VPN'?btn(escapeHtml(s.name),'openService',`data-i="${i}" class="service-link"`):'').filter(Boolean).join(', ')||'—'}</p><div class="actions">${btn(tx('Проверить туннель и запланировать перенос','Test tunnel and stage transfer'),'transfer')}${btn(tx('Импортировать пример VPN-конфигурации','Import sample VPN configuration'),'importVpn')}${btn(tx('Удалить выбранное подключение','Remove selected connection'),'removeVpn')}${btn(tx('Посмотреть план','Review plan'),'review')}</div><small>${tx('Старое подключение сохраняется для возврата.','The old connection is retained for recovery.')}</small>`);
+}
+function commandPlan(){
+ const before=installedRoutes(saved),after=installedRoutes(draft);
+ const changed=(a,b)=>a.filter(r=>!b.some(x=>x.prefix===r.prefix&&x.via===r.via));
+ const steps=[];
+ for(const r of changed(after,before).filter(r=>r.via))
+   steps.push({command:'ip route '+r.prefix+' '+r.via,description:tx('Добавить маршрут к ','Add route to ')+r.prefix+tx(' через ',' via ')+r.via+' · '+r.owners.join(', ')});
+ for(const r of changed(before,after))
+   steps.push({command:'no ip route '+r.prefix+' '+r.via,description:tx('Удалить прежний маршрут к ','Remove previous route to ')+r.prefix+tx(' через ',' via ')+r.via});
+ return steps;
+}
+function networkRange(prefix){
+ const [address,bits]=prefix.split('/');
+ const start=address.split('.').reduce((value,part)=>value*256+Number(part),0);
+ return [start,start+2**(32-Number(bits))-1];
+}
+function contained(inner,outer){
+ const [a,b]=networkRange(inner),[c,d]=networkRange(outer);
+ return a>=c&&b<=d;
+}
+byId('deleteSelected').onclick=()=>{
+ if(!selectingRoutes||!canSelectRoutes()||!selectedRoutes.size)return;
+ const chosen=[...selectedRoutes.values()];
+ const services=[...new Set(chosen.flatMap(r=>r.owners))].sort();
+ byId('deleteTitle').textContent=tx('Удалить выбранные маршруты','Remove selected routes');
+ byId('deleteDetails').innerHTML='<p>'+tx('Выбрано маршрутов: ','Selected routes: ')+chosen.length+'</p>'+
+  list(chosen.map(r=>r.prefix+' → '+r.via+' · '+(r.owners.join(', ')||tx('без привязки к сервису','unassigned'))))+
+  '<p>'+tx('Общий маршрут можно исключить для одного сервиса. Другие сервисы сохранят нужные части сети.','A shared route can be excluded for one service. Other services retain the networks they need.')+'</p>'+
+  field(tx('Действие','Action'),select('deleteMode',[
+    ['all',tx('Удалить выбранные маршруты для всех сервисов','Remove selected routes for all services')],
+    ...services.map(name=>['service:'+name,tx('Исключить только для сервиса ','Exclude only for ')+name])
+  ],'all'))+
+  '<div id="deleteProblem" role="alert"></div>';
+ byId('cancelDelete').textContent=tx('Отмена','Cancel');
+ byId('stageDelete').textContent=tx('Добавить в план','Add to plan');
+ byId('deleteDialog').showModal();
+};
+byId('cancelDelete').onclick=()=>byId('deleteDialog').close();
+byId('stageDelete').onclick=()=>{
+ if(!selectingRoutes||!canSelectRoutes()||!selectedRoutes.size)return;
+ const chosen=[...selectedRoutes.values()],mode=byId('deleteMode').value;
+ const next=structuredClone(draft);
+ for(const r of chosen){
+   if(!r.owners.length){
+     if(mode!=='all')continue;
+     if(sample.filter(line=>line===r.raw).length!==1){
+       byId('deleteProblem').textContent=tx('Одинаковые записи нельзя адресно различить. Сначала разберите дубликаты в оптимизации.','Identical entries cannot be individually addressed. Review duplicates in route audit first.');return;
+     }
+     if(!next.manualRemovals.includes(r.raw))next.manualRemovals.push(r.raw);
+     continue;
+   }
+   const names=mode==='all'?r.owners:[mode.slice(8)].filter(name=>r.owners.includes(name));
+   for(const name of names){
+     const svc=next.services.find(s=>s.name===name);
+     if(!svc)continue;
+     for(const prefix of svc.nets){
+       if(contained(r.prefix,prefix)&&prefix!==r.prefix){
+         byId('deleteProblem').textContent=tx('Часть диапазона входит в более широкую сеть сервиса. Для неё требуется разбиение перед удалением.','The selected range is part of a broader service network and requires splitting first.');return;
+       }
+       if(contained(prefix,r.prefix)){
+         svc.excluded??=[];
+         if(!svc.excluded.includes(prefix))svc.excluded.push(prefix);
+       }
+     }
+   }
+ }
+ if(same(next,draft)){
+   byId('deleteProblem').textContent=tx('Среди выбранных маршрутов нет записей этого сервиса.','No selected routes belong to this service.');return;
+ }
+ draft=next;exitRouteSelection();byId('deleteDialog').close();visit('plan');
+};
+function duplicateCandidates(){
+ const lines=sample.filter(line=>/^ip route \d{1,3}(?:\.\d{1,3}){3}\/\d{1,2} [A-Za-z][A-Za-z0-9/_.-]*(?: auto(?: reject)?)?$/.test(line));
+ return [...new Set(lines.filter((line,i)=>lines.indexOf(line)!==i))].map(line=>{
+   const words=line.split(' ');
+   return {route:words[2],via:words[3],add:line,remove:'no ip route '+words[2]+' '+words[3]};
+ });
+}
+function pendingOperations(){
+ const pending=[];
+ for(const [key,ru,en] of [['interfaces','Изменение подключения','Connection changes'],['zone','Маршрутизация доменной зоны','Domain routing'],['dns','Настройка DNS','DNS settings'],['note','Комментарий к маршруту','Route comment']])
+   if(!same(saved[key],draft[key]))pending.push(tx(ru,en));
+ if(saved.dedup!==draft.dedup&&(!draft.dedup||!duplicateCandidates().length))
+   pending.push(tx('Удаление дубликата','Duplicate removal'));
+ if(!same(saved.manualRemovals,draft.manualRemovals))pending.push(tx('Адресное удаление внешнего маршрута','Precise removal of external route'));
+ const domains=state=>state.services.filter(s=>s.on).flatMap(s=>s.domains.map(d=>s.name+'|'+s.via+'|'+d)).sort();
+ if(!same(domains(saved),domains(draft)))pending.push(tx('DNS-маршруты сервисов','Service DNS routes'));
+ return pending;
+}
+function cliPreview(){
+ const steps=commandPlan(),pending=pendingOperations();
+ const commands=steps.map((step,i)=>'<li><b>'+escapeHtml(step.description)+'</b><pre>'+escapeHtml(step.command)+'</pre></li>').join('');
+ const duplicates=draft.dedup&&!saved.dedup?duplicateCandidates():[];
+ const duplicatePlan=duplicates.map(r=>`<section class="notice"><b>${tx('Повтор маршрута','Duplicate route')} ${escapeHtml(r.route)} · ${escapeHtml(r.via)}</b>
+ <p>${tx('Сначала перечитать маршрут и убедиться, что он совпадает с планом. Удалить маршрут по сети и интерфейсу, затем проверить, сколько записей осталось.','First re-read the route and check it matches the plan. Delete by network and interface, then check how many entries remain.')}</p>
+ <pre>${escapeHtml(r.remove)}</pre><p>${tx('Если маршрут отсутствует, восстановить его с исходными параметрами. Если осталось несколько записей, остановиться и перечитать конфигурацию.','If the route is absent, restore it with its original parameters. If multiple entries remain, stop and re-read the configuration.')}</p>
+ <pre>${escapeHtml(r.add)}</pre><small>${tx('Команда добавления выполняется только при отсутствии маршрута. Поведение необходимо проверить на конкретной прошивке.','Run the add command only if the route is absent. Verify behavior on the target firmware.')}</small></section>`).join('');
+ return '<h3>'+tx('Команды плана','Planned commands')+'</h3>'+
+   (commands?'<ol>'+commands+'</ol>':duplicates.length?'':'<p>'+tx('Для этого изменения пример IPv4-команд отсутствует.','No sample IPv4 commands are available for this change.')+'</p>')+
+   duplicatePlan+
+   (steps.length?'<p>'+tx('Порядок команд предварительный и требует проверки на прошивке, особенно при замене маршрута с тем же префиксом.','Command order is provisional and requires firmware verification, especially when replacing a route with the same prefix.')+'</p>':'')+
+   (pending.length?'<div class="notice">'+tx('Для этих операций команды зависят от прошивки и пока не определены: ','Commands for these operations depend on firmware and are not yet determined: ')+escapeHtml(pending.join(', '))+'</div>':
+     steps.length||duplicates.length?'<p>'+tx('После проверки результата и отсутствия посторонних несохранённых изменений','After verifying the result and checking for unrelated unsaved changes')+'</p><pre>show running-config\nsystem configuration save</pre>':'');
+}
+const custom={name:'',via:'VPN',domains:''};
+function profilesView(){
+ return panel(tx('Добавить сервис, которого нет в каталоге','Add a service missing from the catalog'),`<p>${tx('Например, чтобы направить онлайн-кинотеатр через VPN, укажите его название, домены сайта и видеоплеера. После проверки сервис появится в общем списке.','To route a streaming service over VPN, enter its name and the domains used by its site and player. Review the change from the services list.')}</p>
+ ${field(tx('Название сервиса','Service name'),'<input id="profileName" maxlength="60" placeholder="Video Lab" value="'+escapeHtml(custom.name)+'">')}
+ ${field(tx('Куда направлять трафик','Route traffic via'),select('profileVia',exits(),custom.via))}
+ ${field(tx('Домены сервиса — по одному в строке','Service domains — one per line'),'<textarea id="manualDomains" rows="3" placeholder="player.example">'+escapeHtml(custom.domains)+'</textarea>')}
+ <details ${observations?'open':''}><summary>${tx('Не знаю домены сервиса','Help me find the domains')}</summary><p>${tx('Откройте сервис и запустите видео. Возьмите список запросов браузера или DNS-журнал устройства и отметьте только имена, нужные для работы сервиса. В макете доступны примеры.','Use the service, then select its domains from browser requests or a device DNS log. Sample inputs are available in this preview.')}</p>
+ ${field(tx('Откуда взять домены','Domain source'),select('obSource',[['HAR',tx('Запросы браузера (HAR)','Browser requests (HAR)')],['DNS',tx('DNS-журнал устройства','Device DNS log')],['V2Fly',tx('Каталог доменов V2Fly','V2Fly domain list')]],record||'HAR'))}
+ ${btn(tx('Разобрать пример','Read example'),'observe')}
+ ${observations?(record==='DNS'?['tv.example','media.example','time.example']:record==='V2Fly'?['video.example','assets.example']:['player.example','cdn.example','metrics.example']).map((d,i)=>field(`<input class="domainChoice" type="checkbox" value="${d}" ${i===0?'checked':''}>`,d)).join(''):''}</details>
+ <div class="actions">${btn(tx('Добавить к сервисам','Add to services'),'addProfile','class="primary"')} ${btn(tx('Назад к сервисам','Back to services'),'services')}</div>`);
+}
+function auditView(){
+ const lines=sample.filter(s=>s.startsWith('ip route ')), duplicates=lines.filter((s,i)=>lines.indexOf(s)<i);
+ return `<div class="stack">${panel(tx('Дубли и спорные назначения','Duplicates and conflicts'),`${list(saved.dedup?[]:duplicates)}${duplicates.length&&!draft.dedup?btn(tx('Убрать повтор в плане','Stage duplicate removal'),'dedup'):tx('Дубликаты для удаления отсутствуют','No duplicates to remove')}<p>${tx('Общие назначения сервисов','Shared service networks')}: ${managed(draft).filter(r=>r.owners.length>1).map(r=>escapeHtml(r.prefix+' · '+r.owners.join(', '))).join('; ')||'—'}</p>`)}
+ ${panel(tx('Маршрут без комментария','Unlabelled route'),`<p class="mono">192.0.2.0/24</p>${field(tx('Источник','Source'),select('lookup',[['RockBlack','RockBlack'],['RDAP','RDAP / RIPEstat']],'RockBlack'))}
+ ${btn(tx('Уточнить принадлежность','Look up network'),'lookup')}${field(tx('Предложенная подпись','Suggested comment'),`<input id="noteText" maxlength="96" value="${escapeHtml(noteText)}">`)}${btn(tx('Добавить комментарий в план','Stage comment'),'comment')}`)}</div>`;
+}
+function zonesView(){
+ return panel(tx('Правило для доменной зоны','Domain suffix rule'),`${field(tx('Зона','Suffix'),`<input id="suffix" value="${escapeHtml(draft.zone?.suffix||'.ru')}">`)}
+ ${field(tx('Основной выход','Default exit'),select('defaultExit',exits(),draft.zone?.main||'VPN'))}
+ ${field(tx('Выход для зоны','Zone exit'),select('zoneExit',exits(),draft.zone?.exit||'ISP'))}
+ ${field(tx('Устройства','Devices'),select('scope',[['Default',tx('Политика по умолчанию','Default policy')],['Home',tx('Домашняя группа','Home group')]],draft.zone?.scope||'Home'))}
+ ${field(tx('Если VPN недоступен','If VPN is unavailable'),select('fallback',[['block',tx('Блокировать','Block')],['isp',tx('Перейти на провайдера','Use ISP')]],draft.zone?.fallback||'block'))}
+ ${field('<input type="checkbox" id="capability" '+(zoneCapability?'checked':'')+'>',tx('Прошивка примера поддерживает правила для групп','Sample firmware supports per-policy DNS routes'))}
+ ${btn(tx('Добавить правило в план','Stage rule'),'zone')}`);
+}
+const dnsSources=['ISP · DHCPv4','ISP · IPv6 RA / DHCPv6','VPN · DNS','WAN 2 · DHCPv4'];
+const spare={kind:'DoT',endpoint:'backup.example:853',tls:'backup.example'};
+let reserveResult='ok', reserveTested=false, activeProbe='ok';
+function describeDns(dns){
+ if(!dns)return tx('DNS провайдера · восстановить получение адресов на исходном подключении','ISP DNS · restore DNS discovery on the original connection');
+ return tx('Только защищённый DNS','Encrypted DNS only')+' · '+dns.kind+' '+dns.endpoint+' · '+tx('Резерв','Backup')+' '+dns.backup.endpoint+' · '+tx('Исключить источники','Exclude sources')+' '+dnsSources.join(', ');
+}
+function dnsView(){
+ const current=saved.dns;
+ const actions=current?`<p>${escapeHtml(describeDns(current))}</p>
+ ${field(tx('Доступность основного сервера в макете','Simulated primary health'),select('activeProbe',[['ok',tx('Отвечает','Responding')],['failed',tx('Не отвечает','Unavailable')]],activeProbe))}
+ ${activeProbe==='failed'?'<p class="notice">'+tx('Основной DNS не отвечает. Проверьте резерв или явно верните DNS провайдера.','Primary DNS is unavailable. Test the backup or explicitly restore ISP DNS.')+'</p>':''}
+ ${field(tx('Проверка резервного узла в макете','Simulated backup check'),select('reserveResult',[['ok',tx('Доступен','Available')],['failed',tx('Недоступен','Unavailable')]],reserveResult))}
+ <div class="actions">${btn(tx('Проверить и перейти на резерв','Test and switch to backup'),'switchDns')}${btn(tx('Вернуть DNS провайдера','Restore ISP DNS'),'provider')}</div>`:`<p>${tx('Используется DNS провайдера.','Using ISP DNS.')}</p>`;
+ return panel(tx('Текущий режим','Current mode'),actions)+panel(tx('Только защищённый DNS','Encrypted DNS only'),`${field(tx('Протокол','Protocol'),select('kind',[['DoH','DoH'],['DoT','DoT']],dnsForm.kind))}
+ ${field(dnsForm.kind==='DoH'?'HTTPS URL':tx('Адрес и порт','Address and port'),`<input id="dnsEndpoint" value="${escapeHtml(dnsForm.endpoint)}">`)}
+ ${dnsForm.kind==='DoT'?field(tx('Имя в сертификате','TLS server name'),`<input id="tlsName" value="${escapeHtml(dnsForm.tls)}">`):''}
+ ${field(tx('Исход проверки в макете','Simulated probe'),select('probeResult',[['ok',tx('Успех','Success')],['tls',tx('Ошибка сертификата','Certificate error')],['timeout',tx('Тайм-аут','Timeout')]],dnsForm.result))}
+ ${field(tx('Резервный DoT · адрес и порт','Backup DoT · address and port'),`<input id="spareAddress" value="${escapeHtml(spare.endpoint)}">`)}
+ ${field(tx('Имя в сертификате резерва','Backup certificate name'),`<input id="spareName" value="${escapeHtml(spare.tls)}">`)}
+ ${field(tx('Проверка резерва в макете','Simulated backup check'),select('spareProbe',[['ok',tx('Доступен','Available')],['failed',tx('Недоступен','Unavailable')]],reserveResult))}
+ <details><summary>${tx('Какие DNS будут исключены','DNS sources to exclude')}</summary>${list(dnsSources)}<p>${tx('При отказе обоих серверов DNS-прокси прекращает внешнее разрешение имён. Возврат к провайдеру — только по команде пользователя.','When both servers fail, the router stops resolving external names. Restoring ISP DNS requires approval.')}</p></details>
+ <p>${tx('Сначала DNS-запрос с компьютера. После одобрения — отдельная проверка с роутера.','Probe from this computer first. Verify separately from the router after approval.')}</p>
+ <div class="actions">${btn(tx('Проверить с компьютера','Test from computer'),'probe')}${btn(tx('Добавить в план','Stage DNS'),'dns',probe===JSON.stringify(dnsForm)&&reserveTested?'':'disabled')}</div>`);
+}
+function updatesView(){
+ return panel('RockBlack',`<p>${tx('Принятая ревизия','Accepted revision')} <code>demo-${saved.revision}</code></p>${btn(tx('Проверить сейчас','Check now'),'check')}
+ ${catalogChecked?`<p>${tx('Доступна ревизия','Available revision')} demo-${revision} · Google + 198.51.100.192/27</p>${btn(tx('Посмотреть изменения','Preview update'),'update')}`:''}`);
+}
+function settingsView(){
+ return panel(tx('Настройки приложения','Application settings'),`${field(tx('Язык макета','Preview language'),select('lang',[['ru','Русский'],['en','English']],language))}
+ ${field(`<input id="background" type="checkbox" ${background?'checked':''}>`,tx('Продолжать работу в фоне (сворачивать в трей)','Continue in background (minimize to tray)'))}
+ ${background?`${field(tx('Проверка каталогов','Catalog checks'),select('interval',[['6',tx('Раз в 6 часов','Every 6 hours')],['24',tx('Раз в сутки','Daily')],['0',tx('Вручную','Manually')]],interval))}${field(`<input id="autoStart" type="checkbox" ${autoStart?'checked':''}>`,tx('Запускать при входе в систему','Launch at sign-in'))}${btn(tx('Показать меню трея','Preview tray menu'),'tray')}`:`<p>${tx('Проверки по запросу. Закрытие окна завершает приложение.','On-demand checks. Closing the window exits the app.')}</p>`}
+ ${tray&&background?`<div class="notice">${btn(tx('Проверить сейчас','Check now'),'trayCheck')} ${btn(tx('Открыть окно','Open window'),'tray')}</div>`:''}`);
+}
+function planView(){
+ const entries=changes(), conflicts=managed(draft).filter(r=>r.conflict);
+ if(imported){
+   const routeCount=imported.lines.filter(line=>line.startsWith('ip route ')).length;
+   const before=effectiveSample().filter(line=>line.startsWith('ip route '));
+   const after=imported.lines.filter(line=>line.startsWith('ip route '));
+   const removed=before.filter(line=>!after.includes(line));
+   const added=after.filter(line=>!before.includes(line));
+   return panel(tx('Замена полной конфигурации','Replace entire configuration'),`<p>${tx('Файл','File')}: <b>${escapeHtml(imported.name)}</b> → <b>${escapeHtml(imported.target)}</b></p>
+   <p>${tx('Строк','Lines')}: ${imported.lines.length} · IPv4: ${routeCount}</p>
+   <h3>${tx('Изменения строк маршрутов','Route line changes')}</h3>${list([...removed.map(x=>'− '+x),...added.map(x=>'+ '+x)])}
+   <p>${tx('Остальные разделы файла требуют проверки. В макете показаны только строки маршрутов.','Other configuration sections require review. The preview shows route lines only.')}</p>
+   <p>${tx('Сейчас файл только в памяти приложения. Подтверждение заменит весь демонстрационный снимок, включая настройки подключений. При отмене прежний снимок и черновик сохранятся.','The file is held in memory. Confirming replaces the entire simulated snapshot, including connection settings. Cancelling keeps the previous snapshot and draft.')}</p>
+   ${entries.length?'<p>'+tx('Текущие локальные правки будут сброшены: ','Pending edits will be discarded: ')+entries.length+'</p>':''}
+   <div class="actions">${btn(tx('Подтвердить замену в макете','Confirm replacement in preview'),'commitImport',phase==='live'&&imported.target===host?'class="primary"':'disabled')}${btn(tx('Отменить импорт','Cancel import'),'discardImport')}</div>`);
+ }
+ const items=changeItems();
+ const planItems='<ul class="plan-list">'+items.map((item,index)=>`<li><span><b>${tx('Запланировано','Planned')}</b> · ${escapeHtml(item.label)}</span>${btn(tx('Отменить','Undo'),'undoChange',`data-i="${index}" aria-label="${escapeHtml(tx('Отменить: ','Undo: ')+item.label)}" ${unresolved?'disabled':''}`)}</li>`).join('')+'</ul>';
+ return `<div class="stack">${panel(tx('Предварительный просмотр','Preview'),entries.length?planItems:`<p>${tx('Изменений пока нет. Выберите сервис или настройку, чтобы подготовить план.','No pending changes. Choose a service or setting to prepare a plan.')}</p>`)}
+ ${conflicts.length?panel(tx('Выберите выход для общей сети','Resolve shared network'),list(conflicts.map(r=>r.prefix+' · '+r.owners.join(', ')))+select('chooseExit',exits(),'VPN')+' '+btn(tx('Разрешить конфликт','Resolve conflict'),'resolve')):''}
+ ${entries.length?panel(tx('Изменения на устройстве','Device changes'),`${list(routeDelta())}${cliPreview()}<p>${tx('Адресные команды → проверка running-config → сохранение startup-config.','Targeted commands → verify running-config → save startup-config.')}</p>
+ ${field(tx('Сценарий применения','Simulated outcome'),select('outcome',[['ok',tx('Успешное сохранение','Save succeeds')],['lost',tx('Потерян ответ','Response lost')],['routerDns',tx('Роутер не достиг DNS','Router DNS probe fails')]],planFailure))}
+ <p>${phase==='live'?tx('Роутер: ','Router: ')+escapeHtml(host):tx('Чтобы применить черновик, подключитесь к роутеру.','Connect to the router to apply this draft.')}</p>
+ <div class="actions">${btn(tx('Одобрить в макете','Approve in preview'),'apply',phase==='live'&&!requiresRefresh&&entries.length&&!conflicts.length&&!unresolved?'class="primary"':'disabled')}${btn(tx('Отменить черновик','Discard draft'),'discard')}</div>`):''}
+ ${unresolved?panel(tx('Результат записи неизвестен','Write outcome unknown'),`<p>${tx('Перед повтором прочитайте действующую и сохранённую конфигурации.','Re-read running and saved configurations before retrying.')}</p>${btn(tx('Сверить снимки','Reconcile snapshots'),'reconcile')}`):''}
+ ${previous&&!unresolved&&!entries.length?panel(tx('Последнее применение','Last applied change'),btn(tx('Подготовить обратный план','Prepare rollback'),'rollback')):''}</div>`;
+}
+const views={services:serviceView,vpn:vpnView,profiles:profilesView,audit:auditView,zones:zonesView,dns:dnsView,updates:updatesView,settings:settingsView,plan:planView};
+function translateShell(){
+ document.documentElement.lang=language;
+ const set=(sel,a,b)=>document.querySelector(sel).textContent=tx(a,b);
+ set('aside footer','Интерактивный макет','Interactive prototype');set('.router b','Домашний роутер','Home router');
+ set('#dialogTitle','Подключение к роутеру','Connect to router');set('#form p','Демонстрационная форма. Используйте вымышленные данные.','Demo form. Use sample credentials.');set('#empty','По вашему фильтру маршрутов нет.','No routes match your filter.');set('#cancel','Отмена','Cancel');set('#form .primary','Подключиться','Connect');
+ byId('query').placeholder=tx('Поиск по сети или интерфейсу','Search network or interface');
+ byId('duplicates').nextSibling.textContent=tx(' Только повторы',' Repeated entries only');
+ const labels=[['Адрес HTTPS','HTTPS address'],['Пользователь','User'],['Пароль','Password'],['Сценарий макета','Simulated outcome']];
+ document.querySelectorAll('#form label').forEach((el,i)=>el.firstChild.textContent=tx(...labels[i]));
+ const options=[['Успешное чтение','Read succeeds'],['Роутер недоступен','Router unreachable'],['Ошибка входа','Authentication failed'],['Ошибка сертификата','Certificate error'],['Нет прав на чтение','Permission denied'],['Ошибка чтения конфигурации','Configuration read failed']];
+ [...byId('scenario').options].forEach((el,i)=>el.textContent=tx(...options[i]));
+ const heads=[['Выбор','Select'],['Строка','Line'],['Сеть','Network'],['Выход','Interface'],['Параметры','Parameters'],['Повтор','Duplicate']];
+ document.querySelectorAll('thead th').forEach((el,i)=>el.textContent=tx(...heads[i]));
+ if(language==='ru')return;
+ byId('connect').textContent=({live:'Refresh snapshot',busy:'Cancel',failed:'Retry connection',offline:'Connect'})[phase];
+ byId('status').textContent=({live:'Connected',busy:'Reading configuration…',failed:'Snapshot unavailable',offline:'Disconnected'})[phase];
+ byId('summary').textContent=byId('summary').textContent.replace('Показано','Showing').replace(' из ',' of ').replace('Строк в снимке','Snapshot lines');
+ for(const cell of document.querySelectorAll('#rows .repeat'))cell.textContent=cell.textContent.replace('Строка','Line');
+ const english={timeout:'Router unreachable. Check the address and network.',auth:'Authentication failed.',tls:'Certificate verification failed.',denied:'Insufficient permission to read configuration.',invalid:'Could not read the configuration.'};
+ for(const [key,text] of Object.entries(errors))if(error.endsWith(text))byId('notice').textContent=error.replace(text,english[key]);
+}
+function renderWorkspace(){
+ const names=titles();
+ for(const b of document.querySelectorAll('nav [data-page]')){if(b.dataset.page!=='plan')b.textContent=names[b.dataset.page];else b.firstChild.textContent=names.plan+' ';}
+ byId('routesTab').textContent=names.routes;byId('configTab').textContent=names.config;
+ byId('planCount').textContent=changes().length+(imported?1:0)||'';
+ byId('work').innerHTML=views[page]?`<div class="stack">${views[page]()}${result?`<div class="notice" role="status">${escapeHtml(result)}</div>`:''}</div>`:'';
+}
+document.querySelectorAll('nav [data-page]').forEach(b=>b.onclick=()=>visit(b.dataset.page));
+byId('work').oninput=e=>{
+ if(e.target.id==='profileName')custom.name=e.target.value;
+ if(e.target.id==='manualDomains')custom.domains=e.target.value;
+ if(e.target.id==='spareAddress'||e.target.id==='spareName'){
+   spare[e.target.id==='spareAddress'?'endpoint':'tls']=e.target.value.trim();reserveTested=false;probe='';
+   byId('work').querySelector('[data-action=dns]').disabled=true;
+ }
+ if(e.target.id==='dnsEndpoint'||e.target.id==='tlsName'){
+   dnsForm[e.target.id==='dnsEndpoint'?'endpoint':'tls']=e.target.value;probe='';
+   byId('work').querySelector('[data-action=dns]').disabled=true;
+ }
+};
+byId('work').onchange=e=>{
+ const id=e.target.id;
+ if(id==='profileVia'){custom.via=e.target.value;return}
+ if(id==='obSource'){record=e.target.value;observations=false;render();byId('obSource').closest('details').open=true;return}
+ if(/^via\d+$/.test(id)){draft.services[Number(id.slice(3))].via=e.target.value;draft.choice='';}
+ else if(id==='activeProbe')activeProbe=e.target.value;
+ else if(id==='spareProbe'||id==='reserveResult'){reserveResult=e.target.value;reserveTested=false;probe='';}
+ else if(id==='kind'){dnsForm.kind=e.target.value;dnsForm.endpoint=dnsForm.kind==='DoH'?'https://dns.example/dns-query':'dns.example:853';probe='';}
+ else if(id==='probeResult'){dnsForm.result=e.target.value;probe='';}
+ else if(id==='background'){background=e.target.checked;if(!background){autoStart=false;tray=false}}
+ else if(id==='autoStart')autoStart=e.target.checked;
+ else if(id==='interval')interval=e.target.value;
+ else if(id==='lang')language=e.target.value;
+ else if(id==='outcome')planFailure=e.target.value;
+ else return;
+ result='';render();
+};
+byId('work').onclick=e=>{
+ const button=e.target.closest('[data-action]');if(!button)return;
+ const action=button.dataset.action, i=Number(button.dataset.i);
+ const value=id=>byId(id).value.trim();
+ result='';
+ switch(action){
+ case 'undoChange':{if(unresolved)return;const item=changeItems()[i];if(item)item.undo();break}
+ case 'openService':{
+   if(!draft.services[i])return;
+   visit('services');
+   const card=byId('work').querySelector('[data-service-index="'+i+'"]');
+   if(card){card.classList.add('service-target');card.focus();card.scrollIntoView({block:'nearest'});}
+   return}
+ case 'discardImport':imported=null;visit('config');return;
+ case 'commitImport':{
+   if(!imported||imported.target!==host||phase!=='live'||unresolved)return;
+   sample=imported.lines;imported=null;importedOnDevice=true;exitRouteSelection();
+   saved=structuredClone(initial);saved.services.forEach(s=>s.on=false);draft=structuredClone(saved);previous=null;requiresRefresh=true;
+   captured=new Date().toLocaleTimeString();visit('config');return}
+ case 'review':visit('plan');return;
+ case 'services':visit('services');return;
+ case 'profile':visit('profiles');return;
+ case 'restoreService':{const svc=structuredClone(initialServices.find(s=>s.name===button.dataset.name));svc.on=false;draft.services.push(svc);break}
+ case 'toggle':draft.services[i].on=!draft.services[i].on;draft.choice='';break;
+ case 'remove':draft.services.splice(i,1);draft.choice='';break;
+ case 'exportProfile':{const s=draft.services[i];const a=document.createElement('a');const url=URL.createObjectURL(new Blob([JSON.stringify({name:s.name,networks:s.nets,domains:s.domains,source:s.src},null,2)],{type:'application/json'}));a.href=url;a.download='service-profile.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);return}
+ case 'removeVpn':{const v=value('newVpn');if(v===draft.vpn||sample.some(s=>s.startsWith('ip route ')&&s.split(' ').includes(v))){result=tx('Подключение используется. Сначала перенесите зависимости.','Connection is in use. Move its dependencies first.');break}draft.interfaces=draft.interfaces.filter(x=>x!==v);visit('plan');return}
+ case 'importVpn':if(!draft.interfaces.includes('Wireguard2'))draft.interfaces.push('Wireguard2');visit('plan');return;
+ case 'transfer':{const selected=value('newVpn');if(!saved.interfaces.includes(selected)){result=tx('Сначала подтвердите импорт подключения.','Approve the imported connection first.');break} draft.vpn=selected;result=tx('Проба через выбранный туннель успешна (демо). Проверьте перенос в плане.','Simulated tunnel probe passed. Review the transfer in the plan.');break}
+ case 'observe':observations=true;record=value('obSource');break;
+ case 'addProfile':{
+   const name=custom.name.trim(), manual=custom.domains.split(/[\s,]+/).filter(Boolean);
+   const names=manual.concat([...document.querySelectorAll('.domainChoice:checked')].map(el=>el.value));
+   const domains=[...new Set(names.map(x=>x.toLowerCase().replace(/\.$/,'')))];
+   if(!name||!domains.length||draft.services.some(s=>s.name.toLowerCase()===name.toLowerCase())||domains.some(d=>!/^([a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i.test(d))){result=tx('Укажите уникальное название и хотя бы один домен, например player.example.','Enter a unique name and at least one domain such as player.example.');return notify()}
+   draft.services.push({name,domains,nets:[],on:true,via:custom.via,src:observations?record:'Custom'});custom.name='';custom.domains='';observations=false;visit('services');return}
+
+ case 'dedup':draft.dedup=true;visit('plan');return;
+ case 'lookup':noteText=value('lookup')==='RDAP'?'Example Networks · AS64496 (demo)':'RockBlack · Google (demo)';break;
+ case 'comment':draft.note=value('noteText');visit('plan');return;
+ case 'zone':{zoneCapability=byId('capability').checked;const suffix=value('suffix'),scope=value('scope');if(!/^\.(?:[a-z0-9-]+\.)*[a-z]{2,}$/i.test(suffix)){result=tx('Введите суффикс, например .ru','Enter a suffix such as .ru');return notify()}if(!zoneCapability&&scope!=='Default'){result=tx('Эта прошивка поддерживает только политику по умолчанию.','This firmware supports only the default policy.');return notify()}draft.zone={suffix,scope,main:value('defaultExit'),exit:value('zoneExit'),fallback:value('fallback')};visit('plan');return}
+ case 'probe':{
+   const valid=dnsForm.kind==='DoH'?/^https:\/\/[^/\s]+\/\S+$/i.test(dnsForm.endpoint):Boolean(dnsForm.endpoint.trim()&&dnsForm.tls.trim());
+   reserveTested=Boolean(reserveResult==='ok'&&spare.endpoint&&spare.tls);
+   checked=valid&&dnsForm.result==='ok'&&reserveTested&&dnsForm.endpoint!==spare.endpoint;
+   probe=checked?JSON.stringify(dnsForm):'';
+   result=checked?tx('Оба сервера ответили на DNS-запрос с компьютера (демо).','Both servers answered the computer probe (demo).'):tx('Укажите два разных сервера, проверьте параметры TLS и доступность обоих.','Check both distinct servers, TLS settings and reachability.');
+   break}
+ case 'provider':draft.dns=null;visit('plan');return;
+ case 'switchDns':{
+   if(!saved.dns)return;
+   if(reserveResult!=='ok'){result=tx('Резерв не прошёл пробу с компьютера. Режим не изменён.','Backup probe failed from this computer. Current mode retained.');break}
+   const {backup,...primary}=saved.dns;draft.dns={...backup,backup:primary};visit('plan');return}
+ case 'dns':if(probe!==JSON.stringify(dnsForm)||!reserveTested)return;draft.dns={backup:structuredClone(spare),kind:dnsForm.kind,endpoint:dnsForm.endpoint,...(dnsForm.kind==='DoT'?{tls:dnsForm.tls}:{})};visit('plan');return;
+ case 'tray':tray=!tray;break;
+ case 'trayCheck':visit('updates');catalogChecked=true;break;
+ case 'check':catalogChecked=true;result=tx('Проверка демонстрационного каталога завершена.','Demo catalog check complete.');break;
+ case 'update':draft.revision=revision;{const s=draft.services.find(x=>x.name==='Google');if(s&&!s.nets.includes('198.51.100.192/27'))s.nets.push('198.51.100.192/27')}visit('plan');return;
+ case 'resolve':draft.choice=value('chooseExit');break;
+ case 'discard':draft=structuredClone(saved);unresolved=false;exitRouteSelection();break;
+ case 'reconcile':unresolved=false;planFailure='ok';result=tx('В примере запись не выполнена. План можно проверить повторно.','Sample snapshots match the previous state. Review the plan before retrying.');break;
+ case 'rollback':draft=structuredClone(previous);break;
+ case 'apply':
+   if(phase!=='live'||requiresRefresh||unresolved||!changes().length||managed(draft).some(r=>r.conflict))return;
+   if(planFailure==='lost'){unresolved=true;break}
+   if(planFailure==='routerDns'&&!same(saved.dns,draft.dns)){result=tx('Проверка DNS с роутера не прошла. Сохранены прежние настройки.','Router DNS verification failed. Previous settings retained.');break}
+   if(!same(saved.dns,draft.dns))activeProbe='ok';
+   previous=structuredClone(saved);saved=structuredClone(draft);exitRouteSelection();captured=new Date().toLocaleTimeString();result=tx('Демонстрационные изменения применены.','Demo changes applied.');break;
+ }
+ render();
+ function notify(){const old=byId('work').querySelector('[data-validation]');old?.remove();const el=document.createElement('p');el.dataset.validation='true';el.setAttribute('role','alert');el.textContent=result;button.after(el)}
+};
+
+render();
+</script>
+</html>

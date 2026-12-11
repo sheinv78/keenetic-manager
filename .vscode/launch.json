@@ -1,0 +1,14 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Keenetic Manager",
+            "type": "coreclr",
+            "request": "launch",
+            "preLaunchTask": "Собрать Keenetic Manager",
+            "program": "${workspaceFolder}/src/KeeneticManager.Desktop/bin/Debug/net10.0/KeeneticManager.Desktop.dll",
+            "cwd": "${workspaceFolder}",
+            "console": "internalConsole"
+        }
+    ]
+}

@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="src/KeeneticManager.Core/KeeneticManager.Core.csproj" />
+  <Project Path="src/KeeneticManager.Desktop/KeeneticManager.Desktop.csproj" />
+  <Project Path="tests/KeeneticManager.Tests/KeeneticManager.Tests.csproj" />
+</Solution>

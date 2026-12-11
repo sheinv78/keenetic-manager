@@ -1,0 +1,209 @@
+using System.Net;
+using System.Net.Sockets;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
+using System.Text;
+using KeeneticManager.Core.Router;
+
+namespace KeeneticManager.Desktop;
+
+public partial class MainWindow
+{
+    private CancellationTokenSource? vpnProbe;
+    private RouteDraft? vpnSnapshot;
+    private bool updatingVpn;
+    private string? vpnMessage;
+    private string? vpnDetail;
+    private WireGuardTunnel? countedTunnel;
+    private int managedRouteCount, manualRouteCount;
+
+    private void OpenTunnelService(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: string name } || VpnFrom.SelectedItem is not WireGuardTunnel tunnel) return;
+        RefreshServiceNames();
+        ShowPage("services");
+        CatalogService.SelectedItem = name;
+        ServiceExit.SelectedItem = tunnel.Name;
+    }
+
+    private void InitializeVpn()
+    {
+        ImportWireGuard.Click += async (_, _) => await PickWireGuardAsync();
+        VpnPageButton.Click += (_, _) => ShowPage("vpn");
+        VpnFrom.SelectionChanged += (_, _) =>
+        {
+            if (updatingVpn) return;
+            VpnManual.IsChecked = false;
+            OnVpnInputChanged();
+        };
+        VpnTo.SelectionChanged += (_, _) => OnVpnInputChanged();
+        VpnManual.IsCheckedChanged += (_, _) => OnVpnInputChanged();
+        VpnHost.TextChanged += (_, _) => OnVpnInputChanged();
+        VpnStage.Click += async (_, _) => await PrepareVpnTransferAsync();
+    }
+
+    private void OnVpnInputChanged()
+    {
+        if (updatingVpn) return;
+        vpnProbe?.Cancel();
+        vpnMessage = null;
+        vpnDetail = null;
+        RenderVpn();
+    }
+
+    private void RenderVpn()
+    {
+        VpnPageButton.Content = T("VpnTitle");
+        if (updatingVpn) return;
+        if (vpnSnapshot != draft)
+        {
+            updatingVpn = true;
+            vpnSnapshot = draft;
+            vpnProbe?.Cancel();
+            vpnMessage = vpnDetail = null;
+            VpnFrom.ItemsSource = VpnTo.ItemsSource = draft?.Tunnels;
+            VpnManual.IsChecked = false;
+            VpnHost.Text = "";
+            updatingVpn = false;
+        }
+        if (currentPage != "vpn") return;
+        VpnIntro.Text = T("VpnIntro");
+        ImportWireGuard.Content = T("WgImport");
+        EnableImported.Content = T("WgEnableOption");
+        ImportHint.Text = T(draft?.PlanCount > 0 ? "WgSeparate" : "WgImportHint");
+        ImportWireGuard.IsEnabled = connected && session != null && draft?.PlanCount == 0 && !openingFile &&
+            connectionCancellation == null && applyCancellation == null && vpnProbe == null;
+        VpnFromLabel.Text = T("VpnFrom");
+        VpnToLabel.Text = T("VpnTo");
+        VpnManual.Content = T("VpnManual");
+        VpnHostLabel.Text = T("VpnHost");
+        VpnStage.Content = T("VpnStage");
+        var source = VpnFrom.SelectedItem as WireGuardTunnel;
+        var target = VpnTo.SelectedItem as WireGuardTunnel;
+        if (source != countedTunnel)
+        {
+            countedTunnel = source;
+            managedRouteCount = source == null ? 0 : draft!.TunnelRoutes(source.Name, false).Count;
+            manualRouteCount = source == null ? 0 : draft!.TunnelRoutes(source.Name, true).Count - managedRouteCount;
+            VpnServices.ItemsSource = source == null ? null : draft!.ServicesOnTunnel(source.Name).ToArray();
+        }
+        VpnCounts.Text = source == null ? "" : string.Format(culture, T("VpnCounts"), managedRouteCount, manualRouteCount);
+        VpnStage.IsEnabled = connected && session != null && draft?.Import == null && connectionCancellation == null && applyCancellation == null &&
+            !openingFile && vpnProbe == null && source != null && target != null && source != target &&
+            (managedRouteCount > 0 || VpnManual.IsChecked == true && manualRouteCount > 0) && !string.IsNullOrWhiteSpace(VpnHost.Text);
+        var state = !connected ? "VpnOffline" : vpnProbe != null ? "VpnProbing" :
+            vpnMessage ?? (draft?.Tunnels.Count < 2 ? "VpnMissing" : null);
+        VpnStatus.Text = state == null ? "" : string.Format(culture, T(state), vpnDetail);
+    }
+
+    private async Task PickWireGuardAsync()
+    {
+        if (!ImportWireGuard.IsEnabled || draft == null) return;
+        var snapshot = draft;
+        bool enable = EnableImported.IsChecked == true;
+        openingFile = true;
+        UpdatePlanView();
+        RenderVpn();
+        try
+        {
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = T("WgImport"), FileTypeFilter = [new FilePickerFileType("WireGuard (*.conf)") { Patterns = ["*.conf"] }]
+            });
+            if (files.Count == 0) return;
+            using var file = files[0];
+            await using var stream = await file.OpenReadAsync();
+            if (draft == snapshot) await StageWireGuardStreamAsync(stream, enable);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DecoderFallbackException)
+        {
+            vpnMessage = "WgReadFailed";
+        }
+        finally { openingFile = false; UpdatePlanView(); RenderVpn(); }
+    }
+
+    internal async Task StageWireGuardStreamAsync(Stream stream, bool enable)
+    {
+        var snapshot = draft;
+        if (snapshot == null) return;
+        byte[] buffer = new byte[WireGuardImport.MaxFileBytes + 1];
+        try
+        {
+            int count = await stream.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false);
+            if (count == buffer.Length) { vpnMessage = "WgTooLarge"; return; }
+            if (session == null || !connected || draft != snapshot || currentPage != "vpn") return;
+            vpnMessage = snapshot.StageWireGuardFile(new UTF8Encoding(false, true).GetString(buffer, 0, count).TrimStart('\uFEFF'), enable);
+            vpnDetail = null;
+            if (vpnMessage == null) OpenDraft();
+        }
+        catch (WireGuardFileException ex)
+        {
+            vpnMessage = ex.Line == 0 ? "WgIncomplete" : "WgInvalidLine";
+            vpnDetail = ex.Line.ToString(culture);
+        }
+        finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(buffer); RenderVpn(); }
+    }
+
+    private PlanRow FormatImportRow(WireGuardImport profile)
+    {
+        var description = $"{T("Planned")} · {T("WgCreate")} · {profile.Name}\n{profile.Address} → {profile.Endpoint}\n" +
+            T(profile.Enable ? "WgOnSummary" : "WgOffSummary") + "\n" + T("WgRoutesSummary");
+        if (profile.Dns != null) description += "\n" + string.Format(culture, T("WgDnsSummary"), profile.Dns);
+        if (draft?.Address.Scheme == "http") description += "\n" + T("WgHttp");
+        var commands = profile.Preview.Select(step => $"{T(step.Purpose)}\n{step.Command}");
+        return new PlanRow(0, description, string.Join("\n", commands) + "\n" + T("WgSave") + "\nsystem configuration save", T("Undo"));
+    }
+
+    private async Task PrepareVpnTransferAsync()
+    {
+        var device = session;
+        var snapshot = draft;
+        if (device == null || snapshot == null || !VpnStage.IsEnabled || VpnFrom.SelectedItem is not WireGuardTunnel source ||
+            VpnTo.SelectedItem is not WireGuardTunnel target) return;
+        var text = VpnHost.Text?.Trim();
+        bool includeManual = VpnManual.IsChecked == true;
+        if (!IPAddress.TryParse(text, out var host) || host.AddressFamily != AddressFamily.InterNetwork || host.ToString() != text ||
+            IPAddress.IsLoopback(host) || host.GetAddressBytes()[0] is 0 or >= 224 || snapshot.IsLocalAddress(host) ||
+            !target.Covers(new IPNetwork(host, 32)))
+        {
+            vpnMessage = "VpnInvalidHost";
+            RenderVpn();
+            return;
+        }
+        using var request = new CancellationTokenSource();
+        vpnProbe = request;
+        RenderVpn();
+        try
+        {
+            if (!await device.IsProbeRoutedThroughAsync(target, host, request.Token))
+            {
+                if (!request.IsCancellationRequested) vpnMessage = "VpnProbePath";
+                return;
+            }
+            request.Token.ThrowIfCancellationRequested();
+            bool replied = await device.ProbeTunnelAsync(target, host, request.Token);
+            if (request.IsCancellationRequested || draft != snapshot || session != device || currentPage != "vpn" ||
+                VpnHost.Text?.Trim() != text || (VpnManual.IsChecked == true) != includeManual) return;
+            if (!replied) { vpnMessage = "VpnNoReply"; return; }
+            var result = snapshot.StageTunnelTransfer(source.Name, target.Name, includeManual, host);
+            vpnMessage = result.Issue;
+            vpnDetail = result.Network;
+            if (result.Count > 0) OpenDraft();
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch (RouterException ex)
+        {
+            if (!request.IsCancellationRequested)
+                vpnMessage = ex.Kind switch
+                {
+                    RouterError.Timeout => "TimeoutError",
+                    RouterError.AuthenticationFailed => "ActiveLoginRequired",
+                    RouterError.AccessDenied => "PermissionError",
+                    RouterError.Unreachable => "NetworkError",
+                    _ => "VpnProbeError"
+                };
+        }
+        finally { vpnProbe = null; RenderVpn(); }
+    }
+}

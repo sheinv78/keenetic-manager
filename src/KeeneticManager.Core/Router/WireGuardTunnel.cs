@@ -1,0 +1,84 @@
+using System.Buffers.Binary;
+using System.Net;
+using System.Net.Sockets;
+
+namespace KeeneticManager.Core.Router;
+
+public sealed class WireGuardTunnel(string name)
+{
+    public string Name { get; } = name;
+    public string Description { get; private set; } = "";
+    public string Label => Description.Length == 0 ? Name : $"{Description} ({Name})";
+    private readonly List<(uint Start, uint End)> ranges = [];
+    internal List<IPAddress> Endpoints { get; } = [];
+
+    public bool Covers(IPNetwork network)
+    {
+        if (network.BaseAddress.AddressFamily != AddressFamily.InterNetwork) return false;
+        var (start, end) = Bounds(network);
+        int low = 0, high = ranges.Count;
+        while (low < high)
+        {
+            int middle = low + (high - low) / 2;
+            if (ranges[middle].End < start) low = middle + 1;
+            else high = middle;
+        }
+        return low < ranges.Count && ranges[low].Start <= start && end <= ranges[low].End;
+    }
+
+    private static (uint Start, uint End) Bounds(IPNetwork network)
+    {
+        uint start = BinaryPrimitives.ReadUInt32BigEndian(network.BaseAddress.GetAddressBytes());
+        return (start, start | (uint)((ulong)uint.MaxValue >> network.PrefixLength));
+    }
+
+    internal static IReadOnlyList<WireGuardTunnel> Read(string configuration)
+    {
+        var tunnels = new Dictionary<string, WireGuardTunnel>();
+        WireGuardTunnel? current = null;
+        bool peer = false;
+        using var reader = new StringReader(configuration);
+        while (reader.ReadLine() is { } line)
+        {
+            if (string.IsNullOrWhiteSpace(line)) continue;
+            if (!char.IsWhiteSpace(line[0]))
+            {
+                current = null;
+                peer = false;
+                if (!line.StartsWith("interface ", StringComparison.Ordinal)) continue;
+                var name = line[10..].Trim();
+                if (!name.StartsWith("Wireguard", StringComparison.OrdinalIgnoreCase) || name.Length == 9 ||
+                    !name[9..].All(char.IsAsciiDigit)) continue;
+                if (!tunnels.TryGetValue(name, out current)) tunnels.Add(name, current = new(name));
+                continue;
+            }
+            if (current == null) continue;
+            var command = line.Trim();
+            if (command.StartsWith("wireguard peer ", StringComparison.Ordinal)) peer = true;
+            else if (command is "!" or "exit") peer = false;
+            else if (!peer && command.StartsWith("description ", StringComparison.Ordinal))
+                current.Description = command[12..].Trim('"');
+            else if (peer && command.StartsWith("allow-ips ", StringComparison.Ordinal) && command.Length > 10 &&
+                char.IsAsciiDigit(command[10]))
+            {
+                var row = RouteReport.Read(new StringReader($"ip route {command[10..]} ISP")).Routes.SingleOrDefault();
+                if (row?.Parameters == "ISP") current.ranges.Add(Bounds(IPNetwork.Parse(row.Network)));
+            }
+            else if (peer && command.StartsWith("endpoint ", StringComparison.Ordinal) &&
+                IPEndPoint.TryParse(command[9..], out var endpoint) && endpoint.AddressFamily == AddressFamily.InterNetwork)
+                current.Endpoints.Add(endpoint.Address);
+        }
+        foreach (var tunnel in tunnels.Values)
+        {
+            var ordered = tunnel.ranges.OrderBy(r => r.Start).ToArray();
+            tunnel.ranges.Clear();
+            foreach (var range in ordered)
+            {
+                if (tunnel.ranges.Count > 0 && range.Start <= (ulong)tunnel.ranges[^1].End + 1)
+                    tunnel.ranges[^1] = (tunnel.ranges[^1].Start, Math.Max(tunnel.ranges[^1].End, range.End));
+                else tunnel.ranges.Add(range);
+            }
+        }
+        return tunnels.Values.OrderBy(t => t.Name, StringComparer.Ordinal).ToArray();
+    }
+}
