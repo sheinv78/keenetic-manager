@@ -68,11 +68,7 @@ The transfer checks for ranges that include known IPv4 management or VPN endpoin
 
 ## Roadmap and prototype
 
-| Area | Planned work |
-|---|---|
-| Route optimization | Review duplicates, conflicting destinations and suggested comments based on RockBlack lists and network registry data. |
-| Secure DNS and domain routing | Test DoH or DoT from the computer and the router, switch to a backup or restore the ISP's DNS. Route a domain zone such as `.ru` directly while using a VPN as the default. Support depends on the router model and firmware. |
-| List updates and preferences | Review differences before accepting a new service list. Enable scheduled checks and minimize to the system tray as an opt-in preference. |
+The [full project roadmap](ROADMAP.md) covers all eleven application sections, the implementation order, hardware checks and release criteria.
 
 ### Next task — optimize existing routes
 
