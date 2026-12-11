@@ -74,6 +74,18 @@ The transfer checks for ranges that include known IPv4 management or VPN endpoin
 | Secure DNS and domain routing | Test DoH or DoT from the computer and the router, switch to a backup or restore the ISP's DNS. Route a domain zone such as `.ru` directly while using a VPN as the default. Support depends on the router model and firmware. |
 | List updates and preferences | Review differences before accepting a new service list. Enable scheduled checks and minimize to the system tray as an opt-in preference. |
 
+### Next task — optimize existing routes
+
+Start with a **Check existing routes** action on the Routes page. Use a local configuration file for the first scenario, then run the same analysis on a router snapshot.
+
+- [ ] Identify exact duplicates and show their source lines. When a network has multiple exits, show the interfaces, metrics and routing policy so the user can recognize a backup route.
+- [ ] Suggest comments for unlabeled routes using RockBlack. Show which services match and how much of the range each covers. For an unknown public network, let the user look up the registered owner of the address block.
+- [ ] Add selected fixes to the change plan with their commands and explanations. Let the user apply comments alone or cancel individual items. Offer duplicate removal only when the intended rule can be preserved.
+
+Test with a snapshot that contains an exact duplicate, a backup route and the same prefix in a different routing policy. After a comments-only change, the networks and exits should match the original snapshot, and a second analysis should recognize the saved comments. See the [implementation plan (Russian)](ARCHITECTURE.md) for the full acceptance criteria.
+
+### Try the prototype
+
 To explore the design, open the [interactive prototype](design/workspace.html) locally in a browser. It uses demonstration data. Try enabling Google under Services and inspecting the plan to see two networks combined into one route. You can also try creating a service from domains, inspecting sample DNS requests, testing a backup resolver and restoring ISP DNS. The prototype includes full configuration import and export, grouping shared routes by service, and previews of commands and actions that still need firmware validation. The roadmap and acceptance criteria are in the [architecture and implementation plan (Russian)](ARCHITECTURE.md).
 
 ## License
