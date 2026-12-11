@@ -1,102 +1,87 @@
 # Keenetic Manager
 
+**English** · [Русский](README.ru.md)
+
 <img src="src/KeeneticManager.Desktop/Assets/keenetic-manager.png" width="64" height="64" alt="Keenetic Manager">
 
-Настольное приложение для управления маршрутизацией на Keenetic и Netcraze с Windows и Linux. Оно показывает маршруты роутера и позволяет подготовить точечные изменения, проверить команды и подтвердить их выполнение.
+Keenetic Manager is a Windows and Linux desktop app for managing routes on Keenetic and Netcraze routers. You can inspect a large IPv4 routing table, assign services to a VPN and move routes when you change tunnels. The app builds a plan from a snapshot of your router, shows the commands for each change and asks you to approve them before sending them. The interface is available in English and Russian.
 
-**Доступны просмотр и точечное изменение статических IPv4-маршрутов.** В разделе «Роутер» укажите адрес, имя пользователя и пароль. Нажмите «Подключиться» или Enter в поле пароля. На странице «Маршруты» выход, параметры и комментарий видны отдельно. Таблицу можно фильтровать, группировать по выходу или комментарию и сортировать по сети, длине префикса, выходу или строке. В разделе «Конфигурация» можно показать и экспортировать снимок. Исходный текст может содержать секреты и до нажатия кнопки скрыт.
+## Run from source
 
-Страница «Маршруты» открывается на вкладке «Настроенные». Она показывает статические правила из сохранённой конфигурации роутера или открытого файла. Чтобы посмотреть, какие IPv4-маршруты роутер использует сейчас, откройте «Действующие». Приложение запросит таблицу у подключённого роутера и покажет сеть, интерфейс, шлюз и метрику. Маршруты можно найти по сети, интерфейсу или шлюзу, сгруппировать по интерфейсу и отсортировать. При переключении вкладок результат и фильтр сохраняются. Чтобы получить свежие данные, нажмите «Прочитать заново».
-
-По умолчанию таблица открывается для просмотра. Для переноса или удаления нажмите «Выбрать маршруты» на вкладке «Настроенные», затем отметьте нужные строки. Можно выбрать целую группу или все показанные строки после фильтрации. «Завершить выбор» снимает пометки. Чтобы подготовить изменение, нажмите «Запланировать удаление» или укажите интерфейс и нажмите «Запланировать перенос». В «Плане изменений» проверьте адрес роутера и команды для каждой сети. Любой пункт можно отменить. «Подтвердить и применить на роутере» отправляет команды через RCI в текущем сеансе. После проверки действующих настроек приложение сохраняет конфигурацию и перечитывает результат.
-
-Чтобы добавить маршрут, выберите интерфейс, введите новую сеть в формате CIDR или IPv4-адрес узла и нажмите «Добавить в план».
-
-В разделе «Сервисы» выберите Google, Telegram или YouTube и нажмите «Загрузить сети». Приложение прочитает список RockBlack с GitHub и покажет число сетей. Для своего сервиса раскройте «Создать свой IPv4-профиль» и введите имя и сети или адреса по одному на строку. Сохранённый профиль доступен на этом компьютере после перезапуска. При подключённом роутере выберите интерфейс и нажмите «Добавить маршруты в план».
-
-Для отключения выберите тот же сервис и интерфейс, затем нажмите «Запланировать отключение». Загружать список заново не требуется. На странице видны число привязанных маршрутов и результат по текущему черновику. У общей сети сохраняются остальные владельцы. Если сети двух сервисов вложены, у более узкой сети есть собственное правило, которое позволяет отключить широкий диапазон независимо.
-
-Привязки хранятся на роутере в комментариях вида `!KM:Google+Telegram`. При изменении состава владельцев план показывает удаление прежнего правила и добавление правила с новым комментарием. Между этими командами маршрут может кратковременно отсутствовать. Последний владелец снимается вместе с правилом. Ручные маршруты, покрывающие сервис, сохраняются при отключении. Для старых подписей вида `!Google` доступна кнопка «Привязать совпадающие маршруты». Загрузите список и проверьте предложенные привязки в плане. Если сеть нужна нескольким сервисам, добавьте их до отключения первого.
-
-Для записи поддерживаются глобальные маршруты с одним правилом на сеть и выходом через интерфейс, объявленный в снимке. При переносе сохраняются поддерживаемые флаги и простой комментарий. Группировка по комментарию использует подпись из конфигурации. Удаление строки убирает правило для всего диапазона, в том числе общего для нескольких сервисов. Файловый снимок доступен для автономного просмотра. Сценарии записи проверены на имитаторе. Проверка на конкретных версиях KeeneticOS и NDMS ещё предстоит.
-
-Кнопка «Найти роутер» проверяет службу входа на шлюзах активных интерфейсов и по локальным именам. Поиск обращается без учётных данных сначала по HTTPS с системной проверкой сертификата. Если HTTPS недоступен, поиск проверяет HTTP. Пользователь выбирает адрес для входа. HTTP подходит для доверенной локальной сети и не шифрует соединение. При нестандартном порте введите полный адрес панели управления вручную. Последний успешный адрес сохраняется для ручного входа.
-
-После первого успешного входа в этой версии окно можно просто закрыть. При следующем запуске приложение один раз подключится к тому же адресу от имени того же пользователя и прочитает свежую конфигурацию. Команды плана при запуске не выполняются. «Отключиться» или успешное открытие локального файла завершает восстановление этого сеанса. Если роутер временно недоступен, приложение сохранит пароль и покажет причину. Для повторной попытки нажмите «Подключиться». Кнопка «Прочитать заново» также использует сохранённый пароль. Он применяется только при совпадении схемы, имени или IP, порта и пользователя. Если роутер отклонил сохранённый пароль, потребуется новый ввод.
-
-Для автоподключения в Windows используется Диспетчер учётных данных текущего пользователя. В Linux нужен доступный Secret Service и утилита `secret-tool` (в Debian и Ubuntu пакет `libsecret-tools`). Без доступа к хранилищу ручной вход остаётся доступным.
-
-Кнопка «Показать пароль» позволяет проверить введённый пароль. При подключении он снова скрывается. Внизу окна виден текущий этап чтения. Если роутер сообщает размер конфигурации, при загрузке отображается процент полученных данных.
-
-Доступно открытие локального файла. Вложенные команды и IPv6-маршруты отображаются в конфигурации и пока не попадают в таблицу маршрутов. Приложение работает на русском и английском языках.
-
-### Перенос маршрутов на другой VPN
-
-Если новый туннель уже настроен на роутере, сразу выберите его в разделе «Подключения VPN». Чтобы создать туннель из клиентского файла, подключитесь к роутеру и откройте тот же раздел.
-
-1. Если туннель должен сразу включиться, отметьте «Включить новый туннель после настройки». По умолчанию приложение создаёт отключённый интерфейс.
-2. Нажмите «Импортировать файл WireGuard…» и выберите `.conf` с одним IPv4-адресом интерфейса и одним пиром. Поддерживаются IPv4-сети в AllowedIPs, адрес или имя сервера с портом, MTU, ListenPort, PresharedKey и PersistentKeepalive. Для неподдерживаемой строки, в том числе с IPv6 или скриптом, появится ошибка чтения профиля.
-3. Проверьте имя нового интерфейса, режим включения и команды в «Плане изменений». Закрытый и предварительно согласованный ключи скрыты. DNS из файла показан для справки. Для отправки нажмите «Подтвердить и применить на роутере». До подтверждения импорт можно отменить целиком.
-
-После сохранения приложение перечитывает конфигурацию и выбирает новый туннель как назначение для переноса. Если туннель создан отключённым, включите его в панели роутера перед проверкой связи. При обрыве во время применения часть команд могла успеть выполниться. Перед повторным импортом проверьте интерфейс с указанным в плане именем в действующей конфигурации роутера.
-
-Для переноса выберите старый и новый туннели. По умолчанию в перенос включены статические IPv4-маршруты с привязками сервисов. Флажок добавляет ручные правила с прямым выходом через старый интерфейс. Маршрут по умолчанию остаётся на месте. По имени сервиса можно открыть его настройки.
-
-Укажите контрольный IPv4-адрес за новым туннелем, например внутренний адрес удалённого пира, отвечающего на ping. В действующей таблице наиболее конкретный маршрут к этому адресу должен указывать на новый интерфейс. Нажмите «Проверить туннель и подготовить план». Роутер отправит ping с указанного интерфейса. Приложение сверит переносимые диапазоны с AllowedIPs из сохранённой конфигурации и покажет команды. После подтверждения приложение повторит проверку перед записью. Если узел перестал отвечать, план останется доступен для повторной попытки.
-
-Проверка защищает известные IPv4-адреса управления и явно заданных конечных точек туннелей от включения в перенос. При подключении по доменному имени путь к адресу сервера проверьте отдельно. Старый туннель сохраняется для обратного переноса. Совместимость диагностики и записи с конкретной прошивкой предстоит проверить на устройстве. [Параметр исходящего интерфейса для ping](https://storage.googleapis.com/docs.help.keenetic.com/cli/4.1/en/cli_manual_kn-2410.pdf#page=663), [пример конфигурации WireGuard](https://support.keenetic.com/explorer-4g/kn-4910/en/43358-connecting-three-local-networks-via-wireguard-vpn.html).
-
-## Запуск из исходников
-
-Для запуска из Visual Studio Code откройте папку `keenetic-manager` с установленными .NET 10 SDK и расширением C# от Microsoft. Нажмите F5 и выберите профиль **Keenetic Manager**, если редактор предложит выбор. Перед запуском отладчика проект соберётся в конфигурации Debug.
-
-В каталоге проекта с установленным .NET 10 SDK выполните:
+Install the .NET 10 SDK. From the project directory, run:
 
 ```sh
 dotnet run --project src/KeeneticManager.Desktop
 ```
 
-Для проверки решения выполните `dotnet test KeeneticManager.slnx`. Первый публичный выпуск планируется для Windows x64 и Debian/Ubuntu x64. Установщики появятся в GitHub Releases после проверки на этих платформах.
+For Visual Studio Code, install Microsoft's C# extension, open the `keenetic-manager` folder and press **F5**. Select **Keenetic Manager** if prompted. This builds the Debug configuration and starts the app. To run the tests, use `dotnet test KeeneticManager.slnx`.
 
-## Что планируется
+The first installer release is planned for Windows x64 and Debian/Ubuntu x64 after testing on those platforms. Router writes have been tested against a simulator. Compatibility with individual KeeneticOS and NDMS firmware versions still needs testing on hardware.
 
-В настольном приложении доступны «Роутер», «Маршруты», «Конфигурация», «План изменений», управление IPv4-профилями в разделе «Сервисы», импорт туннеля WireGuard и перенос маршрутов между туннелями. Оставшиеся возможности переносим из макета в следующем порядке.
+## Connect to a router
 
-| Этап | Что можно будет сделать в приложении |
+Open **Router**, enter the management address, username and password, then choose **Connect** or press Enter in the password field. **Find router** checks the gateways on active network interfaces and tries local router names. Discovery checks HTTPS using the system certificate store, then tries HTTP if HTTPS is unavailable. It sends credentials only when you connect. HTTP sends traffic unencrypted and is intended for trusted local networks. For a custom management port, enter the full URL manually.
+
+**Show password** reveals your entry until you connect. The status area shows the current step and, when the router reports the configuration size, download progress.
+
+Closing the window while connected lets the app reconnect once on the next launch and read a fresh snapshot. Pending commands require explicit approval. **Disconnect** or successfully opening a configuration file ends automatic reconnection for that session. If the router is temporarily unreachable, choose **Connect** to retry. The saved password can also be used to refresh the snapshot. It is scoped to the scheme, host, port and username. If the router rejects it, enter the new password.
+
+Windows stores the password in the current user's Credential Manager. On Linux, automatic reconnection requires a Secret Service provider and the `secret-tool` utility (the `libsecret-tools` package on Debian and Ubuntu). Manual sign-in is available when the credential store is unavailable.
+
+## Inspect and edit routes
+
+**Configured** shows static IPv4 routes from the saved router configuration or a local file. The table shows the outgoing interface, options and comment separately. You can search, group by outgoing interface or comment, and sort by network, prefix length, outgoing interface or source line.
+
+**Active** reads the connected router's current IPv4 table, including the interface, gateway and metric. Search by network, interface or gateway, or group by interface. Switching tabs preserves your results and filter. Use the refresh button to read the table again.
+
+- To add a route, select an interface, enter an IPv4 host address or a network in CIDR notation, then add it to the plan.
+- To move or delete routes, choose **Select routes** on the **Configured** tab. Select individual rows, a group or the entire filtered result. Stage the deletion or pick the destination interface and stage the move. **Finish selection** clears the checkmarks.
+- Open **Change plan** to review the router address and the commands for each network. You can remove individual items. **Confirm and apply to router** sends the approved commands over RCI in the current session. The app checks the running configuration before saving and reads back the result.
+
+Edits support global routes with one rule per network and an outgoing interface declared in the snapshot. Moving a route preserves supported flags and a simple comment. Deleting a row removes the rule for its entire range, including any services that share it. To remove just one service's assignment, use **Services**.
+
+Open **Configuration** to view or export the snapshot. The raw configuration can contain secrets and is hidden until you choose to show it. Local files can be inspected offline. Nested commands and IPv6 routes appear in the raw configuration.
+
+## Route a service through an interface
+
+In **Services**, select Google, Telegram or YouTube and choose **Load networks** to fetch its IPv4 list from RockBlack on GitHub. To define your own service, choose **Create an IPv4 profile**, enter a name and list one network or host per line. Saved profiles are available on this computer after restart. With the router connected, choose an interface and select **Add routes to plan**.
+
+To disable a service, select the same service and interface and choose **Plan to disable**. The app uses the assignments on the router, so you can do this without downloading the list again. The page shows the current and planned route counts. Shared networks retain their other owners. When one service's network sits inside another's, the more specific rule lets you disable the broader range independently.
+
+Assignments are stored in router comments such as `!KM:Google+Telegram`. To change owners, the plan removes the old rule and adds it back with the updated comment. The route may be briefly absent between those commands. Removing the last owner removes the rule. Manually configured routes that cover the service are preserved when disabling it. For older comments such as `!Google`, load the list and choose **Assign matching routes**, then review the proposed assignments. If several services need the same network, add them before disabling the first.
+
+## Move routes to another WireGuard tunnel
+
+If both tunnels are already configured, open **VPN connections** and select them. To create a tunnel from a client profile, connect to the router and open the same page.
+
+1. To activate the tunnel immediately, select the option to enable it after setup. By default, the new interface is created disabled.
+2. Choose **Import WireGuard file…** and select a client `.conf` with one IPv4 interface address and one peer. The importer supports IPv4 AllowedIPs, an endpoint address or hostname with a port, MTU, ListenPort, PresharedKey and PersistentKeepalive. Unsupported entries, including IPv6 and scripts, produce a file error.
+3. Review the new interface name, activation setting and commands in **Change plan**. The preview masks the private and preshared keys and displays DNS entries for reference. Choose **Confirm and apply to router** to create the tunnel. Until then you can cancel the import as one item.
+
+After saving, the app reads back the configuration and selects the new tunnel as the transfer destination. If you created it disabled, enable it in the router dashboard before testing connectivity. If the connection drops during import, some commands may already have run. Check the named interface in the router's running configuration before retrying.
+
+Select the current and destination tunnels. By default, the plan includes static IPv4 routes assigned to services. Select **Include manual routes on the current tunnel** to include manually configured routes through that interface. The default route keeps its existing destination. Select a service name to open its settings.
+
+Enter an IPv4 address reachable through the new tunnel that answers ping, such as the remote peer's tunnel address. The most specific active route to that host must use the new interface. Choose **Test tunnel and prepare plan**. The router sends a ping through the selected interface. The app checks that the destination peer's AllowedIPs cover the networks to be moved and shows the commands. It repeats the connectivity check after approval, immediately before writing. If the probe fails, you can retry the plan.
+
+The transfer checks for ranges that include known IPv4 management or VPN endpoint addresses. When connecting by hostname, check the path to the server's IP separately. The old tunnel remains available if you need to move the routes back. [Keenetic CLI reference for interface-bound ping](https://storage.googleapis.com/docs.help.keenetic.com/cli/4.1/en/cli_manual_kn-2410.pdf#page=663) · [WireGuard configuration example](https://support.keenetic.com/explorer-4g/kn-4910/en/43358-connecting-three-local-networks-via-wireguard-vpn.html)
+
+## Roadmap and prototype
+
+| Area | Planned work |
 |---|---|
-| 2. Оптимизация маршрутов | В существующей таблице разобрать дубли, спорные выходы и предложения комментариев. |
-| 3. Защищённый DNS и доменные зоны | Проверить DoH или DoT с компьютера и роутера, выбрать резерв или вернуть DNS провайдера. Настроить отдельный выход для доменной зоны с проверкой возможностей прошивки. |
-| 4. Обновления списков и настройки | Сравнить новую версию списка с принятой и посмотреть изменения. Включить проверки по расписанию и сворачивание в трей по желанию пользователя. |
+| Route optimization | Review duplicates, conflicting destinations and suggested comments based on RockBlack lists and network registry data. |
+| Secure DNS and domain routing | Test DoH or DoT from the computer and the router, switch to a backup or restore the ISP's DNS. Route a domain zone such as `.ru` directly while using a VPN as the default. Support depends on the router model and firmware. |
+| List updates and preferences | Review differences before accepting a new service list. Enable scheduled checks and minimize to the system tray as an opt-in preference. |
 
-В макете подключение и отключение находятся на странице «Роутер», краткий статус виден в боковой панели. Основной источник маршрутов — выбранный роутер. До подключения таблица пуста. Локальные правки накапливаются в плане. Полный файл загружается отдельно через «Конфигурация → Импортировать конфигурацию из файла». Предварительный просмотр показывает устройство назначения и запрашивает подтверждение замены демонстрационной конфигурации.
+To explore the design, open the [interactive prototype](design/workspace.html) locally in a browser. It uses demonstration data. Try enabling Google under Services and inspecting the plan to see two networks combined into one route. You can also try creating a service from domains, inspecting sample DNS requests, testing a backup resolver and restoring ISP DNS. The prototype includes full configuration import and export, grouping shared routes by service, and previews of commands and actions that still need firmware validation. The roadmap and acceptance criteria are in the [architecture and implementation plan (Russian)](ARCHITECTURE.md).
 
-Макет запоминает адрес последнего успешного демонстрационного подключения в хранилище браузера. В настольном приложении нажмите «Найти роутер» в левой панели под статусом подключения. Откроется страница «Роутер». Выберите один из предложенных адресов, чтобы подставить его в форму подключения.
+## License
 
-В «Плане изменений» отображаются примеры команд IPv4 и пояснения к каждой. Для остальных операций пока указан список действий, для которых синтаксис нужно проверить на устройстве. В разделе «Конфигурация» доступен экспорт демонстрационного снимка в файл.
+Keenetic Manager is distributed under the [Apache License 2.0](LICENSE).
 
-Откройте [интерактивный макет приложения](design/workspace.html) локально в браузере. В разделе «Сервисы» включите Google и откройте план, чтобы увидеть объединение двух сетей в один маршрут. Для сервиса вне каталога выберите «Добавить свой сервис», укажите домены и подключение. Если домены неизвестны, раскройте подсказку и разберите пример запросов. В разделе «Защищённый DNS» доступны строгий режим, проверка резерва и явный возврат к DNS провайдера. Изменения действуют в демонстрационной сессии.
+## Version history and documentation
 
-- Работать на русском и английском. При первом запуске приложение выберет язык по настройкам системы, затем его можно будет изменить вручную.
-- Выбирать сервис из каталога RockBlack или собирать собственный список доменов и сетей.
-- Включать и отключать маршрутизацию по сервисам с сохранением общих диапазонов для тех сервисов, которым они ещё нужны.
-- Проверять уже настроенные маршруты, убирать дубли, разбирать спорные назначения и заполнять пустые комментарии по RockBlack и сведениям сетевых реестров.
-- Выделять маршруты и исключать их для одного сервиса или удалять для всех связанных сервисов с предварительным просмотром.
-- Группировать маршруты по сервисам каталога, в том числе когда одна сеть входит в списки нескольких сервисов.
-- Переключать сервисы на другой VPN и проверять изменения перед записью на роутер.
-- Проверять списки по запросу. Для проверок по расписанию можно включить в настройках «Продолжать работу в фоне (сворачивать в трей)».
-- Настраивать DNS через HTTPS (DoH) или TLS (DoT). До записи настроек приложение проверит выбранный сервер реальным DNS-запросом с компьютера, затем отдельно проверит работу через роутер.
-- Настраивать выход по доменной зоне, например `.ru` через провайдера при основном VPN. Доступность функции для всех или для отдельных клиентов зависит от модели и сборки прошивки. Поддержку конкретных устройств предстоит проверить.
+The [changelog (Russian)](CHANGELOG.md) tracks work in progress and published versions. Each release has a version tag such as `v1.2.3` and a GitHub Release with installers.
 
-Подробности и критерии проверки описаны в [архитектуре и плане реализации](ARCHITECTURE.md).
-
-## Лицензия
-
-Исходный код Keenetic Manager распространяется под [Apache License 2.0](LICENSE).
-
-## История версий
-
-[Журнал изменений](CHANGELOG.md) содержит изменения в разработке и историю опубликованных версий. Каждому выпуску соответствует тег вида `v1.2.3` и запись в GitHub Releases с установщиками.
-
-## Сопровождение документации
-
-При изменении возможностей, поддерживаемых платформ, установки или первого запуска обновляем README в том же запросе на слияние. Изменения, заметные пользователю, описываем в разделе «В разработке» журнала изменений. При выпуске переносим их под номер версии с датой, публикуем этот текст в GitHub Releases и проверяем ссылки на установщики в README.
+When features, supported platforms, installation or first-run behavior change, update both README translations in the same pull request. Record user-visible changes in the changelog under **В разработке** (Unreleased). At release time, move them under the dated version number, publish the notes in GitHub Releases and check the installer links in the README.
