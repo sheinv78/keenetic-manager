@@ -121,12 +121,14 @@
                 <TextBlock Name="DroppedRangesHeading" FontWeight="SemiBold" TextWrapping="Wrap" IsVisible="False"/>
                 <ListBox Name="DroppedRangesList" MaxHeight="220" IsVisible="False" SelectionMode="Multiple,Toggle">
                   <ListBox.Styles>
-                    <Style Selector="ListBoxItem"><Setter Property="IsEnabled" Value="{Binding Selectable}"/></Style>
+                    <Style Selector="ListBoxItem"><Setter Property="IsEnabled" Value="{Binding CanSelect}"/></Style>
                   </ListBox.Styles>
                   <ListBox.ItemTemplate><DataTemplate DataType="{x:Type desktop:DroppedBindingRow}">
                     <TextBlock Text="{Binding Description}" TextWrapping="Wrap"/>
                   </DataTemplate></ListBox.ItemTemplate>
                 </ListBox>
+                <Button Name="PreviewSplit" IsVisible="False"/>
+                <ListBox Name="SplitResults" MaxHeight="240" IsVisible="False"/>
                 <Button Name="StageDroppedBindings" IsVisible="False"/>
                 <TextBlock Name="ComparisonStageMessage" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
               </StackPanel>

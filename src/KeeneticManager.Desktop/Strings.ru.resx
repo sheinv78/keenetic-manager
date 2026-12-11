@@ -253,4 +253,11 @@
   <data name="RequestedBindings"><value>Требуется загруженным профилям: {0}</value></data>
   <data name="StageDroppedBindings"><value>В план: убрать выбранные привязки</value></data>
   <data name="PartialBindingPreview"><value>Покрытие частичное: для разделения исходного маршрута нужен отдельный план. Выпавшие диапазоны:</value></data>
+  <data name="PreviewSplit"><value>Посмотреть замену исходной сети</value></data>
+  <data name="SplitIssueSource"><value>Параметры исходного правила требуют отдельной проверки.</value></data>
+  <data name="SplitIssueMultipleExits"><value>Требуется проверка приоритета или резервирования. Расчёт остановлен на указанной строке.</value></data>
+  <data name="SplitIssueOtherDemand"><value>Для этой сети есть новое назначение или другой выход. Сверьте назначения профилей.</value></data>
+  <data name="SplitIssuePriority"><value>Новый префикс совпал бы с существующим правилом или получил бы приоритет над ним.</value></data>
+  <data name="SplitRelease"><value>{0} · исходная привязка маршрута снимается</value></data>
+  <data name="SplitExisting"><value>Существующая строка #{0} · {1} · {2}</value></data>
 </root>

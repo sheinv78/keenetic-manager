@@ -253,4 +253,11 @@
   <data name="RequestedBindings"><value>Requested by loaded profiles: {0}</value></data>
   <data name="StageDroppedBindings"><value>Preview removal of selected bindings</value></data>
   <data name="PartialBindingPreview"><value>Partial coverage: splitting this saved route needs a separate plan. Dropped ranges:</value></data>
+  <data name="PreviewSplit"><value>Preview replacement prefixes</value></data>
+  <data name="SplitIssueSource"><value>The source rule has parameters that need review.</value></data>
+  <data name="SplitIssueMultipleExits"><value>Priority or failover requires review at the indicated row.</value></data>
+  <data name="SplitIssueOtherDemand"><value>This range has a new assignment or a different exit. Review the assigned profiles.</value></data>
+  <data name="SplitIssuePriority"><value>A replacement would tie or outrank an existing more specific rule.</value></data>
+  <data name="SplitRelease"><value>{0} · release original binding</value></data>
+  <data name="SplitExisting"><value>Existing line #{0} · {1} · {2}</value></data>
 </root>

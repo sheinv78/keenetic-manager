@@ -5,7 +5,10 @@ namespace KeeneticManager.Desktop;
 
 public sealed record ComparisonRangeRow(string Network, string Description, bool Selectable);
 
-public sealed record DroppedBindingRow(int Line, string Owner, string Description, bool Selectable);
+public sealed record DroppedBindingRow(int Line, string Owner, string Description, bool Selectable, bool Partial)
+{
+    public bool CanSelect => Selectable || Partial;
+}
 
 public partial class MainWindow
 {
@@ -19,11 +22,19 @@ public partial class MainWindow
     private IReadOnlyList<DroppedProfileRange> droppedRanges = [];
 
     private string? comparisonConflict;
+    private PartialRoutePreview? partialPreview;
+    private bool calculatingSplit;
 
     private void InitializeProfileComparison()
     {
         ComparisonResults.SelectionChanged += (_, _) => UpdateComparisonAction();
-        DroppedRangesList.SelectionChanged += (_, _) => UpdateComparisonAction();
+        DroppedRangesList.SelectionChanged += (_, _) =>
+        {
+            partialPreview = null;
+            RenderSplitPreview();
+            UpdateComparisonAction();
+        };
+        PreviewSplit.Click += async (_, _) => await PreviewSplitAsync();
         StageDroppedBindings.Click += (_, _) =>
         {
             UpdateComparisonAction();
@@ -70,6 +81,7 @@ public partial class MainWindow
         comparisonRevision++;
         profileDifferences = null;
         droppedRanges = [];
+        partialPreview = null;
         ComparisonProfiles.ItemsSource = assignments.Values.OrderBy(a => a.Name).ToArray();
         RenderProfileComparison();
     }
@@ -97,6 +109,50 @@ public partial class MainWindow
             comparingProfiles = false;
             RenderProfileComparison();
         }
+    }
+
+    internal async Task PreviewSplitAsync()
+    {
+        if (calculatingSplit || report is not { } snapshot || DroppedRangesList.SelectedItems is not
+            [DroppedBindingRow { Partial: true } choice]) return;
+        int revision = comparisonRevision;
+        var selected = assignments.Values.ToArray();
+        calculatingSplit = true;
+        RenderSplitPreview();
+        try
+        {
+            var preview = await Task.Run(() => PartialRoutePreview.Calculate(snapshot, choice.Line, selected));
+            if (revision == comparisonRevision && ReferenceEquals(snapshot, report) &&
+                DroppedRangesList.SelectedItems is [DroppedBindingRow current] && ReferenceEquals(choice, current))
+                partialPreview = preview;
+        }
+        finally
+        {
+            calculatingSplit = false;
+            RenderSplitPreview();
+        }
+    }
+
+    private void RenderSplitPreview()
+    {
+        PreviewSplit.IsVisible = DroppedRangesList.SelectedItems is [DroppedBindingRow { Partial: true }];
+        PreviewSplit.IsEnabled = !calculatingSplit;
+        PreviewSplit.Content = T(calculatingSplit ? "CoverageWorking" : "PreviewSplit");
+        SplitResults.IsVisible = partialPreview != null;
+        if (partialPreview is not { } preview) { SplitResults.ItemsSource = null; return; }
+        var source = preview.Source;
+        var lines = new List<string> { $"#{source.Line} · {source.Network} · {source.Parameters}" };
+        if (preview.Issue is { } issue) lines.Add(T("SplitIssue" + issue));
+        else
+        {
+            var exit = (source.Fields.Exit + " " + source.Fields.Options).TrimEnd();
+            foreach (var part in preview.Parts)
+                lines.Add(part.Owners.Length == 0 ? string.Format(culture, T("SplitRelease"), part.Network) :
+                    $"{part.Network} · {exit} !KM:{string.Join('+', part.Owners)}");
+        }
+        foreach (var rule in preview.Related)
+            lines.Add(string.Format(culture, T("SplitExisting"), rule.Line, rule.Network, rule.Parameters));
+        SplitResults.ItemsSource = lines;
     }
 
     private void UpdateComparisonAction()
@@ -145,7 +201,7 @@ public partial class MainWindow
             var description = $"#{source.Line} · {source.Network} · {source.Parameters}\n" +
                 string.Format(culture, T("DroppedOwners"), owner) + "\n" +
                 (partial ? T("PartialBindingPreview") + "\n" : "") + string.Join("\n", detail);
-            return new DroppedBindingRow(source.Line, owner, description, selectable);
+            return new DroppedBindingRow(source.Line, owner, description, selectable, partial);
         }).ToArray();
     }
 
@@ -174,6 +230,7 @@ public partial class MainWindow
                 (row.Saved.Count == 0 ? "" : "\n" + string.Join("\n", row.Saved.Select(r =>
                     $"#{r.Line} · {r.Network} · {r.Parameters}"))), row.NeedsDedicatedRoute && !pending.Contains(row.Network))).ToArray();
         }
+        RenderSplitPreview();
         StageDroppedBindings.IsVisible = droppedRanges.Count > 0;
         StageDroppedBindings.Content = T("StageDroppedBindings");
         StageComparisonRanges.Content = T("StageComparisonRanges");
