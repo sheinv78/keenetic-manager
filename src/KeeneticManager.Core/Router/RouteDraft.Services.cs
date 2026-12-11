@@ -4,7 +4,6 @@ namespace KeeneticManager.Core.Router;
 
 public sealed partial class RouteDraft
 {
-    private const string OwnerPrefix = "KM:";
     private sealed record ServiceEntry(StaticRoute Original, StaticRoute? Current, RouteChange? Change);
 
     private IEnumerable<ServiceEntry> ServiceEntries()
@@ -20,13 +19,7 @@ public sealed partial class RouteDraft
             yield return new(change.Route, change.Route, change);
     }
 
-    private static string[] Owners(StaticRoute? route)
-    {
-        var comment = route?.Fields.Comment;
-        if (comment == null || !comment.StartsWith(OwnerPrefix, StringComparison.Ordinal)) return [];
-        var names = comment[OwnerPrefix.Length..].Split('+');
-        return names.All(ServiceProfile.IsValidName) ? names : [];
-    }
+    private static string[] Owners(StaticRoute? route) => route?.Fields.ServiceOwners() ?? [];
 
     public int CountServiceRoutes(string name, string target, bool includeDraft) => includeDraft
         ? ServiceEntries().Count(e => e.Current?.Fields.Exit == target && Owners(e.Current).Contains(name))
@@ -96,6 +89,59 @@ public sealed partial class RouteDraft
         return new(changed, null);
     }
 
+    public ServicePlanResult StageProfileRanges(IReadOnlyCollection<AssignedProfile> assignments,
+        IReadOnlyCollection<string> selectedNetworks)
+    {
+        if (selectedNetworks.Count == 0) return new(0, null);
+        if (Import != null) return new(0, Import.Name);
+        var selected = selectedNetworks.ToHashSet(StringComparer.Ordinal);
+        // Recompute from this draft's baseline; display rows may belong to an older comparison.
+        var candidates = ProfileRouteComparison.Compare(Report, assignments)
+            .Where(r => selected.Contains(r.Network)).ToArray();
+        var prepared = new List<(IPNetwork Network, string Target, string Parameters, Dictionary<string, string> Sources)>();
+        foreach (var row in candidates)
+        {
+            selected.Remove(row.Network);
+            string target = row.Desired[0].Exit;
+            if (!row.NeedsDedicatedRoute || !IsInterface(target) || Address != null && !Interfaces.Contains(target) ||
+                row.Desired.DistinctBy(a => a.Name).Count() != row.Desired.Count)
+                return new(0, row.Network);
+            var sources = row.Desired.ToDictionary(a => a.Name, a => a.Profile.Fingerprint);
+            var label = string.Join('+', sources.Keys.Order(StringComparer.Ordinal));
+            prepared.Add((IPNetwork.Parse(row.Network), target, target + " !" + RouteFields.OwnerPrefix + label, sources));
+        }
+        if (selected.Count > 0) return new(0, selected.First());
+
+        // The comparison returns disjoint ranges in address order. Reject the entire selection
+        // if a pending edit overlaps it, including a broader route awaiting removal.
+        foreach (var change in changes.Values)
+        {
+            var pending = IPNetwork.Parse(change.Route.Network);
+            ulong start = ServiceProfile.Start(pending);
+            ulong end = start + (1UL << (32 - pending.PrefixLength));
+            int low = 0, high = prepared.Count;
+            while (low < high)
+            {
+                int mid = low + (high - low) / 2;
+                if (ServiceProfile.Start(prepared[mid].Network) < end) low = mid + 1;
+                else high = mid;
+            }
+            if (low > 0)
+            {
+                var last = prepared[low - 1].Network;
+                if (pending.Contains(last.BaseAddress) || last.Contains(pending.BaseAddress))
+                    return new(0, change.Route.Network);
+            }
+        }
+        foreach (var item in prepared)
+        {
+            var route = new StaticRoute(--nextDraftLine, item.Network.ToString(), item.Parameters, null);
+            changes.Add(route.Line, new RouteChange(route, item.Target, isAddition: true,
+                serviceParameters: item.Parameters, sources: item.Sources));
+        }
+        return new(prepared.Count, null);
+    }
+
     public ServicePlanResult StageServiceRemoval(string name, string target)
     {
         if (Import != null) return new(0, Import.Name);
@@ -123,7 +169,7 @@ public sealed partial class RouteDraft
         var owners = string.Join('+', names.Distinct().Order(StringComparer.Ordinal));
         var fields = original.Fields;
         var parameters = owners.Length == 0 ? null : fields.Exit +
-            (fields.Options.Length == 0 ? "" : " " + fields.Options) + " !" + OwnerPrefix + owners;
+            (fields.Options.Length == 0 ? "" : " " + fields.Options) + " !" + RouteFields.OwnerPrefix + owners;
         bool addition = original.Line < 0;
         if (addition ? parameters == null : parameters == original.Parameters)
         {

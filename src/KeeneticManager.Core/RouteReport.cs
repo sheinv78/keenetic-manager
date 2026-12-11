@@ -12,6 +12,15 @@ public sealed record StaticRoute(int Line, string Network, string Parameters, in
 
 public sealed record RouteFields(string Exit, string Options, string Comment)
 {
+    internal const string OwnerPrefix = "KM:";
+
+    public string[] ServiceOwners()
+    {
+        if (!Comment.StartsWith(OwnerPrefix, StringComparison.Ordinal)) return [];
+        var names = Comment[OwnerPrefix.Length..].Split('+');
+        return names.All(ServiceProfile.IsValidName) ? names : [];
+    }
+
     internal static RouteFields Read(string tail)
     {
         var tokens = tail.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
@@ -26,8 +35,31 @@ public sealed record RouteFields(string Exit, string Options, string Comment)
     }
 }
 
+public sealed record SnapshotService(string Name, string Exit, int RouteCount);
+
 public sealed record RouteReport(IReadOnlyList<StaticRoute> Routes, int Skipped)
 {
+    public IReadOnlyList<SnapshotService> ReadServices()
+    {
+        var counts = new Dictionary<(string Name, string Exit), int>();
+        foreach (var route in Routes)
+        {
+            var label = route.Fields.Comment;
+            if (label.Length == 0) continue;
+            if (label.StartsWith("KM:", StringComparison.Ordinal)) label = label[3..];
+            var names = label.Split('+', StringSplitOptions.TrimEntries);
+            if (!names.All(ServiceProfile.IsValidName)) continue;
+            foreach (var name in names.Distinct(StringComparer.Ordinal))
+            {
+                var key = (name, route.Fields.Exit);
+                counts[key] = counts.GetValueOrDefault(key) + 1;
+            }
+        }
+        return counts.OrderBy(pair => pair.Key.Name, StringComparer.Ordinal)
+            .ThenBy(pair => pair.Key.Exit, StringComparer.Ordinal)
+            .Select(pair => new SnapshotService(pair.Key.Name, pair.Key.Exit, pair.Value)).ToArray();
+    }
+
     public static RouteReport Read(TextReader reader)
     {
         var routes = new List<StaticRoute>();
@@ -61,7 +93,7 @@ public sealed record RouteReport(IReadOnlyList<StaticRoute> Routes, int Skipped)
         return new RouteReport(routes, skipped);
     }
 
-    private static bool TryReadDestination(string destination, string tail, out string network, out string parameters)
+    internal static bool TryReadDestination(string destination, string tail, out string network, out string parameters)
     {
         network = "";
         parameters = tail.Trim();

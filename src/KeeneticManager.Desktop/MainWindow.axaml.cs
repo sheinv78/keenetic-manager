@@ -43,9 +43,11 @@ public partial class MainWindow : Window
     }
 
     internal MainWindow(string addressFile, Func<Uri, RouterClient>? createClient = null, IReconnectStore? reconnectStore = null,
-        Func<string, CancellationToken, Task<ServiceProfile>>? downloadService = null)
+        Func<string, CancellationToken, Task<ServiceProfile>>? downloadService = null,
+        Func<System.Net.IPNetwork, CancellationToken, Task<RipeNetworkInfo>>? lookupNetwork = null)
     {
         this.addressFile = addressFile;
+        this.lookupNetwork = lookupNetwork ?? RipeNetworkInfo.LookupAsync;
         this.downloadService = downloadService ?? ServiceProfile.DownloadAsync;
         this.reconnectStore = reconnectStore;
         this.createClient = createClient ?? (address => new RouterClient(address));
@@ -70,6 +72,7 @@ public partial class MainWindow : Window
         ConfigurationPageButton.Click += (_, _) => ShowPage("configuration");
         InitializeRouteActions();
         InitializeActiveRoutes();
+        InitializeRouteAnalysis();
         InitializeServices();
         InitializeVpn();
         ShowConfiguration.Click += (_, _) =>
@@ -102,6 +105,8 @@ public partial class MainWindow : Window
         Opened += RestoreConnectionOnOpen;
         Closed += (_, _) =>
         {
+            registryRequest?.Cancel();
+            matchingRequest?.Cancel();
             activeRead?.Cancel();
             serviceRead?.Cancel();
             vpnProbe?.Cancel();
@@ -215,12 +220,13 @@ public partial class MainWindow : Window
         RenderServices();
         RenderVpn();
         RenderActiveRoutes();
+        RenderRouteAnalysis();
         RefreshRows();
     }
 
     private async Task LoadFileAsync()
     {
-        if (openingFile || applyCancellation != null || connectionCancellation != null || session != null && draft?.PlanCount > 0)
+        if (openingFile || applyCancellation != null || connectionCancellation != null || (session != null || fileCommentPlan != null) && VisiblePlan?.PlanCount > 0)
             return;
         openingFile = true;
         UpdatePlanView();
@@ -251,14 +257,16 @@ public partial class MainWindow : Window
 
     internal async Task ReadConfigurationAsync(string name, Stream stream)
     {
-        var (text, loaded) = await Task.Run(() =>
+        var (text, filePlan) = await Task.Run(() =>
         {
             using var reader = new StreamReader(stream, new UTF8Encoding(false, true), true, 65536, true);
             var text = reader.ReadToEnd();
-            return (text, RouteReport.Read(new StringReader(text)));
+            return (text, new RouteDraft(null, text));
         });
         configurationText = text;
         ResetRouteSession();
+        fileCommentPlan = filePlan;
+        var loaded = filePlan.Report;
         connected = false;
         await ForgetConnectionAsync();
         connectionMessage = null;
@@ -284,7 +292,7 @@ public partial class MainWindow : Window
         if (page != "vpn") vpnProbe?.Cancel();
         if (currentPage == "routes" && page != "routes")
             ExitRouteSelection();
-        if (page != "routes" && RouteTabs.SelectedIndex == 1)
+        if (page != "routes" && RouteTabs.SelectedItem == ActiveTab)
             RouteTabs.SelectedIndex = 0;
         if (page != "router")
             SetPasswordVisibility(false);
@@ -295,6 +303,7 @@ public partial class MainWindow : Window
         ServicesPage.IsVisible = page == "services";
         if (page == "services") RenderServices();
         RoutesPage.IsVisible = page == "routes";
+        if (page == "routes" && routeAnalysis != null) RenderRouteAnalysis();
         ConfigurationPage.IsVisible = page == "configuration";
         PlanPage.IsVisible = page == "plan";
         Heading.Text = PageTitle(page);
@@ -339,7 +348,7 @@ public partial class MainWindow : Window
 
     private async Task ConnectAsync(bool restore = false)
     {
-        if (connectionCancellation != null || applyCancellation != null || openingFile || session != null && draft?.PlanCount > 0)
+        if (connectionCancellation != null || applyCancellation != null || openingFile || (session != null || fileCommentPlan != null) && VisiblePlan?.PlanCount > 0)
             return;
         Uri? address = null;
         var username = UserName.Text;

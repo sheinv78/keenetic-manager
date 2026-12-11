@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using KeeneticManager.Core;
 using KeeneticManager.Core.Router;
 using KeeneticManager.Desktop;
@@ -64,6 +65,47 @@ public class ServiceTests
         Assert.Equal(new ServicePlanResult(0, null), draft.StageService(profile, "Wireguard0"));
         draft.Undo(change.Route.Line);
         Assert.Empty(draft.Changes);
+    }
+
+    [AvaloniaFact]
+    public async Task Services_follow_the_loaded_snapshot_without_local_profiles()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt");
+        var config = Baseline + "\nip route 192.0.2.0/24 Wireguard0 !Microsoft+LinkedIn" +
+            "\nip route 198.51.100.0/24 Wireguard0 !KM:Microsoft";
+        var window = new MainWindow(path, address => new RouterClient(address, new SnapshotHandler(config)));
+        window.Show();
+        try
+        {
+            void Click(string name) => window.FindControl<Button>(name)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            window.FindControl<TextBox>("Address")!.Text = Address.ToString();
+            window.FindControl<TextBox>("Password")!.Text = "example";
+            Click("ConnectButton");
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            while (!window.FindControl<Grid>("RoutesPage")!.IsVisible)
+                await Task.Delay(10, timeout.Token);
+            Click("ServicesPageButton");
+            var inventory = window.FindControl<TextBlock>("SnapshotServicesText")!;
+            var names = window.FindControl<ComboBox>("CatalogService")!;
+            Assert.Contains("Microsoft · Wireguard0", inventory.Text);
+            Assert.Contains("LinkedIn · Wireguard0", inventory.Text);
+            Assert.DoesNotContain("Telegram", inventory.Text);
+            Assert.EndsWith("2", inventory.Text!.Split(Environment.NewLine).Single(s => s.StartsWith("Microsoft")));
+            names.SelectedItem = "LinkedIn";
+            window.FindControl<ComboBox>("ServiceExit")!.SelectedItem = "Wireguard0";
+            Assert.False(window.FindControl<Button>("DisableService")!.IsEnabled);
+
+            using var file = new MemoryStream("ip route 203.0.113.0/24 ISP !Work"u8.ToArray());
+            await window.ReadConfigurationAsync("other.conf", file);
+            Click("ServicesPageButton");
+            Assert.Contains("Work · ISP", inventory.Text);
+            Assert.DoesNotContain("LinkedIn", names.Items.Cast<string>());
+        }
+        finally
+        {
+            window.Close();
+            File.Delete(path);
+        }
     }
 
     [AvaloniaFact]
@@ -208,6 +250,92 @@ public class ServiceTests
         finally { window.Close(); File.Delete(settings); }
     }
 
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Selected_comparison_ranges_preserve_all_owners_and_apply_only_after_review(bool file)
+    {
+        const string manual = "ip route 192.0.2.0/26 ISP !Manual";
+        var config = Baseline + "\n" + manual;
+        var router = new ServiceApplyHandler(config);
+        var path = Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt");
+        var window = new MainWindow(path, address => new RouterClient(address, router),
+            downloadService: (name, _) => Task.FromResult(ServiceProfile.Parse(name,
+                "route add 192.0.2.0 mask 255.255.255.0 0.0.0.0\nroute add 203.0.113.1 mask 255.255.255.255 0.0.0.0")));
+        void Click(string name) => window.FindControl<Button>(name)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        window.Show();
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            if (file)
+            {
+                using var input = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(config));
+                await window.ReadConfigurationAsync("example.txt", input);
+            }
+            else
+            {
+                window.FindControl<TextBox>("Address")!.Text = Address.ToString();
+                window.FindControl<TextBox>("Password")!.Text = "example";
+                Click("ConnectButton");
+                while (!window.FindControl<Grid>("RoutesPage")!.IsVisible) await Task.Delay(10, timeout.Token);
+            }
+            Click("ServicesPageButton");
+            foreach (var name in new[] { "Telegram", "Google" })
+            {
+                window.FindControl<ComboBox>("CatalogService")!.SelectedItem = name;
+                Click("LoadService");
+                window.FindControl<ComboBox>("ServiceExit")!.SelectedItem = "Wireguard0";
+                Click("AddComparisonProfile");
+            }
+            await window.CompareProfilesAsync();
+            var results = window.FindControl<ListBox>("ComparisonResults")!;
+            var rows = results.Items.Cast<ComparisonRangeRow>().ToArray();
+            Assert.False(rows.Single(r => r.Network == "192.0.2.0/26").Selectable);
+            foreach (var row in rows.Where(r => r.Network.StartsWith("192.") && r.Selectable))
+                results.SelectedItems!.Add(row);
+            Assert.True(window.FindControl<Button>("StageComparisonRanges")!.IsEnabled);
+            Click("StageComparisonRanges");
+            var list = window.FindControl<ListBox>("PlanList")!;
+            Assert.Equal(2, list.ItemCount);
+            Assert.All(list.Items.Cast<PlanRow>(), r => Assert.Contains("Wireguard0 !KM:Google+Telegram", r.Commands));
+            Assert.Empty(router.Commands);
+            window.UpdateLayout();
+            var undo = list.GetVisualDescendants().OfType<Button>().Single(b => b.DataContext is PlanRow r &&
+                r.Commands.Contains("192.0.2.64/26"));
+            undo.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Single(list.Items);
+            Assert.Equal(!file, window.FindControl<Button>("ApplyPlanButton")!.IsEnabled);
+            if (!file)
+            {
+                Click("ApplyPlanButton");
+                while (list.ItemCount != 0) await Task.Delay(10, timeout.Token);
+                const string add = "ip route 192.0.2.128/25 Wireguard0 !KM:Google+Telegram";
+                Assert.Equal(new[] { add, "system configuration save" }, router.Commands);
+                Assert.Equal(config + "\n" + add, router.Saved);
+            }
+        }
+        finally { window.Close(); File.Delete(path); }
+    }
+
+    [Fact]
+    public void Revalidates_entire_range_selection_before_adding_any_part_to_existing_draft()
+    {
+        var profile = ServiceProfile.FromNetworks("Work", "192.0.2.0/24\n203.0.113.0/24");
+        var assignments = new[] { new AssignedProfile(profile, "Wireguard0") };
+        var draft = new RouteDraft(Address, Baseline);
+        Assert.True(draft.StageAddition("203.0.113.1", "ISP"));
+        var result = draft.StageProfileRanges(assignments, ["192.0.2.0/24", "203.0.113.0/24"]);
+        Assert.Equal(0, result.Added);
+        Assert.Equal("203.0.113.1/32", result.Conflict);
+        Assert.Single(draft.Changes);
+        var conflicting = new AssignedProfile(ServiceProfile.FromNetworks("Private", "192.0.2.0/24"), "ISP");
+        Assert.Equal(0, draft.StageProfileRanges([assignments[0], conflicting], ["192.0.2.0/24"]).Added);
+        Assert.Single(draft.Changes);
+        var empty = new RouteDraft(Address, "interface Wireguard0");
+        Assert.Equal(1, empty.StageProfileRanges(assignments, ["192.0.2.0/24", "192.0.2.0/24"]).Added);
+        Assert.Equal(profile.Fingerprint, Assert.Single(empty.Changes).Sources!["Work"]);
+    }
+
     private sealed class ServiceApplyHandler(string baseline) : HttpMessageHandler
     {
         public string Saved { get; private set; } = baseline;
@@ -216,7 +344,8 @@ public class ServiceTests
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
-            if (request.RequestUri!.AbsolutePath == "/ci/startup-config.txt")
+            if (request.RequestUri!.AbsolutePath == "/auth") return new(HttpStatusCode.OK);
+            if (request.RequestUri.AbsolutePath == "/ci/startup-config.txt")
                 return new(HttpStatusCode.OK) { Content = new StringContent(Saved) };
             if (request.RequestUri.AbsolutePath == "/rci/show/running-config")
                 return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { message = running.ToArray() }) };

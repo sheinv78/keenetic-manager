@@ -91,6 +91,33 @@ public sealed class ServiceProfile
 
     internal static uint Start(IPNetwork network) => BinaryPrimitives.ReadUInt32BigEndian(network.BaseAddress.GetAddressBytes());
 
+    // Networks is sorted by start address; Create removes duplicates and nested ranges.
+    public ulong CoveredAddresses(IPNetwork network)
+    {
+        if (network.BaseAddress.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork)
+            throw new ArgumentException("Expected an IPv4 network.", nameof(network));
+        ulong start = Start(network);
+        ulong end = start + (1UL << (32 - network.PrefixLength));
+        int low = 0, high = Networks.Count;
+        while (low < high)
+        {
+            int mid = low + (high - low) / 2;
+            if (Start(Networks[mid]) < start) low = mid + 1;
+            else high = mid;
+        }
+
+        ulong covered = 0;
+        for (int i = Math.Max(0, low - 1); i < Networks.Count; i++)
+        {
+            ulong from = Start(Networks[i]);
+            if (from >= end) break;
+            ulong to = from + (1UL << (32 - Networks[i].PrefixLength));
+            if (to > start)
+                covered += Math.Min(end, to) - Math.Max(start, from);
+        }
+        return covered;
+    }
+
     internal bool Overlaps(IPNetwork network)
     {
         var end = Start(network) | (uint)((ulong)uint.MaxValue >> network.PrefixLength);

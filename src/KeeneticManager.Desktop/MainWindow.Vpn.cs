@@ -150,7 +150,7 @@ public partial class MainWindow
         var description = $"{T("Planned")} · {T("WgCreate")} · {profile.Name}\n{profile.Address} → {profile.Endpoint}\n" +
             T(profile.Enable ? "WgOnSummary" : "WgOffSummary") + "\n" + T("WgRoutesSummary");
         if (profile.Dns != null) description += "\n" + string.Format(culture, T("WgDnsSummary"), profile.Dns);
-        if (draft?.Address.Scheme == "http") description += "\n" + T("WgHttp");
+        if (draft?.Address?.Scheme == "http") description += "\n" + T("WgHttp");
         var commands = profile.Preview.Select(step => $"{T(step.Purpose)}\n{step.Command}");
         return new PlanRow(0, description, string.Join("\n", commands) + "\n" + T("WgSave") + "\nsystem configuration save", T("Undo"));
     }

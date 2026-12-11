@@ -10,12 +10,15 @@ public sealed record RouteGroupHeading(string Title, IReadOnlyList<SelectableRou
 {
     public bool CanSelect => Choices.Count > 0;
 }
-public sealed record PlanRow(int Line, string Description, string Commands, string UndoLabel);
+public sealed record PlanRow(int Line, string Description, string Commands, string UndoLabel, bool IsDuplicatePreview = false);
 
 public partial class MainWindow
 {
     private RouterClient? session;
     private RouteDraft? draft;
+    private RouteDraft? fileCommentPlan;
+    private readonly Dictionary<int, (RouteAnalysisEntry Keep, RouteAnalysisEntry Duplicate)> duplicatePreviews = [];
+    private RouteDraft? VisiblePlan => draft ?? fileCommentPlan;
     private CancellationTokenSource? applyCancellation;
     private string? planMessage;
     private string? lastCommand;
@@ -164,6 +167,8 @@ public partial class MainWindow
         session?.Dispose();
         session = null;
         draft = null;
+        fileCommentPlan = null;
+        duplicatePreviews.Clear();
         TargetExit.ItemsSource = null;
         planMessage = null;
         lastCommand = null;
@@ -184,6 +189,7 @@ public partial class MainWindow
 
     private void OpenDraft()
     {
+        comparisonLanguage = null;
         planMessage = null;
         lastCommand = null;
         UpdatePlanView();
@@ -194,7 +200,10 @@ public partial class MainWindow
     {
         if (applyCancellation == null && sender is Button { DataContext: PlanRow row })
         {
-            draft?.Undo(row.Line);
+            comparisonLanguage = null;
+            if (row.IsDuplicatePreview) duplicatePreviews.Remove(row.Line);
+            else VisiblePlan?.Undo(row.Line);
+            RenderRouteAnalysis();
             UpdatePlanView();
         }
     }
@@ -215,10 +224,12 @@ public partial class MainWindow
 
     private void UpdatePlanView()
     {
-        int count = draft?.PlanCount ?? 0;
+        var plan = VisiblePlan;
+        int count = (plan?.PlanCount ?? 0) + duplicatePreviews.Count;
         PlanPageButton.Content = count == 0 ? T("Plan") : $"{T("Plan")} · {count}";
-        PlanTarget.IsVisible = draft != null;
-        PlanTarget.Text = draft == null ? "" : $"{T("Router")} · {draft.Address.GetLeftPart(UriPartial.Authority)}";
+        PlanTarget.IsVisible = plan != null;
+        PlanTarget.Text = draft?.Address is { } address ? $"{T("Router")} · {address.GetLeftPart(UriPartial.Authority)}" :
+            fileCommentPlan != null ? $"{T("FromFile")} · {fileName}" : "";
         if (draft != null)
         {
             foreach (var source in draft.Changes.Where(c => c.Sources != null).SelectMany(c => c.Sources!).Distinct())
@@ -226,8 +237,9 @@ public partial class MainWindow
             foreach (var probe in draft.Changes.Where(c => c.ProbeHost != null).Select(c => (c.Target, c.ProbeHost)).Distinct())
                 PlanTarget.Text += "\n" + string.Format(culture, T("VpnRecheck"), probe.Target, probe.ProbeHost);
         }
-        PlanList.ItemsSource = draft?.Import is { } import ? new[] { FormatImportRow(import) } : draft?.Changes.Select(change => new PlanRow(change.Route.Line,
+        var plannedRows = draft?.Import is { } import ? new[] { FormatImportRow(import) } : plan?.Changes.Select(change => new PlanRow(change.Route.Line,
             $"{T("Planned")} · {change.Route.Network} · {change.Route.Fields.Exit}" +
+            (change.Comment == null ? "" : $" · {T("Comment")}: {change.Comment}") +
             (change.Target == null || change.Target == change.Route.Fields.Exit ? "" : $" → {change.Target}") +
             (change.Route.Fields.Comment.Length == 0 ? "" : $" · {change.Route.Fields.Comment}") +
             (change.Sources != null && !change.IsAddition && change.AddCommand != null ? $" → {change.AddCommand.Split('!')[^1]}" : ""),
@@ -235,15 +247,22 @@ public partial class MainWindow
                 change.RemoveCommand is { } remove ? $"{T("RemoveRoute")}\n{remove}" : null,
                 change.AddCommand is { } add ? $"{T("AddRoute")}\n{add}" : null
             }.OfType<string>()), T("Undo"))).ToArray();
+        PlanList.ItemsSource = (plannedRows ?? []).Concat(duplicatePreviews.Values.Select(pair =>
+            new PlanRow(pair.Duplicate.Line,
+                $"{T("DuplicatePreviewTitle")} · {pair.Duplicate.Network} · " +
+                (pair.Duplicate.Policy.Length == 0 ? T("AnalysisGlobal") : pair.Duplicate.Policy),
+                string.Format(culture, T("DuplicateKeepLine"), pair.Keep.Line, pair.Keep.Command) + "\n" +
+                string.Format(culture, T("DuplicateRemoveLine"), pair.Duplicate.Line, pair.Duplicate.Command),
+                T("Undo"), IsDuplicatePreview: true))).ToArray();
         var result = planMessage == null ? "" : T(planMessage);
         if (lastCommand != null)
             result += $"\n{T("LastCommand")} · {lastCommand}";
-        PlanSummary.Text = count > 0 && planMessage == null ? T("SaveSummary") : result.Length > 0 ? result : T("NoPlan");
+        PlanSummary.Text = duplicatePreviews.Count > 0 ? T("DuplicatePreviewHint") : count > 0 && planMessage == null ? T(fileCommentPlan == null ? "SaveSummary" : "FileCommentPreview") : result.Length > 0 ? result : T("NoPlan");
         bool busy = applyCancellation != null;
         PlanList.IsEnabled = !busy;
-        ApplyPlanButton.IsEnabled = count > 0 && session != null && !busy;
+        ApplyPlanButton.IsEnabled = duplicatePreviews.Count == 0 && count > 0 && draft != null && session != null && !busy;
         VpnPageButton.IsEnabled = ServicesPageButton.IsEnabled = RoutesPageButton.IsEnabled = RouterPageButton.IsEnabled = ConfigurationPageButton.IsEnabled = !busy;
-        bool replaceable = !busy && !openingFile && (session == null || count == 0);
+        bool replaceable = !busy && !openingFile && (count == 0 || session == null && fileCommentPlan == null);
         OpenFile.IsEnabled = replaceable && connectionCancellation == null;
         ConnectButton.IsEnabled = FindButton.IsEnabled = replaceable && connectionCancellation == null && discoveryCancellation == null;
         DisconnectButton.IsEnabled = replaceable;
@@ -252,7 +271,7 @@ public partial class MainWindow
 
     private async Task ApplyPlanAsync()
     {
-        if (session == null || draft == null || draft.PlanCount == 0 || applyCancellation != null)
+        if (session == null || draft == null || draft.PlanCount == 0 || duplicatePreviews.Count > 0 || applyCancellation != null)
             return;
         using var cancellation = new CancellationTokenSource();
         applyCancellation = cancellation;

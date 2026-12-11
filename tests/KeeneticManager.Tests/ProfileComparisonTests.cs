@@ -1,0 +1,104 @@
+using System.Text;
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.Interactivity;
+using KeeneticManager.Core;
+using KeeneticManager.Desktop;
+using Xunit;
+
+namespace KeeneticManager.Tests;
+
+public class ProfileComparisonTests
+{
+    private static AssignedProfile Assign(string name, string exit, string networks) =>
+        new(ServiceProfile.FromNetworks(name, networks), exit);
+
+    [Fact]
+    public void Uses_longest_saved_prefix_and_retains_all_requested_exits_for_overlapping_ranges()
+    {
+        const string config = """
+            ip route default ISP
+            ip route 192.0.2.0/25 VPN
+            ip route 192.0.2.32/27 ISP !Manual
+            ip route 192.0.2.192/26 VPN metric 20
+            ip route 192.0.2.192/26 ISP metric 10
+            ip policy Guest
+                ip route 192.0.2.0/24 GuestVPN
+            """;
+        var snapshot = RouteReport.Read(new StringReader(config));
+        var work = Assign("Work", "VPN", "192.0.2.0/24");
+        var calls = Assign("Calls", "ISP", "192.0.2.64/26");
+        var rows = ProfileRouteComparison.Compare(snapshot, [work, calls]).ToDictionary(r => r.Network);
+        Assert.Equal(5, rows.Count);
+        Assert.Equal(CoverageDifference.Covered, rows["192.0.2.0/27"].Difference);
+        var manual = rows["192.0.2.32/27"];
+        Assert.Equal(CoverageDifference.OtherExit, manual.Difference);
+        Assert.Equal("Manual", Assert.Single(manual.Saved).Fields.Comment);
+        var overlap = rows["192.0.2.64/26"];
+        Assert.Equal(CoverageDifference.ProfileConflict, overlap.Difference);
+        Assert.Equal(new[] { "Calls", "Work" }, overlap.Desired.Select(p => p.Name));
+        Assert.Equal(CoverageDifference.DefaultOnly, rows["192.0.2.128/26"].Difference);
+        Assert.Equal(CoverageDifference.Review, rows["192.0.2.192/26"].Difference);
+        Assert.Equal(2, rows["192.0.2.192/26"].Saved.Count);
+    }
+
+    [Fact]
+    public void Absent_routes_and_same_exit_shared_hosts_are_recognized_at_the_upper_ipv4_boundary()
+    {
+        var a = Assign("A", "ISP", "255.255.255.254/31");
+        var b = Assign("B", "ISP", "255.255.255.255");
+        var snapshot = RouteReport.Read(new StringReader("ip route 255.255.255.255 ISP"));
+        var result = ProfileRouteComparison.Compare(snapshot, [a, b]);
+        Assert.Equal(new[] { "255.255.255.254/32", "255.255.255.255/32" }, result.Select(r => r.Network));
+        Assert.Equal(CoverageDifference.Missing, result[0].Difference);
+        Assert.Equal(CoverageDifference.Covered, result[1].Difference);
+        Assert.Equal(2, result[1].Desired.Count);
+    }
+
+    [AvaloniaFact]
+    public async Task File_snapshot_compares_multiple_loaded_profiles_and_invalidates_changed_selection()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt");
+        var window = new MainWindow(path, downloadService: (name, _) => Task.FromResult(
+            ServiceProfile.Parse(name, "route add 192.0.2.0 mask 255.255.255.0 0.0.0.0")));
+        window.Show();
+        try
+        {
+            using var file = new MemoryStream(Encoding.UTF8.GetBytes("ip route default ISP\nip route 192.0.2.0/24 VPN"));
+            await window.ReadConfigurationAsync("example.txt", file);
+            void Click(string name) => window.FindControl<Button>(name)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Click("ServicesPageButton");
+            void Add(string name, string exit)
+            {
+                window.FindControl<ComboBox>("CatalogService")!.SelectedItem = name;
+                Click("LoadService");
+                window.FindControl<ComboBox>("ServiceExit")!.SelectedItem = exit;
+                Assert.True(window.FindControl<Button>("AddComparisonProfile")!.IsEnabled);
+                Click("AddComparisonProfile");
+            }
+            Add("Google", "VPN");
+            Add("Telegram", "ISP");
+            await window.CompareProfilesAsync();
+            var results = window.FindControl<ListBox>("ComparisonResults")!;
+            string row = Assert.IsType<ComparisonRangeRow>(Assert.Single(results.Items)).Description;
+            Assert.Contains("Google → VPN", row);
+            Assert.Contains("Telegram → ISP", row);
+            Assert.Contains("#2", row);
+            Add("Telegram", "VPN");
+            Assert.Empty(results.Items);
+            var assignments = window.FindControl<ListBox>("ComparisonProfiles")!;
+            Assert.Equal(2, assignments.ItemCount);
+            assignments.SelectedIndex = 0;
+            Click("RemoveComparisonProfile");
+            Assert.Single(assignments.Items);
+            await window.CompareProfilesAsync();
+            Assert.Contains("Telegram → VPN", Assert.IsType<ComparisonRangeRow>(Assert.Single(results.Items)).Description);
+            Assert.False(window.FindControl<Button>("ApplyPlanButton")!.IsEnabled);
+            using var second = new MemoryStream("ip route default ISP"u8.ToArray());
+            await window.ReadConfigurationAsync("replacement.txt", second);
+            Assert.Empty(assignments.Items);
+            Assert.Empty(results.Items);
+        }
+        finally { window.Close(); }
+    }
+}

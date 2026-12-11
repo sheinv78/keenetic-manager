@@ -7,7 +7,7 @@ public sealed record ServicePlanResult(int Added, string? Conflict);
 public sealed class RouteChange
 {
     internal RouteChange(StaticRoute route, string? target, bool isAddition = false,
-        string? serviceParameters = null, IReadOnlyDictionary<string, string>? sources = null, IPAddress? probeHost = null)
+        string? serviceParameters = null, IReadOnlyDictionary<string, string>? sources = null, IPAddress? probeHost = null, string? comment = null)
     {
         Route = route;
         Target = target;
@@ -15,10 +15,12 @@ public sealed class RouteChange
         ServiceParameters = serviceParameters;
         Sources = sources;
         ProbeHost = probeHost;
+        Comment = comment;
     }
 
     public StaticRoute Route { get; }
     public string? Target { get; }
+    public string? Comment { get; }
     public IPAddress? ProbeHost { get; }
     public bool IsAddition { get; }
     internal string? ServiceParameters { get; }
@@ -37,7 +39,7 @@ public sealed partial class RouteDraft
     private int nextDraftLine;
     private readonly Dictionary<int, RouteChange> changes = [];
 
-    public RouteDraft(Uri address, string baseline)
+    public RouteDraft(Uri? address, string baseline)
     {
         Address = address;
         Tunnels = WireGuardTunnel.Read(baseline);
@@ -50,14 +52,14 @@ public sealed partial class RouteDraft
             .Select(l => l[10..].Trim()).Where(IsInterface).Distinct().Order().ToArray();
     }
 
-    public Uri Address { get; }
+    public Uri? Address { get; }
     public RouteReport Report { get; }
     internal string Baseline { get; }
     public IReadOnlyList<string> Interfaces { get; }
     public IReadOnlyList<WireGuardTunnel> Tunnels { get; }
     public bool IsLocalAddress(IPAddress address)
     {
-        if (Address.Host == address.ToString()) return true;
+        if (Address?.Host == address.ToString()) return true;
         using var reader = new StringReader(Baseline);
         while (reader.ReadLine() is { } line)
         {
@@ -92,7 +94,7 @@ public sealed partial class RouteDraft
     {
         var parts = profile.Address.Split('/');
         var subnet = new IPNetwork(IPAddress.Parse(parts[0]), int.Parse(parts[1]));
-        if (IPAddress.TryParse(Address.Host, out var router) && subnet.Contains(router) ||
+        if (IPAddress.TryParse(Address?.Host, out var router) && subnet.Contains(router) ||
             IPAddress.TryParse(profile.Endpoint.Split(':')[0], out var endpoint) && subnet.Contains(endpoint)) return true;
         using var reader = new StringReader(Baseline);
         while (reader.ReadLine() is { } line)
@@ -128,7 +130,7 @@ public sealed partial class RouteDraft
         var selected = TunnelRoutes(source, includeManual);
         if (selected.Count == 0) return (0, "VpnNoRoutes", null);
         var protectedAddresses = Tunnels.Where(t => t.Name == source || t == tunnel).SelectMany(t => t.Endpoints).ToList();
-        if (IPAddress.TryParse(Address.Host, out var router)) protectedAddresses.Add(router);
+        if (IPAddress.TryParse(Address?.Host, out var router)) protectedAddresses.Add(router);
         foreach (var route in selected)
         {
             var network = IPNetwork.Parse(route.Network);
@@ -154,7 +156,40 @@ public sealed partial class RouteDraft
         return true;
     }
 
-    private static bool IsInterface(string value) => value.Length > 0 && char.IsAsciiLetter(value[0]) &&
+    public bool CanStageComment(int line)
+    {
+        if (Import != null || changes.ContainsKey(line) || !rows.TryGetValue(line, out var route) ||
+            ambiguous.Contains(route.Network) || route.Network == "0.0.0.0/0" ||
+            route.Fields.Comment.Length != 0) return false;
+        if (Address == null ? !IsInterface(route.Fields.Exit) : !Interfaces.Contains(route.Fields.Exit)) return false;
+        // Recreate only understood interface routes, preserving their original option text.
+        var options = route.Fields.Options.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        for (int i = 0; i < options.Length; i++)
+        {
+            if (options[i] is "auto" or "reject") continue;
+            if (options[i] != "metric" || ++i >= options.Length ||
+                !uint.TryParse(options[i], System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture, out _)) return false;
+        }
+        return true;
+    }
+
+    public bool StageMatchedComment(int line, ServiceProfile profile)
+    {
+        if (!CanStageComment(line) || !ServiceProfile.Catalog.Contains(profile.Name)) return false;
+        var route = rows[line];
+        var network = IPNetwork.Parse(route.Network);
+        ulong total = 1UL << (32 - network.PrefixLength);
+        ulong covered = profile.CoveredAddresses(network);
+        if (covered == 0) return false;
+        string label = covered == total ? profile.Name :
+            FormattableString.Invariant($"{profile.Name} ({covered}/{total})");
+        changes.Add(line, new RouteChange(route, route.Fields.Exit,
+            serviceParameters: route.Parameters.TrimEnd('!').TrimEnd() + " !" + label, comment: label));
+        return true;
+    }
+
+    public static bool IsInterface(string value) => value.Length > 0 && char.IsAsciiLetter(value[0]) &&
         value.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.');
 
     public bool Stage(IReadOnlyCollection<StaticRoute> selected, string? target)

@@ -12,6 +12,55 @@ public partial class MainWindow
     private string? customMessage;
     private string ProfilesDirectory => addressFile + ".profiles";
 
+    private RouteReport? serviceReport;
+    private IReadOnlyList<SnapshotService> snapshotServices = [];
+
+    private HashSet<string> coverageOwners = [];
+    private bool calculatingCoverage;
+    private (RouteReport Report, string Name, IReadOnlyList<CoverageRule> Before, IReadOnlyList<CoverageRule> After)? coverage;
+
+    internal async Task CompareCoverageAsync()
+    {
+        if (calculatingCoverage || report is not { } snapshot || CatalogService.SelectedItem is not string name ||
+            !coverageOwners.Contains(name)) return;
+        calculatingCoverage = true;
+        RenderCoverage();
+        try
+        {
+            var result = await Task.Run(() => (snapshot, name, ServiceCoverage.Calculate(snapshot),
+                ServiceCoverage.Calculate(snapshot, name)));
+            if (ReferenceEquals(snapshot, report) && Equals(CatalogService.SelectedItem, name)) coverage = result;
+        }
+        finally
+        {
+            calculatingCoverage = false;
+            RenderCoverage();
+        }
+    }
+
+    private void RenderCoverage()
+    {
+        var name = CatalogService.SelectedItem as string;
+        CompareCoverage.IsVisible = name != null && coverageOwners.Contains(name);
+        CompareCoverage.IsEnabled = !calculatingCoverage;
+        CompareCoverage.Content = T(calculatingCoverage ? "CoverageWorking" : "CompareServiceCoverage");
+        if (coverage is { } result && ReferenceEquals(report, result.Report) && name == result.Name)
+        {
+            CoveragePanel.IsVisible = true;
+            CoverageHint.Text = T("CoverageHint");
+            CoverageBeforeTitle.Text = string.Format(culture, T("CoverageBefore"), result.Before.Count);
+            CoverageAfterTitle.Text = string.Format(culture, T("CoverageAfter"), name, result.After.Count);
+            CoverageBefore.ItemsSource = result.Before;
+            CoverageAfter.ItemsSource = result.After;
+        }
+        else
+        {
+            coverage = null;
+            CoveragePanel.IsVisible = false;
+            CoverageBefore.ItemsSource = CoverageAfter.ItemsSource = null;
+        }
+    }
+
     private void RefreshServiceNames()
     {
         var current = CatalogService.SelectedItem as string;
@@ -23,7 +72,7 @@ public partial class MainWindow
                     customProfiles.TryAdd(Path.GetFileNameWithoutExtension(path)[8..], path);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { customMessage = "ProfileStorageError"; }
-        var names = ServiceProfile.Catalog.Concat(customProfiles.Keys.Order()).Concat(draft?.ConfiguredServiceNames ?? [])
+        var names = snapshotServices.Select(s => s.Name).Concat(ServiceProfile.Catalog).Concat(customProfiles.Keys.Order())
             .Distinct().ToArray();
         if (CatalogService.Items.Cast<string>().SequenceEqual(names)) return;
         CatalogService.ItemsSource = names;
@@ -67,6 +116,8 @@ public partial class MainWindow
 
     private void InitializeServices()
     {
+        InitializeProfileComparison();
+        CompareCoverage.Click += async (_, _) => await CompareCoverageAsync();
         ServicesPageButton.Click += (_, _) => { RefreshServiceNames(); ShowPage("services"); };
         CatalogService.ItemsSource = ServiceProfile.Catalog;
         CatalogService.SelectedIndex = 0;
@@ -146,15 +197,30 @@ public partial class MainWindow
 
     private void RenderServices()
     {
+        if (!ReferenceEquals(report, serviceReport))
+        {
+            serviceReport = report;
+            ResetProfileComparison();
+            coverageOwners = report?.Routes.SelectMany(r => r.Fields.ServiceOwners()).ToHashSet() ?? [];
+            snapshotServices = report?.ReadServices() ?? [];
+            RefreshServiceNames();
+        }
+        RenderCoverage();
+        SnapshotServicesHeading.Text = T("SnapshotServicesHeading");
+        SnapshotServicesHeading.IsVisible = SnapshotServicesText.IsVisible = report != null;
+        SnapshotServicesText.Text = snapshotServices.Count == 0 ? T("NoSnapshotServices") :
+            string.Join(Environment.NewLine, snapshotServices.Select(s =>
+                string.Format(culture, T("SnapshotServiceRow"), s.Name, s.Exit, s.RouteCount)));
         ServicesPageButton.Content = T("Services");
         CatalogHeading.Text = T("CatalogHeading");
         ServiceExitTitle.Text = T("OutboundInterface");
         LoadService.Content = T(serviceRead == null ? "LoadService" : "ServiceLoading");
         var name = CatalogService.SelectedItem as string;
         LoadService.IsEnabled = serviceRead == null && name != null && (ServiceProfile.Catalog.Contains(name) || customProfiles.ContainsKey(name));
-        CatalogSummary.Text = serviceProfile == null ? T(name != null && !ServiceProfile.Catalog.Contains(name) ? "CustomSourceHint" : "ServiceSourceHint") :
+        CatalogSummary.Text = serviceProfile == null ? T(name == null || ServiceProfile.Catalog.Contains(name) ? "ServiceSourceHint" : customProfiles.ContainsKey(name) ? "CustomSourceHint" : "SnapshotSourceHint") :
             string.Format(culture, T("ServiceSnapshot"), serviceProfile.Networks.Count, serviceProfile.Fingerprint[..12]);
-        ServiceExit.ItemsSource = draft?.Interfaces;
+        ServiceExit.ItemsSource = draft?.Interfaces ?? fileComparisonExits;
+        RenderProfileComparison();
         StageService.Content = T("StageService");
         DisableService.Content = T("DisableService");
         CustomServiceEditor.Header = T("CustomService");

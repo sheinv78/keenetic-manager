@@ -9,6 +9,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using KeeneticManager.Core;
 using KeeneticManager.Core.Router;
 using KeeneticManager.Desktop;
 using Xunit;
@@ -168,11 +169,143 @@ public class RouteApplyTests
         }
     }
 
-    private sealed class TestRouter(string? failure = null) : HttpMessageHandler
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Selected_partial_label_has_an_undoable_preview_and_only_a_router_plan_can_apply(bool fromFile)
+    {
+        const string label = "Telegram (256/65536)";
+        var router = new TestRouter();
+        var path = Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt");
+        var window = new MainWindow(path, address => new RouterClient(address, router),
+            downloadService: (name, _) => Task.FromResult(ServiceProfile.Parse(name,
+                name == "Telegram" ? "route add 9.141.0.0 mask 255.255.255.0 0.0.0.0"
+                : "route add 9.141.0.0 mask 255.255.0.0 0.0.0.0")));
+        window.Show();
+        try
+        {
+            void Click(Button b) => b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            if (fromFile)
+            {
+                using var file = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(Baseline));
+                await window.ReadConfigurationAsync("example.txt", file);
+            }
+            else
+            {
+                window.FindControl<TextBox>("Address")!.Text = Address.ToString();
+                window.FindControl<TextBox>("Password")!.Text = "example";
+                Click(window.FindControl<Button>("ConnectButton")!);
+                while (!window.FindControl<Grid>("RoutesPage")!.IsVisible) await Task.Delay(10, timeout.Token);
+            }
+            await window.AnalyzeRoutesAsync();
+            await window.MatchRoutesAsync();
+            var items = window.FindControl<ItemsControl>("AnalysisRows")!;
+            void SelectLabel()
+            {
+                window.UpdateLayout();
+                Click(items.GetVisualDescendants().OfType<Button>().Single(b =>
+                    b.DataContext is RouteCommentChoice choice && choice.Profile.Name == "Telegram"));
+            }
+            SelectLabel();
+            var list = window.FindControl<ListBox>("PlanList")!;
+            var preview = Assert.IsType<PlanRow>(Assert.Single(list.Items));
+            Assert.Contains(label, preview.Description);
+            Assert.Contains(Other + " !" + label, preview.Commands);
+            Assert.Empty(router.Commands);
+            var apply = window.FindControl<Button>("ApplyPlanButton")!;
+            Assert.Equal(!fromFile, apply.IsEnabled);
+            if (fromFile)
+            {
+                window.UpdateLayout();
+                Click(list.GetVisualDescendants().OfType<Button>().Single(b => b.DataContext is PlanRow));
+                Assert.Empty(list.Items);
+                Click(window.FindControl<Button>("RoutesPageButton")!);
+                SelectLabel();
+                Assert.Single(list.Items);
+                Assert.Empty(router.Commands);
+            }
+            else
+            {
+                Click(apply);
+                while (list.ItemCount != 0) await Task.Delay(10, timeout.Token);
+                Assert.Equal(new[] { "no ip route 9.141.0.0/16 Wireguard2", Other + " !" + label,
+                    "system configuration save" }, router.Commands);
+                Assert.Contains(Source, router.Saved);
+                Assert.Contains(Other + " !" + label, router.Saved);
+                Assert.Empty(new RouteDraft(Address, router.Saved).ConfiguredServiceNames);
+                await window.AnalyzeRoutesAsync();
+                Assert.False(window.FindControl<Button>("MatchRoutes")!.IsEnabled);
+            }
+        }
+        finally { window.Close(); File.Delete(path); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Duplicate_preview_identifies_both_lines_and_cannot_execute(bool fromFile)
+    {
+        const string repeated = "ip route 4.160.0.0/20 Wireguard2 auto !Microsoft+LinkedIn";
+        const string config = Baseline + "\n" + repeated + "\nip policy Guest\n    " + repeated;
+        var router = new TestRouter(baseline: config);
+        var path = Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt");
+        var window = new MainWindow(path, address => new RouterClient(address, router));
+        window.Show();
+        try
+        {
+            void Click(Button b) => b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            if (fromFile)
+            {
+                using var file = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(config));
+                await window.ReadConfigurationAsync("duplicates.txt", file);
+            }
+            else
+            {
+                window.FindControl<TextBox>("Address")!.Text = Address.ToString();
+                window.FindControl<TextBox>("Password")!.Text = "example";
+                Click(window.FindControl<Button>("ConnectButton")!);
+                while (!window.FindControl<Grid>("RoutesPage")!.IsVisible) await Task.Delay(10, timeout.Token);
+                window.FindControl<ComboBox>("TargetExit")!.SelectedItem = "Wireguard3";
+                window.FindControl<TextBox>("NewNetwork")!.Text = "203.0.113.42/32";
+                Click(window.FindControl<Button>("StageAddition")!);
+                Click(window.FindControl<Button>("RoutesPageButton")!);
+            }
+            await window.AnalyzeRoutesAsync();
+            window.UpdateLayout();
+            var items = window.FindControl<ItemsControl>("AnalysisRows")!;
+            var repeat = Assert.Single(items.Items.Cast<RouteAnalysisRow>(), row => row.CanPreviewDuplicate);
+            Assert.Equal(7, repeat.Line);
+            Click(items.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.DataContext, repeat) &&
+                Equals(b.Content, repeat.DuplicateCaption)));
+            var list = window.FindControl<ListBox>("PlanList")!;
+            var preview = Assert.Single(list.Items.Cast<PlanRow>(), row => row.IsDuplicatePreview);
+            Assert.Contains("5: " + Source, preview.Commands);
+            Assert.Contains("7: " + repeated, preview.Commands);
+            var apply = window.FindControl<Button>("ApplyPlanButton")!;
+            Assert.False(apply.IsEnabled);
+            Click(apply);
+            Assert.Empty(router.Commands);
+            window.UpdateLayout();
+            Click(list.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.DataContext, preview)));
+            Assert.Equal(!fromFile, apply.IsEnabled);
+            if (!fromFile)
+            {
+                Click(apply);
+                while (list.ItemCount != 0) await Task.Delay(10, timeout.Token);
+                Assert.Equal(new[] { NewRoute, "system configuration save" }, router.Commands);
+                Assert.Contains(config, router.Saved);
+            }
+        }
+        finally { window.Close(); File.Delete(path); }
+    }
+
+    private sealed class TestRouter(string? failure = null, string baseline = Baseline) : HttpMessageHandler
     {
         public readonly List<string> Commands = [];
-        public string Saved { get; private set; } = failure == "saved-drift" ? Baseline + "\nhostname changed" : Baseline;
-        private string running = failure == "before" ? Baseline + "\nhostname changed" : Baseline;
+        public string Saved { get; private set; } = failure == "saved-drift" ? baseline + "\nhostname changed" : baseline;
+        private string running = failure == "before" ? baseline + "\nhostname changed" : baseline;
         public int RunningReads { get; private set; }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
@@ -194,6 +327,8 @@ public class RouteApplyTests
             var status = "message";
             switch (command)
             {
+                case "no ip route 9.141.0.0/16 Wireguard2": running = running.Replace(Other, ""); break;
+                case Other + " !Telegram (256/65536)": running += "\n" + command; break;
                 case Remove: running = running.Replace(Source + "\n", ""); break;
                 case Add when failure == "second-command": status = "error"; break;
                 case Add:

@@ -120,4 +120,85 @@ public class RouteTests
             window.Close();
         }
     }
+    [AvaloniaFact]
+    public async Task RockBlack_check_shows_all_matches_and_preserves_labels_and_last_successful_results()
+    {
+        bool fail = false;
+        int reads = 0;
+        var window = new MainWindow(Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt"),
+            downloadService: (name, _) =>
+            {
+                reads++;
+                if (fail && name == "Telegram") throw new HttpRequestException();
+                var list = name switch
+                {
+                    "Google" => "route add 192.0.2.0 mask 255.255.255.128 0.0.0.0\n" +
+                        "route add 192.0.2.128 mask 255.255.255.128 0.0.0.0",
+                    "Telegram" => "route add 192.0.2.0 mask 255.255.255.192 0.0.0.0",
+                    _ => "route add 203.0.113.0 mask 255.255.255.0 0.0.0.0"
+                };
+                return Task.FromResult(ServiceProfile.Parse(name, list));
+            });
+        window.Show();
+        try
+        {
+            using var stream = new MemoryStream(Encoding.UTF8.GetBytes(
+                "ip route 192.0.2.0/24 ISP\nip route 192.0.2.0/24 ISP !Manual\nip route 198.51.100.0/24 ISP"));
+            await window.ReadConfigurationAsync("example.txt", stream);
+            await window.AnalyzeRoutesAsync();
+            Assert.Equal(0, reads);
+            await window.MatchRoutesAsync();
+            Assert.Equal(3, reads);
+            var items = window.FindControl<ItemsControl>("AnalysisRows")!;
+            string Matches(int index) => Assert.IsType<RouteAnalysisRow>(items.Items[index]).Matches;
+            string matched = Matches(0);
+            Assert.Contains("Google", matched);
+            Assert.Contains("Telegram", matched);
+            Assert.Contains("64", matched);
+            Assert.Contains("256", matched);
+            Assert.DoesNotContain("YouTube", matched);
+            Assert.Equal("", Matches(1));
+            Assert.NotEmpty(Matches(2));
+
+            fail = true;
+            var status = window.FindControl<TextBlock>("AnalysisStatus")!;
+            var previousStatus = status.Text;
+            await window.MatchRoutesAsync();
+            Assert.NotEqual(previousStatus, status.Text);
+            Assert.Equal(matched, Matches(0));
+            Assert.True(window.FindControl<Button>("MatchRoutes")!.IsEnabled);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task File_analysis_shows_routes_and_discards_results_when_snapshot_changes()
+    {
+        var window = new MainWindow(Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt"));
+        window.Show();
+        try
+        {
+            using var first = new MemoryStream(Encoding.UTF8.GetBytes(
+                "ip route 192.0.2.0/24 ISP metric 10\nip route 192.0.2.0/24 ISP metric 10\nip policy Guest\n    ip route 192.0.2.0/24 VPN metric 20"));
+            await window.ReadConfigurationAsync("first.txt", first);
+            Assert.True(window.FindControl<Button>("AnalyzeRoutesButton")!.IsEnabled);
+            await window.AnalyzeRoutesAsync();
+            var rows = window.FindControl<ItemsControl>("AnalysisRows")!;
+            Assert.Equal(3, rows.ItemCount);
+            var duplicate = Assert.IsType<RouteAnalysisRow>(rows.Items[1]);
+            Assert.Equal("1", duplicate.RelatedLine);
+            Assert.Equal("192.0.2.0/24", duplicate.Network);
+            var policy = Assert.IsType<RouteAnalysisRow>(rows.Items[2]);
+            Assert.Equal("Guest", policy.Policy);
+            Assert.Equal("20", policy.Metric);
+            using var second = new MemoryStream(Encoding.UTF8.GetBytes("ip route 198.51.100.0/24 ISP"));
+            await window.ReadConfigurationAsync("second.txt", second);
+            Assert.Equal(0, rows.ItemCount);
+            Assert.False(window.FindControl<TabItem>("AnalysisTab")!.IsEnabled);
+            await window.AnalyzeRoutesAsync();
+            Assert.Equal("198.51.100.0/24", Assert.IsType<RouteAnalysisRow>(Assert.Single(rows.Items)).Network);
+        }
+        finally { window.Close(); }
+    }
+
 }
