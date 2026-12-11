@@ -35,6 +35,19 @@ public partial class MainWindow
             UpdateComparisonAction();
         };
         PreviewSplit.Click += async (_, _) => await PreviewSplitAsync();
+        StageSplit.Click += (_, _) =>
+        {
+            UpdateComparisonAction();
+            if (!StageSplit.IsEnabled || partialPreview is not { } preview || VisiblePlan is not { } plan) return;
+            var result = plan.StagePartialRoute(preview.Source.Line, assignments.Values.ToArray());
+            comparisonConflict = result.Conflict;
+            if (result.Added == 0) RenderProfileComparison();
+            else
+            {
+                DroppedRangesList.SelectedItems!.Clear();
+                OpenDraft();
+            }
+        };
         StageDroppedBindings.Click += (_, _) =>
         {
             UpdateComparisonAction();
@@ -130,6 +143,7 @@ public partial class MainWindow
         {
             calculatingSplit = false;
             RenderSplitPreview();
+            UpdateComparisonAction();
         }
     }
 
@@ -138,6 +152,8 @@ public partial class MainWindow
         PreviewSplit.IsVisible = DroppedRangesList.SelectedItems is [DroppedBindingRow { Partial: true }];
         PreviewSplit.IsEnabled = !calculatingSplit;
         PreviewSplit.Content = T(calculatingSplit ? "CoverageWorking" : "PreviewSplit");
+        StageSplit.IsVisible = partialPreview is { Issue: null };
+        StageSplit.Content = T("StageSplit");
         SplitResults.IsVisible = partialPreview != null;
         if (partialPreview is not { } preview) { SplitResults.ItemsSource = null; return; }
         var source = preview.Source;
@@ -145,10 +161,9 @@ public partial class MainWindow
         if (preview.Issue is { } issue) lines.Add(T("SplitIssue" + issue));
         else
         {
-            var exit = (source.Fields.Exit + " " + source.Fields.Options).TrimEnd();
             foreach (var part in preview.Parts)
                 lines.Add(part.Owners.Length == 0 ? string.Format(culture, T("SplitRelease"), part.Network) :
-                    $"{part.Network} · {exit} !KM:{string.Join('+', part.Owners)}");
+                    $"{part.Network} · {preview.ParametersFor(part)}");
         }
         foreach (var rule in preview.Related)
             lines.Add(string.Format(culture, T("SplitExisting"), rule.Line, rule.Network, rule.Parameters));
@@ -161,6 +176,9 @@ public partial class MainWindow
         bool editable = VisiblePlan is { Import: null } && !comparingProfiles &&
             !openingFile && connectionCancellation == null && applyCancellation == null &&
             (fileCommentPlan != null || connected && session != null);
+        StageSplit.IsEnabled = editable && !calculatingSplit && partialPreview is { Issue: null } preview &&
+            ReferenceEquals(VisiblePlan?.Report, report) && DroppedRangesList.SelectedItems is [DroppedBindingRow choice] &&
+            choice.Line == preview.Source.Line;
         StageDroppedBindings.IsEnabled = editable && DroppedRangesList.SelectedItems is { Count: > 0 } bindings &&
             bindings.Cast<DroppedBindingRow>().All(row => row.Selectable);
         StageComparisonRanges.IsEnabled = editable && selected is { Count: > 0 } && selected.Cast<ComparisonRangeRow>().All(row => row.Selectable);
@@ -223,7 +241,7 @@ public partial class MainWindow
             DroppedRangesHeading.IsVisible = DroppedRangesList.IsVisible = droppedRanges.Count > 0;
             DroppedRangesHeading.Text = T("DroppedRangesHeading");
             DroppedRangesList.ItemsSource = DescribeDroppedBindings();
-            var pending = VisiblePlan?.Changes.Where(c => c.IsAddition).Select(c => c.Route.Network).ToHashSet() ?? [];
+            var pending = VisiblePlan?.Changes.SelectMany(c => c.Steps()).Where(c => c.IsAddition).Select(c => c.Route.Network).ToHashSet() ?? [];
             ComparisonResults.ItemsSource = profileDifferences?.Select(row => new ComparisonRangeRow(row.Network,
                 (pending.Contains(row.Network) ? T("Planned") + " · " : "") + $"{row.Network} · {T("Difference" + row.Difference)}\n" +
                 string.Join(", ", row.Desired.Select(p => $"{p.Name} → {p.Exit}")) +

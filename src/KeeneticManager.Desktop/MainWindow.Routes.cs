@@ -238,15 +238,15 @@ public partial class MainWindow
                 PlanTarget.Text += "\n" + string.Format(culture, T("VpnRecheck"), probe.Target, probe.ProbeHost);
         }
         var plannedRows = draft?.Import is { } import ? new[] { FormatImportRow(import) } : plan?.Changes.Select(change => new PlanRow(change.Route.Line,
-            $"{T("Planned")} · {change.Route.Network} · {change.Route.Fields.Exit}" +
+            $"{T(change.SplitAdditions.Count > 0 ? "PlanSplit" : "Planned")} · {change.Route.Network} · {change.Route.Fields.Exit}" +
             (change.Comment == null ? "" : $" · {T("Comment")}: {change.Comment}") +
             (change.Target == null || change.Target == change.Route.Fields.Exit ? "" : $" → {change.Target}") +
             (change.Route.Fields.Comment.Length == 0 ? "" : $" · {change.Route.Fields.Comment}") +
             (change.Sources != null && !change.IsAddition && change.AddCommand != null ? $" → {change.AddCommand.Split('!')[^1]}" : ""),
-            string.Join('\n', new[] {
-                change.RemoveCommand is { } remove ? $"{T("RemoveRoute")}\n{remove}" : null,
-                change.AddCommand is { } add ? $"{T("AddRoute")}\n{add}" : null
-            }.OfType<string>()), T("Undo"))).ToArray();
+            string.Join('\n', change.Steps().SelectMany(step => new[] {
+                step.RemoveCommand is { } remove ? $"{T("RemoveRoute")}\n{remove}" : null,
+                step.AddCommand is { } add ? $"{T("AddRoute")}\n{add}" : null
+            }).OfType<string>()), T("Undo"))).ToArray();
         PlanList.ItemsSource = (plannedRows ?? []).Concat(duplicatePreviews.Values.Select(pair =>
             new PlanRow(pair.Duplicate.Line,
                 $"{T("DuplicatePreviewTitle")} · {pair.Duplicate.Network} · " +

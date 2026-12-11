@@ -26,6 +26,37 @@ public class RouteApplyTests
     private const string Add = "ip route 4.160.0.0/20 Wireguard3 auto !Microsoft+LinkedIn";
     private const string NewRoute = "ip route 203.0.113.42/32 Wireguard3";
 
+    private const string SplitSource = "ip route 192.0.2.0/24 Wireguard2 auto !KM:Work+Calls";
+    private const string FirstHalf = "ip route 192.0.2.0/25 Wireguard2 auto !KM:Calls+Work";
+    private const string SecondHalf = "ip route 192.0.2.128/25 Wireguard2 auto !KM:Calls";
+    private const string RemoveWhole = "no ip route 192.0.2.0/24 Wireguard2";
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("second-prefix")]
+    [InlineData("missing-prefix")]
+    public async Task Split_installs_retained_prefixes_before_removing_source_and_saving(string? failure)
+    {
+        const string exception = "ip route 192.0.2.16/28 Wireguard3 !Manual";
+        var config = Baseline + "\n" + exception + "\n" + SplitSource;
+        var router = new TestRouter(failure, config);
+        using var client = new RouterClient(Address, router);
+        var plan = new RouteDraft(Address, config);
+        AssignedProfile[] assignments = [new(ServiceProfile.FromNetworks("Work", "192.0.2.0/25"), "Wireguard2")];
+        Assert.Equal(1, plan.StagePartialRoute(plan.Report.Routes.Last().Line, assignments).Added);
+        Assert.Empty(router.Commands);
+        if (failure != null)
+        {
+            await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(plan, null, default));
+            Assert.Equal(new[] { FirstHalf, SecondHalf }, router.Commands);
+            Assert.Equal(config, router.Saved);
+            return;
+        }
+        var saved = await client.ApplyRoutesAsync(plan, null, default);
+        Assert.Equal(new[] { FirstHalf, SecondHalf, RemoveWhole, "system configuration save" }, router.Commands);
+        Assert.Equal(Baseline + "\n" + exception + "\n" + FirstHalf + "\n" + SecondHalf, saved);
+    }
+
     [Theory]
     [InlineData("before", 0)]
     [InlineData("saved-drift", 0)]
@@ -331,8 +362,13 @@ public class RouteApplyTests
                 case Other + " !Telegram (256/65536)": running += "\n" + command; break;
                 case Remove: running = running.Replace(Source + "\n", ""); break;
                 case Add when failure == "second-command": status = "error"; break;
+                case SecondHalf when failure == "missing-prefix": break;
+                case SecondHalf when failure == "second-prefix": status = "error"; break;
                 case Add:
+                case FirstHalf:
+                case SecondHalf:
                 case NewRoute: running += "\n" + command; break;
+                case RemoveWhole: running = running.Replace("\n" + SplitSource, ""); break;
                 case "system configuration save": Saved = running; break;
                 default: Assert.Fail("Unexpected device command."); break;
             }

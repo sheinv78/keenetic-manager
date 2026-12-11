@@ -14,6 +14,9 @@ public sealed partial class RouteDraft
             var current = change == null ? original : change.Replacement == null ? null :
                 new StaticRoute(original.Line, original.Network, change.Replacement, null);
             yield return new(original, current, change);
+            if (change != null)
+                foreach (var addition in change.SplitAdditions)
+                    yield return new(addition.Route, addition.Route, addition);
         }
         foreach (var change in changes.Values.Where(c => c.IsAddition))
             yield return new(change.Route, change.Route, change);
@@ -42,7 +45,7 @@ public sealed partial class RouteDraft
         var selected = Report.Routes.Where(r => r.Fields.Exit == target && r.Fields.Comment == profile.Name &&
             networks.Contains(r.Network)).ToArray();
         foreach (var row in selected)
-            if (ambiguous.Contains(row.Network) || row.Fields.Options is not ("" or "auto") || changes.ContainsKey(row.Line))
+            if (OverlapsSplit(row.Network) || ambiguous.Contains(row.Network) || row.Fields.Options is not ("" or "auto") || changes.ContainsKey(row.Line))
                 return new(0, row.Network);
         foreach (var row in selected)
             SetOwners(new(row, row, null), [profile.Name], profile.Name, profile.Fingerprint);
@@ -53,6 +56,8 @@ public sealed partial class RouteDraft
     {
         if (Import != null) return new(0, Import.Name);
         if (!Interfaces.Contains(target)) throw new ArgumentException("Unknown interface.", nameof(target));
+        foreach (var split in splitNetworks.Values)
+            if (profile.Overlaps(split)) return new(0, split.ToString());
         var covered = new HashSet<(uint Start, int Prefix)>();
         var exact = new Dictionary<string, ServiceEntry>();
         foreach (var entry in ServiceEntries())
@@ -142,9 +147,34 @@ public sealed partial class RouteDraft
         return new(prepared.Count, null);
     }
 
+    public ServicePlanResult StagePartialRoute(int line, IReadOnlyList<AssignedProfile> assignments)
+    {
+        if (!rows.TryGetValue(line, out var route)) return new(0, $"#{line}");
+        var network = IPNetwork.Parse(route.Network);
+        if (Import != null || Address != null && !Interfaces.Contains(route.Fields.Exit) ||
+            changes.Values.Any(change => Overlaps(network, IPNetwork.Parse(change.Route.Network))))
+            return new(0, route.Network);
+
+        var preview = PartialRoutePreview.Calculate(Report, line, assignments);
+        if (preview.Issue != null || preview.Parts.Count < 2) return new(0, route.Network);
+
+        var additions = new List<RouteChange>();
+        foreach (var part in preview.Parts.Where(p => p.Owners.Length > 0))
+        {
+            var parameters = preview.ParametersFor(part);
+            var child = new StaticRoute(--nextDraftLine, part.Network.ToString(), parameters, null);
+            additions.Add(new RouteChange(child, route.Fields.Exit, isAddition: true, serviceParameters: parameters));
+        }
+        var owners = Owners(route);
+        var revisions = assignments.Where(a => owners.Contains(a.Name)).ToDictionary(a => a.Name, a => a.Profile.Fingerprint);
+        changes.Add(line, new RouteChange(route, null, sources: revisions, splitAdditions: additions.AsReadOnly()));
+        splitNetworks.Add(line, network);
+        return new(1, null);
+    }
+
     public bool CanDropBinding(int line, ServiceProfile profile) =>
         Import == null && !changes.ContainsKey(line) && rows.TryGetValue(line, out var route) &&
-        route.Network != "0.0.0.0/0" && !ambiguous.Contains(route.Network) &&
+        route.Network != "0.0.0.0/0" && !OverlapsSplit(route.Network) && !ambiguous.Contains(route.Network) &&
         IsInterface(route.Fields.Exit) && route.Fields.Exit != "reject" &&
         (Address == null || Interfaces.Contains(route.Fields.Exit)) && route.Fields.Options is "" or "auto" &&
         Owners(route).Contains(profile.Name) && !profile.Overlaps(IPNetwork.Parse(route.Network));
@@ -187,7 +217,8 @@ public sealed partial class RouteDraft
         var selected = new List<ServiceEntry>();
         foreach (var entry in ServiceEntries())
         {
-            if (entry.Change is { Sources: null } && entry.Original.Fields.Exit == target && Owners(entry.Original).Contains(name))
+            if (entry.Original.Fields.Exit == target && Owners(entry.Original).Contains(name) &&
+                (entry.Change is { Sources: null } || OverlapsSplit(entry.Original.Network)))
                 return new(0, entry.Original.Network);
             if (entry.Current?.Fields.Exit != target || !Owners(entry.Current).Contains(name)) continue;
             if (ambiguous.Contains(entry.Original.Network) || entry.Current.Fields.Options is not ("" or "auto") ||

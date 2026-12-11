@@ -9,6 +9,9 @@ public sealed record ReplacementPrefix(IPNetwork Network, string[] Owners);
 public sealed record PartialRoutePreview(StaticRoute Source, SplitIssue? Issue,
     IReadOnlyList<ReplacementPrefix> Parts, IReadOnlyList<StaticRoute> Related)
 {
+    public string ParametersFor(ReplacementPrefix part) =>
+        (Source.Fields.Exit + " " + Source.Fields.Options).TrimEnd() + " !" + RouteFields.OwnerPrefix + string.Join('+', part.Owners);
+
     private static IPNetwork NetworkAt(uint start, int prefix)
     {
         Span<byte> bytes = stackalloc byte[4];

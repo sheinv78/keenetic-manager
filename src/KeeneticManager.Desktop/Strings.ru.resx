@@ -252,7 +252,9 @@
   <data name="NoRetainedOwners"><value>Других сохраняемых привязок на этом выходе нет.</value></data>
   <data name="RequestedBindings"><value>Требуется загруженным профилям: {0}</value></data>
   <data name="StageDroppedBindings"><value>В план: убрать выбранные привязки</value></data>
-  <data name="PartialBindingPreview"><value>Покрытие частичное: для разделения исходного маршрута нужен отдельный план. Выпавшие диапазоны:</value></data>
+  <data name="PartialBindingPreview"><value>Часть исходного маршрута вышла из профиля. Ниже указаны выпавшие диапазоны.</value></data>
+  <data name="StageSplit"><value>Добавить разбиение в план</value></data>
+  <data name="PlanSplit"><value>Разбиение маршрута</value></data>
   <data name="PreviewSplit"><value>Посмотреть замену исходной сети</value></data>
   <data name="SplitIssueSource"><value>Параметры исходного правила требуют отдельной проверки.</value></data>
   <data name="SplitIssueMultipleExits"><value>Требуется проверка приоритета или резервирования. Расчёт остановлен на указанной строке.</value></data>

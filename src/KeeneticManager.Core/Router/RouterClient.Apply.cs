@@ -15,7 +15,7 @@ public sealed partial class RouterClient
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         try
         {
-            var changes = draft.Changes.ToArray();
+            var changes = draft.Changes.SelectMany(change => change.Steps()).ToArray();
             deadline.CancelAfter(timeout);
             var expected = new ConfigurationState(draft.Baseline);
             if (!expected.Matches(await DownloadStartupAsync(deadline.Token)) ||
@@ -63,6 +63,8 @@ public sealed partial class RouterClient
             {
                 var change = changes[i];
                 deadline.CancelAfter(timeout);
+                if (change.SplitAdditions.Count > 0 && !expected.Matches(await ReadRunningAsync(deadline.Token)))
+                    throw Changed();
                 if (change.RemoveCommand is { } remove)
                 {
                     executing?.Invoke(remove);

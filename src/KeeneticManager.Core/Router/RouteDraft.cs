@@ -7,7 +7,8 @@ public sealed record ServicePlanResult(int Added, string? Conflict);
 public sealed class RouteChange
 {
     internal RouteChange(StaticRoute route, string? target, bool isAddition = false,
-        string? serviceParameters = null, IReadOnlyDictionary<string, string>? sources = null, IPAddress? probeHost = null, string? comment = null)
+        string? serviceParameters = null, IReadOnlyDictionary<string, string>? sources = null, IPAddress? probeHost = null, string? comment = null,
+        IReadOnlyList<RouteChange>? splitAdditions = null)
     {
         Route = route;
         Target = target;
@@ -16,8 +17,11 @@ public sealed class RouteChange
         Sources = sources;
         ProbeHost = probeHost;
         Comment = comment;
+        SplitAdditions = splitAdditions ?? [];
     }
 
+    public IReadOnlyList<RouteChange> SplitAdditions { get; }
+    public IEnumerable<RouteChange> Steps() => SplitAdditions.Append(this);
     public StaticRoute Route { get; }
     public string? Target { get; }
     public string? Comment { get; }
@@ -36,6 +40,7 @@ public sealed partial class RouteDraft
     private readonly Dictionary<int, StaticRoute> rows;
     private readonly HashSet<string> ambiguous;
     private readonly HashSet<string> existingNetworks;
+    private readonly Dictionary<int, IPNetwork> splitNetworks = [];
     private int nextDraftLine;
     private readonly Dictionary<int, RouteChange> changes = [];
 
@@ -76,7 +81,21 @@ public sealed partial class RouteDraft
     public void Undo(int line)
     {
         if (line == 0) Import = null;
-        else changes.Remove(line);
+        else
+        {
+            changes.Remove(line);
+            splitNetworks.Remove(line);
+        }
+    }
+
+    private static bool Overlaps(IPNetwork first, IPNetwork second) =>
+        first.Contains(second.BaseAddress) || second.Contains(first.BaseAddress);
+
+    private bool OverlapsSplit(string cidr)
+    {
+        if (splitNetworks.Count == 0) return false;
+        var network = IPNetwork.Parse(cidr);
+        return splitNetworks.Values.Any(split => Overlaps(split, network));
     }
 
     public string? StageWireGuardFile(string text, bool enable)
@@ -149,7 +168,7 @@ public sealed partial class RouteDraft
         if (Import != null || !Interfaces.Contains(target) || destination.Length == 0 || destination.Any(char.IsWhiteSpace))
             return false;
         var parsed = RouteReport.Read(new StringReader($"ip route {destination} {target}")).Routes.SingleOrDefault();
-        if (parsed == null || existingNetworks.Contains(parsed.Network) || changes.Values.Any(c => c.Route.Network == parsed.Network))
+        if (parsed == null || OverlapsSplit(parsed.Network) || existingNetworks.Contains(parsed.Network) || changes.Values.Any(c => c.Route.Network == parsed.Network))
             return false;
         var row = parsed with { Line = --nextDraftLine };
         changes[row.Line] = new RouteChange(row, target, isAddition: true);
@@ -159,7 +178,7 @@ public sealed partial class RouteDraft
     public bool CanStageComment(int line)
     {
         if (Import != null || changes.ContainsKey(line) || !rows.TryGetValue(line, out var route) ||
-            ambiguous.Contains(route.Network) || route.Network == "0.0.0.0/0" ||
+            OverlapsSplit(route.Network) || ambiguous.Contains(route.Network) || route.Network == "0.0.0.0/0" ||
             route.Fields.Comment.Length != 0) return false;
         if (Address == null ? !IsInterface(route.Fields.Exit) : !Interfaces.Contains(route.Fields.Exit)) return false;
         // Recreate only understood interface routes, preserving their original option text.
@@ -203,7 +222,7 @@ public sealed partial class RouteDraft
     }
 
     private bool CanStage(StaticRoute route, string? target) =>
-        rows.TryGetValue(route.Line, out var original) && original == route && !ambiguous.Contains(route.Network) &&
+        rows.TryGetValue(route.Line, out var original) && original == route && !OverlapsSplit(route.Network) && !ambiguous.Contains(route.Network) &&
         Interfaces.Contains(route.Fields.Exit) && target != route.Fields.Exit &&
         (target == null || route.Fields.Options is "" or "auto" or "auto reject" &&
             route.Parameters.All(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_' or '.' or '!' or '+' or ':'));

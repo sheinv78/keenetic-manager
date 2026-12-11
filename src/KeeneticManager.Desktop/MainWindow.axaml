@@ -129,6 +129,7 @@
                 </ListBox>
                 <Button Name="PreviewSplit" IsVisible="False"/>
                 <ListBox Name="SplitResults" MaxHeight="240" IsVisible="False"/>
+                <Button Name="StageSplit" IsVisible="False"/>
                 <Button Name="StageDroppedBindings" IsVisible="False"/>
                 <TextBlock Name="ComparisonStageMessage" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
               </StackPanel>
