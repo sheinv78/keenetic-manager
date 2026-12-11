@@ -70,6 +70,9 @@ public class RouterClientTests
                         ? "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
                         : "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 21\r\nConnection: close\r\n\r\nip route default ISP\n";
                 await stream.WriteAsync(Encoding.ASCII.GetBytes(response), timeout.Token);
+                // Finish sending the response and drain any remaining POST body before closing.
+                connection.Client.Shutdown(SocketShutdown.Send);
+                await stream.CopyToAsync(Stream.Null, timeout.Token);
             }
             return requests;
         }, timeout.Token);

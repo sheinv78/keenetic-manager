@@ -8,7 +8,7 @@ Keenetic Manager is a Windows and Linux desktop app for managing routes on Keene
 
 ## Run from source
 
-Install the .NET 10 SDK. From the project directory, run:
+Install the .NET 11 SDK. From the project directory, run:
 
 ```sh
 dotnet run --project src/KeeneticManager.Desktop

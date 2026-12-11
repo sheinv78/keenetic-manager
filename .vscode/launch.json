@@ -6,7 +6,7 @@
             "type": "coreclr",
             "request": "launch",
             "preLaunchTask": "Собрать Keenetic Manager",
-            "program": "${workspaceFolder}/src/KeeneticManager.Desktop/bin/Debug/net10.0/KeeneticManager.Desktop.dll",
+            "program": "${workspaceFolder}/src/KeeneticManager.Desktop/bin/Debug/net11.0/KeeneticManager.Desktop.dll",
             "cwd": "${workspaceFolder}",
             "console": "internalConsole"
         }
