@@ -104,6 +104,7 @@
   <data name="ConfiguredRoutes"><value>Configured</value></data>
   <data name="ActiveRoutesTitle"><value>Active</value></data>
   <data name="ResponseOrder"><value>Router response order</value></data>
+  <data name="ShowAllInterfaces"><value>Show all interfaces</value></data>
   <data name="OutboundInterface"><value>Interface</value></data>
   <data name="UnspecifiedInterface"><value>No interface specified</value></data>
   <data name="Gateway"><value>Gateway</value></data>

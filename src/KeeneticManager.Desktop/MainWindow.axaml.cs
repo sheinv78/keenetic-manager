@@ -560,7 +560,7 @@ public partial class MainWindow : Window
             snapshotTime = DateTimeOffset.Now;
             report = loaded;
             draft = newDraft;
-            TargetExit.ItemsSource = draft.Interfaces;
+            RefreshExitPickers();
             repeatCount = loaded.Routes.Count(r => r.FirstOccurrence.HasValue);
             fileName = address!.GetLeftPart(UriPartial.Authority);
             notice = null;

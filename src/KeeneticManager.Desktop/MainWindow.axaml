@@ -120,7 +120,10 @@
               </WrapPanel>
             </StackPanel>
             <TextBlock Name="ServiceExitTitle" Margin="0,8,0,0"/>
-            <ComboBox Name="ServiceExit" MinWidth="155"/>
+            <WrapPanel>
+              <ComboBox Name="ServiceExit" MinWidth="155" MaxWidth="320" Margin="0,0,8,0"/>
+              <CheckBox Name="ShowAllServiceExits"/>
+            </WrapPanel>
             <TextBlock Name="ServiceCounts" TextWrapping="Wrap"/>
             <StackPanel Name="LegacyServiceActions" IsVisible="False" Spacing="6">
               <TextBlock Name="LegacyServiceHint" TextWrapping="Wrap"/>
@@ -395,6 +398,7 @@
                 <Button Name="SelectVisible" Margin="0,0,8,4"/>
                 <Button Name="StageRemoval" Margin="0,0,8,4"/>
                 <ComboBox Name="TargetExit" MinWidth="130" MaxWidth="200" Margin="0,0,6,4"/>
+                <CheckBox Name="ShowAllRouteExits" Margin="0,0,8,4"/>
                 <Button Name="StageMove" Margin="0,0,8,4"/>
                 <TextBox Name="NewNetwork" MinWidth="155" Margin="0,0,6,4"/>
                 <Button Name="StageAddition" Margin="0,0,4,4"/>

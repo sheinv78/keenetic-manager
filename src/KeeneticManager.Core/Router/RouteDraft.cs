@@ -48,10 +48,14 @@ public sealed partial class RouteDraft
         rows = Report.Routes.ToDictionary(r => r.Line);
         existingNetworks = Report.Routes.Select(r => r.Network).ToHashSet();
         ambiguous = Report.Routes.GroupBy(r => r.Network).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
-        Interfaces = baseline.ReplaceLineEndings("\n").Split('\n').Where(l => l.StartsWith("interface ", StringComparison.Ordinal))
-            .Select(l => l[10..].Trim()).Where(IsInterface).Distinct().Order().ToArray();
+        var exits = ReadInterfaces(baseline, Report);
+        Interfaces = exits.Keys.Order().ToArray();
+        OutboundInterfaces = Interfaces.Where(name => exits[name].IsOutbound).ToArray();
+        InterfaceLabels = exits.ToDictionary(pair => pair.Key, pair => pair.Value.Label);
     }
 
+    public IReadOnlyList<string> OutboundInterfaces { get; }
+    public IReadOnlyDictionary<string, string> InterfaceLabels { get; }
     public Uri Address { get; }
     public RouteReport Report { get; }
     internal string Baseline { get; }

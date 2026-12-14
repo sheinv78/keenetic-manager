@@ -208,6 +208,82 @@ public class ServiceTests
         finally { window.Close(); File.Delete(settings); }
     }
 
+    [Fact]
+    public void Provider_connections_use_interface_settings_and_default_routes()
+    {
+        var draft = new RouteDraft(Address, """
+            interface Bridge0
+                security-level private
+                ip address 192.168.1.1 255.255.255.0
+            interface GigabitEthernet0
+                security-level public
+            interface GigabitEthernet1
+                security-level public
+                ip address dhcp
+            interface XGigabitEthernet0
+                rename ISP
+                ip global 1000
+            interface Ethernet2
+                rename Backup
+            ip route default 192.0.2.1 Backup
+            interface OpenVPN0
+                description "Office"
+            """);
+        Assert.Equal(["Ethernet2", "GigabitEthernet1", "OpenVPN0", "XGigabitEthernet0"], draft.OutboundInterfaces);
+        Assert.Equal("ISP (XGigabitEthernet0)", draft.InterfaceLabels["XGigabitEthernet0"]);
+        Assert.Equal("Office (OpenVPN0)", draft.InterfaceLabels["OpenVPN0"]);
+    }
+
+    [AvaloniaFact]
+    public async Task Exit_pickers_filter_independently_and_clear_hidden_selections()
+    {
+        const string config = """
+            interface Bridge0
+            interface GigabitEthernet0
+            interface GigabitEthernet1
+            interface PPPoE0
+            interface WifiMaster0
+            interface WifiMaster1
+            interface Wireguard1
+                description "Work"
+                wireguard peer example
+                    description "Peer"
+            interface XGigabitEthernet0
+            """;
+        var settings = Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt");
+        var window = new MainWindow(settings, address => new RouterClient(address, new SnapshotHandler(config)));
+        window.Show();
+        try
+        {
+            window.FindControl<TextBox>("Address")!.Text = Address.ToString();
+            window.FindControl<TextBox>("Password")!.Text = "example";
+            window.FindControl<Button>("ConnectButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            while (!window.FindControl<Grid>("RoutesPage")!.IsVisible)
+                await Task.Delay(10, timeout.Token);
+            var routes = window.FindControl<ComboBox>("TargetExit")!;
+            var services = window.FindControl<ComboBox>("ServiceExit")!;
+            var allRoutes = window.FindControl<CheckBox>("ShowAllRouteExits")!;
+            var allServices = window.FindControl<CheckBox>("ShowAllServiceExits")!;
+            Assert.Equal(["PPPoE0", "Wireguard1"], routes.Items.Cast<string>());
+            Assert.Equal("Work (Wireguard1)", Assert.IsType<TextBlock>(routes.ItemTemplate!.Build("Wireguard1")).Text);
+            allRoutes.IsChecked = true;
+            Assert.Equal(8, routes.ItemCount);
+            Assert.Equal(2, services.ItemCount);
+            routes.SelectedItem = "Bridge0";
+            services.SelectedItem = "Wireguard1";
+            allServices.IsChecked = true;
+            Assert.Equal("Wireguard1", services.SelectedItem);
+            services.SelectedItem = "GigabitEthernet0";
+            allRoutes.IsChecked = false;
+            Assert.Null(routes.SelectedItem);
+            Assert.Equal("GigabitEthernet0", services.SelectedItem);
+            allServices.IsChecked = false;
+            Assert.Null(services.SelectedItem);
+        }
+        finally { window.Close(); File.Delete(settings); }
+    }
+
     private sealed class ServiceApplyHandler(string baseline) : HttpMessageHandler
     {
         public string Saved { get; private set; } = baseline;

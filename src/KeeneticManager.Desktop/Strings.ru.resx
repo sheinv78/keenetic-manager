@@ -104,6 +104,7 @@
   <data name="ConfiguredRoutes"><value>Настроенные</value></data>
   <data name="ActiveRoutesTitle"><value>Действующие</value></data>
   <data name="ResponseOrder"><value>Порядок ответа роутера</value></data>
+  <data name="ShowAllInterfaces"><value>Показать все интерфейсы</value></data>
   <data name="OutboundInterface"><value>Интерфейс</value></data>
   <data name="UnspecifiedInterface"><value>Интерфейс не указан</value></data>
   <data name="Gateway"><value>Шлюз</value></data>

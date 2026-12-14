@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Controls.Templates;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using KeeneticManager.Core;
@@ -24,6 +25,21 @@ public partial class MainWindow
     private bool markingMany;
     private readonly HashSet<StaticRoute> markedRoutes = [];
 
+    private void RefreshExits(ComboBox picker, CheckBox showAll)
+    {
+        var selected = picker.SelectedItem as string;
+        var names = showAll.IsChecked == true ? draft?.Interfaces : draft?.OutboundInterfaces;
+        picker.SelectedIndex = -1;
+        picker.ItemsSource = names;
+        if (selected != null && names?.Contains(selected) == true) picker.SelectedItem = selected;
+    }
+
+    private void RefreshExitPickers()
+    {
+        RefreshExits(TargetExit, ShowAllRouteExits);
+        RefreshExits(ServiceExit, ShowAllServiceExits);
+    }
+
     private void InitializeRouteActions()
     {
         PlanPageButton.Click += (_, _) => ShowPage("plan");
@@ -41,6 +57,10 @@ public partial class MainWindow
             }
         };
         SelectVisible.Click += (_, _) => MarkRoutes(Routes.Items.OfType<SelectableRoute>());
+        TargetExit.ItemTemplate = ServiceExit.ItemTemplate = new FuncDataTemplate<string>((name, _) =>
+            name == null ? null : new TextBlock { Text = draft?.InterfaceLabels.GetValueOrDefault(name) ?? name });
+        ShowAllRouteExits.IsCheckedChanged += (_, _) => RefreshExits(TargetExit, ShowAllRouteExits);
+        ShowAllServiceExits.IsCheckedChanged += (_, _) => RefreshExits(ServiceExit, ShowAllServiceExits);
         TargetExit.SelectionChanged += (_, _) => UpdateRouteButtons();
         StageRemoval.Click += (_, _) => Stage(null);
         StageMove.Click += (_, _) => { if (TargetExit.SelectedItem is string target) Stage(target); };
@@ -89,6 +109,7 @@ public partial class MainWindow
         StageMove.Content = T("StageMove");
         NewNetwork.Watermark = T("NewNetwork");
         StageAddition.Content = T("StageAddition");
+        ShowAllRouteExits.Content = ShowAllServiceExits.Content = T("ShowAllInterfaces");
         TargetExit.PlaceholderText = T("NewExit");
         ApplyPlanButton.Content = T("ApplyPlan");
         UpdatePlanView();
@@ -184,7 +205,8 @@ public partial class MainWindow
         session?.Dispose();
         session = null;
         draft = null;
-        TargetExit.ItemsSource = null;
+        ShowAllRouteExits.IsChecked = ShowAllServiceExits.IsChecked = false;
+        RefreshExitPickers();
         planMessage = null;
         lastCommand = null;
     }
@@ -369,7 +391,7 @@ public partial class MainWindow
             RenderAnalysis();
             repeatCount = loaded.Routes.Count(r => r.FirstOccurrence.HasValue);
             draft = newDraft;
-            TargetExit.ItemsSource = draft.Interfaces;
+            RefreshExitPickers();
             planMessage = "PlanApplied";
             lastCommand = null;
             if (approved.Import is { } created)

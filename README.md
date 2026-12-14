@@ -63,6 +63,8 @@ Windows stores the password in the current user's Credential Manager. On Linux, 
 
 **Active** reads the connected router's current IPv4 table, including the interface, gateway and metric. Search by network, interface or gateway, or group by interface. Switching tabs preserves your results and filter. Use the refresh button to read the table again.
 
+The service and route pickers show VPN tunnels and likely Internet connections by default. Enable **Show all interfaces** on either page to include other interfaces. Labels include the configured description or alias when available. Commands use the interface ID.
+
 - To add a route, select an interface, enter an IPv4 host address or a network in CIDR notation, then add it to the plan.
 - To move or delete routes, choose **Select routes** on the **Configured** tab. Select individual rows, a group or the entire filtered result. Stage the deletion or pick the destination interface and stage the move. **Finish selection** clears the checkmarks.
 - Open **Change plan** to review the router address and the commands for each network. You can remove individual items. **Confirm and apply to router** sends the approved commands over RCI in the current session. The app checks the running configuration before saving and reads back the result.

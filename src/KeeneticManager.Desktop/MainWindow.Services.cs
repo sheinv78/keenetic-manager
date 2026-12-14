@@ -267,7 +267,7 @@ public partial class MainWindow
         CatalogSummary.Text = name == null ? T("ServiceNotFound") : serviceProfile == null ? T(name != null && !CatalogNames.Contains(name) ? "CustomSourceHint" : "ServiceSourceHint") :
             string.Format(culture, T("ServiceSnapshot"), serviceProfile.Networks.Count, serviceProfile.Fingerprint[..12]) +
             (serviceProfile.IsCatalog ? string.Format(culture, T("DomainCount"), serviceProfile.Domains.Count) : "");
-        ServiceExit.ItemsSource = draft?.Interfaces;
+        ShowAllServiceExits.IsEnabled = serviceRead == null;
         ServiceExit.IsEnabled = serviceRead == null;
         OptimizeServices.Content = T("OptimizeServices");
         OptimizeServices.IsEnabled = CanEditServices && ServiceExit.SelectedItem != null;
