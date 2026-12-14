@@ -44,7 +44,7 @@ public partial class MainWindow
         {
             if (File.Exists(PreferenceFile))
             {
-                var loaded = JsonSerializer.Deserialize<UpdatePreferences>(File.ReadAllText(PreferenceFile));
+                var loaded = JsonSerializer.Deserialize<UpdatePreferences>(LocalTextFile.Read(PreferenceFile));
                 if (loaded != null && Intervals.Contains(loaded.Hours) && loaded.Failures is >= 0 and <= 7 &&
                     !(loaded.Last > DateTimeOffset.UtcNow)) preferences = loaded;
             }
@@ -250,7 +250,7 @@ public partial class MainWindow
             var name = Path.GetFileNameWithoutExtension(file)[8..];
             try
             {
-                var source = ServiceProfile.FromSavedProfile(name, await File.ReadAllTextAsync(file, token));
+                var source = ServiceProfile.FromSavedProfile(name, await LocalTextFile.ReadAsync(file, token));
                 if (source.Domains.Count == 0) continue;
                 var old = source.Snapshot!;
                 var answers = await CustomServiceSnapshot.ResolveAsync(string.Join('\n', source.Domains),
@@ -275,7 +275,7 @@ public partial class MainWindow
     {
         if (!ReviewProfileUpdate.IsEnabled || SelectedDifference() is not { } difference ||
             !localChanges.TryGetValue(difference.Name, out var update)) return;
-        CatalogSearch.Text = "";
+        ResetCatalogFilters();
         RefreshServiceNames();
         if (!IsCurrentProfile(update.Source))
         {

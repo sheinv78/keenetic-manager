@@ -181,7 +181,7 @@ public sealed partial class RouterClient
                 if (MatchesResult(saved))
                 {
                     if (!MatchesResult(await ReadRunningAsync(deadline.Token))) throw Changed();
-                    if (resolver != null && (await ReadProxyAsync(resolver, deadline.Token)).Servers.Count != 1)
+                    if (dnsPlan != null && !dnsPlan.Accepts(await ReadProxyAsync(dnsPlan.Resolvers, deadline.Token)))
                         throw Changed();
                     if (zone != null && !await zone.VerifyAsync(draft, this, true, deadline.Token)) throw Changed();
                     if (transfer) VerifyTransferPaths(changes, await ReadActiveRoutesAsync(deadline.Token));
@@ -216,7 +216,7 @@ public sealed partial class RouterClient
             !result.RootElement.TryGetProperty("message", out var lines) || lines.ValueKind != JsonValueKind.Array ||
             lines.GetArrayLength() == 0 || lines.EnumerateArray().Any(l => l.ValueKind != JsonValueKind.String))
             throw new RouterException(RouterError.UnsupportedProtocol, "Cannot verify the running configuration.");
-        return string.Join('\n', lines.EnumerateArray().Select(l => l.GetString()));
+        return string.Join('\n', lines.EnumerateArray().Select(RouterText.ReadString));
     }
 
     private static IEnumerable<ActiveRoute> PathsWithin(RouteMerge merge, IReadOnlyList<ActiveRoute> active)
@@ -258,7 +258,7 @@ public sealed partial class RouterClient
             !result.RootElement.TryGetProperty("parse", out var parse) || parse.ValueKind != JsonValueKind.Object ||
             !parse.TryGetProperty("status", out var status) || status.ValueKind != JsonValueKind.Array ||
             status.GetArrayLength() == 0 || status.EnumerateArray().Any(item => item.ValueKind != JsonValueKind.Object ||
-                !item.TryGetProperty("status", out var kind) || kind.ValueKind != JsonValueKind.String || kind.GetString() != "message"))
+                !item.TryGetProperty("status", out var kind) || kind.ValueKind != JsonValueKind.String || RouterText.ReadString(kind) != "message"))
             throw new RouterException(RouterError.CommandFailed, "The router did not confirm the command.");
     }
 
@@ -346,5 +346,8 @@ public sealed partial class RouterClient
                     routes.Count == actual.routes.Count &&
                 routes.All(entry => actual.routes.GetValueOrDefault(entry.Key) == entry.Value);
         }
+
+        internal string DnsFingerprint(Uri address) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            Encoding.UTF8.GetBytes(address.AbsoluteUri + "\n" + string.Join('\n', other))));
     }
 }

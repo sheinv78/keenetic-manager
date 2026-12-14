@@ -188,7 +188,7 @@ public class ServiceBuilderTests
             var tiles = window.FindControl<ListBox>("CatalogService")!;
             Assert.Equal(3, tiles.ItemCount);
             Click(window, "CreateService");
-            Assert.False(window.FindControl<StackPanel>("ServiceBrowser")!.IsVisible);
+            Assert.False(window.FindControl<Grid>("ServiceBrowser")!.IsVisible);
             Assert.True(window.FindControl<StackPanel>("CustomServiceEditor")!.IsVisible);
             Assert.False(window.FindControl<Expander>("ManualNetworks")!.IsExpanded);
             Assert.False(window.FindControl<Expander>("ImportSources")!.IsExpanded);
@@ -215,7 +215,7 @@ public class ServiceBuilderTests
             rows.Children.OfType<CheckBox>().Single(box => box.IsEnabled).IsChecked = false;
             Click(window, "SaveCustomService");
             Assert.True(File.Exists(file));
-            Assert.True(window.FindControl<StackPanel>("ServiceBrowser")!.IsVisible);
+            Assert.True(window.FindControl<Grid>("ServiceBrowser")!.IsVisible);
             Assert.Equal("Work", tiles.SelectedItem);
             var saved = ServiceProfile.FromSavedProfile("Work", File.ReadAllText(file));
             Assert.Equal("192.0.2.0/24", Assert.Single(saved.Networks).ToString());

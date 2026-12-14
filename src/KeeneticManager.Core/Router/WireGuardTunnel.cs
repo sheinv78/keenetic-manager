@@ -8,7 +8,7 @@ public sealed class WireGuardTunnel(string name)
 {
     public string Name { get; } = name;
     public string Description { get; private set; } = "";
-    public string Label => Description.Length == 0 ? Name : $"{Description} ({Name})";
+    public string Label => RouterText.InterfaceLabel(Name, Description);
     private readonly List<(uint Start, uint End)> ranges = [];
     internal List<IPAddress> Endpoints { get; } = [];
 

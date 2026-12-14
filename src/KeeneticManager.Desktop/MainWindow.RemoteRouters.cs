@@ -30,12 +30,12 @@ public partial class MainWindow
         try
         {
             if (File.Exists(RemoteFile))
-                remoteAddresses = File.ReadLines(RemoteFile)
+                remoteAddresses = File.ReadLines(RemoteFile, LocalTextFile.Utf8)
                     .Where(line => line.StartsWith("https://", StringComparison.OrdinalIgnoreCase) &&
                         TryRemoteAddress(line, out _))
                     .Distinct(StringComparer.OrdinalIgnoreCase).Take(10).ToArray();
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.DecoderFallbackException) { }
         RecentRouters.ItemsSource = remoteAddresses;
         RemoteMode.IsCheckedChanged += (_, _) =>
         {

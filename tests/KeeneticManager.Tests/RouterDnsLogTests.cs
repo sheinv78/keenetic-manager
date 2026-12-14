@@ -33,6 +33,18 @@ public sealed class RouterDnsLogTests
     };
 
     [Fact]
+    public async Task Utf8_log_with_a_bom_preserves_international_domain_names()
+    {
+        var device = new Device(new Dictionary<int, object>
+        {
+            [1] = Entry("query[A] пример.рф from 192.0.2.7", "dnsmasq")
+        }) { IncludeBom = true };
+        using var client = new RouterClient(Address, device);
+        var result = await client.ReadDnsLogAsync(null, default);
+        Assert.Equal("xn--e1afmkfd.xn--p1ai", Assert.Single(result.Queries.Observe("192.0.2.7", null)).Domain);
+    }
+
+    [Fact]
     public async Task Reads_only_new_events_and_pairs_interleaved_clients_in_id_order()
     {
         var device = new Device(Idle, Activity);
@@ -157,6 +169,7 @@ public sealed class RouterDnsLogTests
 
     private sealed class Device(params object[] logs) : HttpMessageHandler
     {
+        public bool IncludeBom { get; init; }
         public int Reads { get; private set; }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
@@ -177,7 +190,10 @@ public sealed class RouterDnsLogTests
                         Assert.Equal("once", option.Name);
                         Assert.True(option.Value.GetBoolean());
                     }
-                    return new(HttpStatusCode.OK) { Content = JsonContent.Create(new[] { new { log = logs[Reads++] } }) };
+                    var body = JsonContent.Create(new[] { new { log = logs[Reads++] } });
+                    if (!IncludeBom) return new(HttpStatusCode.OK) { Content = body };
+                    using (body)
+                        return new(HttpStatusCode.OK) { Content = new ByteArrayContent([0xef, 0xbb, 0xbf, .. await body.ReadAsByteArrayAsync(token)]) };
                 default: throw new InvalidOperationException("Unexpected endpoint.");
             }
         }

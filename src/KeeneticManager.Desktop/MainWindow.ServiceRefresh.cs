@@ -121,7 +121,7 @@ public partial class MainWindow
         try
         {
             if (customProfiles.TryGetValue(profile.Name, out var path) &&
-                ServiceProfile.FromSavedProfile(profile.Name, File.ReadAllText(path)).Fingerprint == profile.Fingerprint)
+                ServiceProfile.FromSavedProfile(profile.Name, LocalTextFile.Read(path)).Fingerprint == profile.Fingerprint)
                 return true;
             serviceMessage = "ProfileChanged";
         }
@@ -147,6 +147,7 @@ public partial class MainWindow
             }
             finally { File.Delete(temporary); }
             serviceProfile = refreshSelection;
+            RefreshCoverage();
             localChanges.Remove(refreshSelection.Name);
             RenderUpdates();
             serviceMessage = "ProfileRefreshed";

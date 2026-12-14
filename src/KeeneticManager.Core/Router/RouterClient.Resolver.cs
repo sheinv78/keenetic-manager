@@ -12,6 +12,7 @@ public sealed partial class RouteDraft
     public bool SecureDnsOnly => DnsPlan?.SecureOnly == true;
     public bool AddDnsIntercept => DnsPlan?.Intercept == true;
     public EncryptedResolver? Resolver => DnsPlan?.Resolver;
+    public IEnumerable<string> ResolverLabels => DnsPlan?.Resolvers.Select(r => $"{r.Protocol} · {r.Label}") ?? [];
     public IEnumerable<string> ResolverCommands => DnsPlan?.Steps.Select(step => step.Command) ?? [];
     public IReadOnlyList<string> PreviousResolvers { get; private set; } = [];
     internal bool CanAddResolver => PlanCount == 0 && !Baseline.Split('\n').Any(line =>
@@ -58,29 +59,72 @@ public sealed partial class RouterClient
             ip.GetAddressBytes()[0] is not (0 or >= 224);
     }
 
-    private async Task<ProxyCounters> ReadProxyAsync(EncryptedResolver? resolver, CancellationToken token)
+    private async Task<ProxyCounters> ReadProxyAsync(IReadOnlyList<EncryptedResolver> resolvers, CancellationToken token)
     {
         using var response = await client.GetAsync(new Uri(baseAddress, "/rci/show/dns-proxy"), token);
         EnsureSuccess(response);
         using var document = await response.Content.ReadFromJsonAsync<JsonDocument>(token);
-        return ProxyCounters.Read(document!.RootElement, resolver);
+        return ProxyCounters.Read(document!.RootElement, resolvers);
     }
 
-    public async Task<ResolverCheck> PrepareResolverAsync(RouteDraft draft, EncryptedResolver resolver, CancellationToken token, bool secureOnly = false)
+    public async Task<DnsStatus> ReadDnsStatusAsync(RouteDraft draft, CancellationToken token)
     {
-        if (!SupportsLocalDnsCheck || !CanUseUpstream(resolver) || draft.Address != baseAddress)
-            throw new RouterException(RouterError.ResolverUnsupported, "Cannot verify the DNS proxy.");
-        var plan = new ResolverPlan(draft, resolver, secureOnly);
-        var result = await CheckResolver(resolver, token);
-        if (result.Error != null) return result;
+        if (!SupportsLocalDnsCheck || draft.Address != baseAddress)
+            throw new RouterException(RouterError.ResolverUnsupported, "Not a local router.");
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(timeout);
         try
         {
-            var current = await ReadProxyAsync(plan.AddResolver ? null : resolver, deadline.Token);
+            var config = ResolverConfiguration.Read(draft.Baseline);
+            if (!new ConfigurationState(draft.Baseline).Matches(await ReadRunningAsync(deadline.Token))) throw Changed();
+            var proxy = await ReadProxyAsync(config.Resolvers, deadline.Token);
+            ExternalDnsPlan? external = null;
+            if (config.Resolvers.All(CanUseUpstream))
+            {
+                try { external = new ExternalDnsPlan(draft); }
+                catch (RouterException ex) when (ex.Kind == RouterError.ResolverUnsupported) { }
+            }
+            return new DnsStatus(draft, config, proxy, external);
+        }
+        catch (JsonException) { throw new RouterException(RouterError.ResolverUnsupported, "Unknown DNS diagnostics."); }
+        catch (Exception ex) when (ex is HttpRequestException or IOException ||
+            ex is OperationCanceledException && !token.IsCancellationRequested) { throw TransportError(ex); }
+    }
+
+    public Task<ResolverCheck> PrepareResolverAsync(RouteDraft draft, EncryptedResolver resolver, CancellationToken token, bool secureOnly = false)
+        => PrepareResolverAsync(draft, resolver, token, secureOnly, null);
+
+    public Task<ResolverCheck> PrepareStrictDnsAsync(RouteDraft draft, DnsStatus status, EncryptedResolver fallback, CancellationToken token)
+    {
+        if (draft != status.Source) throw Changed();
+        if (!status.CanSwitch) throw new RouterException(RouterError.ResolverUnsupported, "No supported DNS transition.");
+        return PrepareResolverAsync(draft, status.Resolvers.FirstOrDefault() ?? fallback, token, true, status);
+    }
+
+    private async Task<ResolverCheck> PrepareResolverAsync(RouteDraft draft, EncryptedResolver resolver, CancellationToken token,
+        bool secureOnly, DnsStatus? status)
+    {
+        if (!SupportsLocalDnsCheck || draft.Address != baseAddress)
+            throw new RouterException(RouterError.ResolverUnsupported, "Cannot verify the DNS proxy.");
+        var plan = new ResolverPlan(draft, resolver, secureOnly);
+        if (!plan.Resolvers.All(CanUseUpstream))
+            throw new RouterException(RouterError.ResolverUnsupported, "Invalid resolver address.");
+        ResolverCheck? result = null;
+        foreach (var server in plan.Resolvers)
+        {
+            var check = await CheckResolver(server, token);
+            if (check.Error != null) return check;
+            if (server.Upstream == resolver.Upstream) result = check;
+        }
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(timeout);
+        try
+        {
+            var current = await ReadProxyAsync(plan.Previous, deadline.Token);
+            if (status != null && !current.Endpoints.SequenceEqual(status.Endpoints)) throw Changed();
             token.ThrowIfCancellationRequested();
             draft.StageResolver(plan, current);
-            return result;
+            return result!;
         }
         catch (JsonException) { throw new RouterException(RouterError.ResolverUnsupported, "Unknown DNS proxy response."); }
         catch (Exception ex) when (ex is HttpRequestException or IOException ||
@@ -92,11 +136,14 @@ public sealed partial class RouterClient
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
         var ct = limit.Token;
-        var resolver = plan.Resolver;
-        if (!SupportsLocalDnsCheck || !CanUseUpstream(resolver) || (await CheckResolver(resolver, ct)).Error != null)
-            throw new RouterException(RouterError.ResolverPreflight, "Encrypted DNS check failed.");
+        if (!SupportsLocalDnsCheck) throw new RouterException(RouterError.ResolverUnsupported, "Not a local router.");
+        // Возврат должен работать и при отказе защищённого сервера.
+        if (!plan.Returning)
+            foreach (var resolver in plan.Resolvers)
+                if (!CanUseUpstream(resolver) || (await CheckResolver(resolver, ct)).Error != null)
+                    throw new RouterException(RouterError.ResolverPreflight, "Encrypted DNS check failed.");
         limit.CancelAfter(timeout);
-        var prior = plan.AddResolver ? null : resolver;
+        var prior = plan.Previous;
         if (!(await ReadProxyAsync(prior, ct)).Endpoints.SequenceEqual(previous)) throw Changed();
 
         async Task<string> Running(CancellationToken cancellation)
@@ -112,7 +159,8 @@ public sealed partial class RouterClient
         {
             foreach (var step in plan.Steps)
             {
-                if (step.Command == RouteDraft.InterceptCommand && (await ReadProxyAsync(resolver, ct)).Servers.Count != 1)
+                if (step.Command == RouteDraft.InterceptCommand &&
+                    (await ReadProxyAsync(plan.Resolvers, ct)).Servers.Count != plan.Resolvers.Count)
                     throw Changed();
                 limit.CancelAfter(timeout);
                 executing?.Invoke(step.Command);
@@ -123,13 +171,14 @@ public sealed partial class RouterClient
                 sent = false;
                 // До отключения источников проверяем, что роутер распознал защищённый сервер.
                 if (confirmed == 1 && plan.AddResolver && plan.Steps.Count > 1)
-                    await ReadProxyAsync(resolver, ct);
+                    await ReadProxyAsync(plan.Resolvers, ct);
             }
-            var before = await ReadProxyAsync(resolver, ct);
-            if (before.Servers.Keys.Any(endpoint => !IPAddress.IsLoopback(endpoint.Address))) throw Changed();
+            var before = await ReadProxyAsync(plan.Resolvers, ct);
+            if (!plan.Accepts(before)) throw Changed();
             await QueryProxy(IPAddress.Parse(baseAddress.Host), ct);
-            var after = await ReadProxyAsync(resolver, ct);
-            if (!before.ConfirmsSingleAnswer(after) || !plan.Matches(await Running(ct), confirmed, original)) throw Changed();
+            var after = await ReadProxyAsync(plan.Resolvers, ct);
+            if (!before.ConfirmsSingleAnswer(after, allowPlain: plan.Returning) ||
+                !plan.Matches(await Running(ct), confirmed, original)) throw Changed();
         }
         catch (Exception ex) when (ex is RouterException or JsonException or IOException or InvalidDataException or
             SocketException or HttpRequestException or OperationCanceledException)

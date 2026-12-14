@@ -34,21 +34,27 @@ internal sealed record ProxyCounters(long Incoming, long Forwarded,
         }
     }
 
-    internal static ProxyCounters Read(JsonElement root, EncryptedResolver? expected)
+    internal static ProxyCounters Read(JsonElement root, IReadOnlyList<EncryptedResolver> expected)
     {
         var tls = Items(root, "server-tls").ToArray();
         var https = Items(root, "server-https").ToArray();
-        if (tls.Length + https.Length != (expected == null ? 0 : 1)) throw Unsupported();
-        static string Field(JsonElement item, string key) => item.ValueKind == JsonValueKind.Object &&
-            item.TryGetProperty(key, out var value) ? value.ToString() : "";
-        if (expected?.Url != null && (https.Length != 1 || Field(https[0], "uri") != expected.Url.AbsoluteUri ||
-            Field(https[0], "format") != "dnsm")) throw Unsupported();
-        if (expected?.Server is { } endpoint && (tls.Length != 1 || Field(tls[0], "address") != endpoint.Address.ToString() ||
-            Field(tls[0], "port") != endpoint.Port.ToString() || Field(tls[0], "sni") != expected.Name)) throw Unsupported();
+        if (tls.Length + https.Length != expected.Count) throw Unsupported();
+        static string Field(JsonElement item, string key)
+        {
+            if (item.ValueKind != JsonValueKind.Object || !item.TryGetProperty(key, out var value)) return "";
+            return value.ValueKind == JsonValueKind.String ? RouterText.ReadString(value) : value.ToString();
+        }
+        foreach (var resolver in expected)
+        {
+            if (resolver.Url != null && https.Count(item => Field(item, "uri") == resolver.Url.AbsoluteUri &&
+                Field(item, "format") == "dnsm") != 1) throw Unsupported();
+            if (resolver.Server is { } endpoint && tls.Count(item => Field(item, "address") == endpoint.Address.ToString() &&
+                Field(item, "port") == endpoint.Port.ToString() && Field(item, "sni") == resolver.Name) != 1) throw Unsupported();
+        }
 
         var stats = Items(root, "proxy-stat").ToArray();
         if (stats.Length == 0 || stats.Any(item => item.ValueKind != JsonValueKind.String)) throw Unsupported();
-        var lines = string.Join('\n', stats.Select(item => item.GetString())).Split('\n', StringSplitOptions.TrimEntries);
+        var lines = string.Join('\n', stats.Select(RouterText.ReadString)).Split('\n', StringSplitOptions.TrimEntries);
         long Counter(string prefix)
         {
             var matches = lines.Where(line => line.StartsWith(prefix, StringComparison.Ordinal)).ToArray();
@@ -69,12 +75,12 @@ internal sealed record ProxyCounters(long Incoming, long Forwarded,
                 !long.TryParse(parts[4], out var negative) || negative < 0 ||
                 !servers.TryAdd(new(ip, port), (sent, answers, negative))) throw Unsupported();
         }
-        if (!table || servers.Keys.Count(s => IPAddress.IsLoopback(s.Address)) != (expected == null ? 0 : 1))
+        if (!table || servers.Keys.Count(s => IPAddress.IsLoopback(s.Address)) != expected.Count)
             throw Unsupported();
         return new(Counter("Total incoming requests:"), Counter("Proxy requests sent:"), servers);
     }
 
-    internal bool ConfirmsSingleAnswer(ProxyCounters after)
+    internal bool ConfirmsSingleAnswer(ProxyCounters after, bool allowPlain = false)
     {
         if (after.Incoming - Incoming != 1 || after.Forwarded - Forwarded != 1 ||
             after.Servers.Count != Servers.Count) return false;
@@ -82,11 +88,8 @@ internal sealed record ProxyCounters(long Incoming, long Forwarded,
         foreach (var (server, before) in Servers)
         {
             if (!after.Servers.TryGetValue(server, out var current)) return false;
-            if (!IPAddress.IsLoopback(server.Address))
-            {
-                if (current != before) return false;
-                continue;
-            }
+            if (current == before) continue;
+            if (!allowPlain && !IPAddress.IsLoopback(server.Address)) return false;
             if (confirmed || current.Sent - before.Sent != 1 || current.Received - before.Received != 1 ||
                 current.Negative != before.Negative) return false;
             confirmed = true;

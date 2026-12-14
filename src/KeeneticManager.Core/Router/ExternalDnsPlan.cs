@@ -21,12 +21,15 @@ internal sealed class ExternalDnsPlan
         RegexOptions.CultureInvariant);
 
     private readonly List<Change> changes = [];
+    private readonly List<Change> provider = [];
+    internal IReadOnlyList<Change> Provider => provider;
     internal IReadOnlyList<Change> Changes => changes;
     private readonly Dictionary<string, string> names = new(StringComparer.Ordinal);
     private readonly RouterClient.ConfigurationState baseline;
 
-    internal ExternalDnsPlan(RouteDraft draft)
+    internal ExternalDnsPlan(RouteDraft draft, IReadOnlyList<Change>? restore = null)
     {
+        var disabled = new HashSet<Change>();
         var sections = new Dictionary<string, HashSet<string>>();
         var servers = new List<string>();
         var interfaces = draft.Interfaces.ToHashSet();
@@ -73,6 +76,17 @@ internal sealed class ExternalDnsPlan
                 external.Add(id);
             if (!external.Contains(id)) continue;
 
+            bool ethernet = Regex.IsMatch(id, @"\A(?:[A-Za-z]*Ethernet[0-9]+(?:/Vlan[0-9]+)?|WifiMaster[0-9]+/WifiStation[0-9]+)\z");
+            string? isp = Type("PPPoE") ? "ipcp" : mobile ? "mobile" :
+                ethernet && options.Contains("ip address dhcp") ? "ip dhcp client" : null;
+            foreach (var option in new[] { "ip", "ip dhcp client", "ipcp", "openvpn", "ipsec", "mobile" })
+            {
+                if (!options.Contains($"no {option} name-servers")) continue;
+                var change = new Change(id, $"{option} name-servers");
+                disabled.Add(change);
+                if (isp != null && (option == "ip" || option == isp)) provider.Add(change);
+            }
+            if (!options.Contains("ipv6 name-servers auto")) disabled.Add(new(id, "ipv6 name-servers auto"));
             if (!options.Contains("no ip name-servers"))
             {
                 string? source = Type("PPPoE|PPP|PPTP|L2TP|SSTP") ? "ipcp" :
@@ -93,7 +107,22 @@ internal sealed class ExternalDnsPlan
                 StaticKey(change.StaticServer) == key)) throw Unsupported();
             changes.Add(new(key.Interface, "", server));
         }
-        baseline = new RouterClient.ConfigurationState(Normalize(draft.Baseline, 0) ?? throw Unsupported());
+        if (restore != null)
+        {
+            if (servers.Count != 0 || restore.Distinct().Count() != restore.Count) throw Unsupported();
+            changes.Clear();
+            foreach (var change in restore)
+            {
+                if (change == null || !external.Contains(change.Interface)) throw Unsupported();
+                if (change.StaticServer is { } server)
+                {
+                    if (change.Option != "" || StaticKey(server).Interface != change.Interface) throw Unsupported();
+                }
+                else if (!disabled.Contains(change)) throw Unsupported();
+                changes.Add(change);
+            }
+        }
+        baseline = new RouterClient.ConfigurationState(Normalize(draft.Baseline, restore?.Count ?? 0) ?? throw Unsupported());
     }
 
     private (string Interface, string Address) StaticKey(string line)
@@ -177,5 +206,12 @@ internal sealed class ExternalDnsPlan
     {
         var normalized = Normalize(config, count);
         return normalized != null && baseline.Matches(normalized);
+    }
+
+    internal bool MatchesRestored(string config, string expected)
+    {
+        var original = Normalize(expected, changes.Count);
+        var actual = Normalize(config, 0);
+        return original != null && actual != null && new RouterClient.ConfigurationState(original).Matches(actual);
     }
 }

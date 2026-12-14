@@ -11,7 +11,7 @@ internal sealed class RouterProfilesFile(string path)
 
     public RouterProfile[] Read()
     {
-        snapshot = File.Exists(path) ? File.ReadAllText(path) : null;
+        snapshot = File.Exists(path) ? LocalTextFile.Read(path) : null;
         if (snapshot == null) return [];
         var items = JsonSerializer.Deserialize<RouterProfile[]>(snapshot) ?? throw new InvalidDataException();
         if (items.Any(item => item == null || item.Id == Guid.Empty || string.IsNullOrWhiteSpace(item.Name) ||
@@ -31,7 +31,7 @@ internal sealed class RouterProfilesFile(string path)
         try
         {
             File.WriteAllText(temp, json);
-            if ((File.Exists(path) ? File.ReadAllText(path) : null) != snapshot)
+            if ((File.Exists(path) ? LocalTextFile.Read(path) : null) != snapshot)
                 throw new IOException("Router profiles changed in another window.");
             File.Move(temp, path, true);
             snapshot = json;

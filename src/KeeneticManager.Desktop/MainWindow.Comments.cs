@@ -34,7 +34,7 @@ public partial class MainWindow
         CloseCommentEditor();
         selectedComment = row;
         var network = IPNetwork.Parse(row.Route.Network);
-        CommentTarget.Text = $"{T("Line")} {row.Route.Line} · {row.Table} · {row.Route.Network} · {row.Route.Fields.Exit}";
+        CommentTarget.Text = $"{T("Line")} {row.Route.Line} · {row.DisplayTable} · {row.Route.Network} · {row.DisplayExit}";
         CloseEditor.Content = T("CloseComment");
         LookupNetwork.Content = string.Format(culture, T("QueryRegistries"), network.BaseAddress);
         LookupNetwork.IsVisible = row.Unknown && NetworkRegistry.IsPublic(network);

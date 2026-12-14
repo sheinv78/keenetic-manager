@@ -1,12 +1,14 @@
 namespace KeeneticManager.Core.Router;
 
-internal sealed class ResolverPlan
+internal sealed partial class ResolverPlan
 {
     internal sealed record Step(string Command, string Undo);
     internal EncryptedResolver Resolver { get; }
+    internal IReadOnlyList<EncryptedResolver> Resolvers { get; }
+    internal IReadOnlyList<EncryptedResolver> Previous => beforeReturn ?? (AddResolver ? [] : Resolvers);
     internal bool AddResolver { get; }
     internal bool Intercept { get; }
-    internal bool SecureOnly => external != null;
+    internal bool SecureOnly => external != null && !Returning;
     internal IReadOnlyList<Step> Steps { get; }
     private readonly ExternalDnsPlan? external;
 
@@ -14,6 +16,7 @@ internal sealed class ResolverPlan
     {
         if (draft.PlanCount != 0) throw Unsupported();
         Resolver = resolver;
+        Resolvers = [resolver];
         AddResolver = draft.CanAddResolver;
         var steps = new List<Step>();
         if (AddResolver) steps.Add(new(resolver.AddCommand, resolver.RemoveCommand));
@@ -21,30 +24,15 @@ internal sealed class ResolverPlan
         if (secureOnly)
         {
             if (resolver.Url is { HostNameType: not UriHostNameType.IPv4 }) throw Unsupported();
-            bool proxy = false, intercepted = false;
-            int matching = 0;
-            using var reader = new StringReader(draft.Baseline);
-            while (reader.ReadLine() is { } line)
+            var config = ResolverConfiguration.Read(draft.Baseline);
+            if (!AddResolver)
             {
-                if (string.IsNullOrWhiteSpace(line)) continue;
-                if (!char.IsWhiteSpace(line[0])) proxy = line.TrimEnd() == "dns-proxy";
-                var command = line.Trim();
-                if (command == RouteDraft.InterceptCommand || proxy && command == "intercept enable")
-                    intercepted = true;
-                if (proxy && command.StartsWith("filter ", StringComparison.Ordinal) ||
-                    command.StartsWith("dns-proxy filter ", StringComparison.Ordinal) ||
-                    command.Contains("dns53 upstream", StringComparison.Ordinal)) throw Unsupported();
-                if (command.Contains("tls upstream", StringComparison.OrdinalIgnoreCase) ||
-                    command.Contains("https upstream", StringComparison.OrdinalIgnoreCase))
-                {
-                    if (command != resolver.AddCommand && !(proxy && command == resolver.Upstream)) throw Unsupported();
-                    matching++;
-                }
+                if (!config.SupportsStrict || !config.Resolvers.Any(r => r.Upstream == resolver.Upstream)) throw Unsupported();
+                Resolvers = config.Resolvers;
             }
-            if (!AddResolver && matching != 1) throw Unsupported();
             external = new ExternalDnsPlan(draft);
             foreach (var change in external.Changes) steps.Add(new(change.Disable, change.Restore));
-            Intercept = !intercepted;
+            Intercept = !config.Intercept;
             if (Intercept) steps.Add(new(RouteDraft.InterceptCommand, "no " + RouteDraft.InterceptCommand));
         }
         if (steps.Count == 0) throw new RouterException(RouterError.ResolverNoChanges, "No DNS changes required.");
@@ -57,6 +45,12 @@ internal sealed class ResolverPlan
     internal bool Matches(string config, int applied, RouterClient.ConfigurationState original)
     {
         if (applied == 0) return original.Matches(config);
+        if (Returning)
+        {
+            int remaining = external!.Changes.Count - applied;
+            return remaining >= 0 ? external.Matches(config, remaining) :
+                external.MatchesRestored(config, returnStates[-remaining - 1]);
+        }
         bool intercept = Intercept && applied == Steps.Count;
         int count = applied - (AddResolver ? 1 : 0) - (intercept ? 1 : 0);
         bool MatchesRest(string rest) => external?.Matches(rest, count) ?? original.Matches(rest);

@@ -108,7 +108,7 @@ public partial class MainWindow
                 Merge = row,
                 DisplayNetwork = row.Network,
                 DisplayExit = row.Sources.All(route => route.Fields.Exit == row.Sources[0].Fields.Exit)
-                    ? row.Sources[0].Fields.Exit : "—"
+                    ? row.Sources[0].Fields.DisplayExit : "—"
             }).ToArray();
     }
 
@@ -165,7 +165,7 @@ public partial class MainWindow
             .Where(row => OnlyCandidates.IsChecked != true || row.Reason == NestingReason.RemovalCandidate)
             .Select(row => new AnalysisRow(row.Route, row.Source, row.Policy ?? T("MainTable"),
                 row.Metric?.ToString(culture) ?? "—", T(row.Reason.ToString()),
-                string.Format(culture, T("NestedParent"), row.Parent.Line, row.Parent.Network, row.Parent.Parameters))
+                string.Format(culture, T("NestedParent"), row.Parent.Line, row.Parent.Network, RouterText.ForDisplay(row.Parent.Parameters)))
             {
 
                 CleanupChoice = eligible.Contains(row.Route.Line)

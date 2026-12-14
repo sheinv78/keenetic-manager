@@ -88,7 +88,7 @@ public class ActiveRouteWindowTests
         var path = Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt");
         var router = new TableRouter("""
             [{"destination":"100.0.0.0/8","interface":"ISP"},
-             {"destination":"9.0.1.0/24","interface":"Backup"},
+             {"destination":"9.0.1.0/24","interface":"\\x42ackup"},
              {"destination":"9.0.0.0/16","interface":"ISP"}]
             """);
         var window = new MainWindow(path, address => new RouterClient(address, router));
@@ -123,6 +123,11 @@ public class ActiveRouteWindowTests
             Assert.Equal(5, table.ItemCount);
             Assert.Equal("Backup · 1", Assert.IsType<RouteGroupHeading>(table.Items[0]).Title);
             Assert.Equal("ISP · 2", Assert.IsType<RouteGroupHeading>(table.Items[2]).Title);
+            window.FindControl<TextBox>("ActiveSearch")!.Text = "Backup";
+            while (table.ItemCount != 2) await Task.Delay(10, timeout.Token);
+            var backup = Assert.Single(table.Items.OfType<ActiveRoute>());
+            Assert.Equal("Backup", backup.DisplayExit);
+            Assert.Equal(@"\x42ackup", backup.Exit);
             window.FindControl<TextBox>("ActiveSearch")!.Text = "ISP";
             while (table.ItemCount != 3)
                 await Task.Delay(10, timeout.Token);

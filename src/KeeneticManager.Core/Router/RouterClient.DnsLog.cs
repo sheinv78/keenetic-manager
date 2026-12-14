@@ -25,7 +25,9 @@ public sealed partial class RouterClient
             var bytes = new byte[DnsQueryLog.MaxBytes + 1];
             var count = await stream.ReadAtLeastAsync(bytes, bytes.Length, false, token).ConfigureAwait(false);
             if (count == bytes.Length) throw InvalidLog();
-            using var json = JsonDocument.Parse(bytes.AsMemory(0, count));
+            var data = bytes.AsMemory(0, count);
+            if (data.Span.StartsWith("\uFEFF"u8)) data = data[3..];
+            using var json = JsonDocument.Parse(data);
             var root = json.RootElement;
             if (root.ValueKind != JsonValueKind.Array || root.GetArrayLength() != 1 ||
                 root[0].ValueKind != JsonValueKind.Object || !root[0].TryGetProperty("log", out var log) ||
@@ -33,7 +35,7 @@ public sealed partial class RouterClient
                 throw InvalidLog();
             return DnsQueryLog.FromRouter(log, after, token);
         }
-        catch (JsonException) { throw InvalidLog(); }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException) { throw InvalidLog(); }
         catch (Exception ex) when (ex is IOException or HttpRequestException ||
             ex is OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {

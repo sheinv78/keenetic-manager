@@ -166,6 +166,21 @@ public sealed class RouterProfileTests : IDisposable
     }
 
     [Fact]
+    public async Task Router_profiles_keep_literal_user_text_and_reject_corrupt_utf8_before_replacement()
+    {
+        var file = new RouterProfilesFile(path);
+        var item = new RouterProfile(Guid.NewGuid(), @"Дача \x41", Home, "operator", false, false, true);
+        file.Write([item]);
+        Assert.Equal(item, Assert.Single(file.Read()));
+        byte[] damaged = [.. "\uFEFF["u8, 0xff, .. "]"u8];
+        File.WriteAllBytes(path, damaged);
+        Assert.Throws<IOException>(() => file.Read());
+        await Assert.ThrowsAsync<IOException>(() => LocalTextFile.ReadAsync(path, default));
+        Assert.Throws<IOException>(() => file.Write([]));
+        Assert.Equal(damaged, File.ReadAllBytes(path));
+    }
+
+    [Fact]
     public void Invalid_profile_and_stale_edits_are_not_written_over()
     {
         var file = new RouterProfilesFile(path + ".routers.json");

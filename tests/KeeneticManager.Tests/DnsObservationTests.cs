@@ -55,6 +55,18 @@ public sealed class DnsObservationTests : IDisposable
     }
 
     [Fact]
+    public async Task Device_names_and_hostname_fallback_display_utf8_without_changing_the_address()
+    {
+        foreach (var name in new[] { @"\xd0\x94\xd0\xbe\xd0\xbc", "Дом", "" })
+        {
+            using var client = new RouterClient(Address, new Device { HostName = name });
+            var device = Assert.Single(await client.ReadHostsAsync(default));
+            Assert.Equal("Дом · 192.0.2.7", device.ToString());
+            Assert.Equal(DeviceIp.ToString(), device.Address);
+        }
+    }
+
+    [Fact]
     public async Task Timer_restores_without_a_stop_request_and_retries_a_lost_response()
     {
         var device = new Device { DisableFailures = 1 };
@@ -234,6 +246,7 @@ public sealed class DnsObservationTests : IDisposable
 
     private sealed class Device : HttpMessageHandler
     {
+        public string HostName { get; init; } = "Phone";
         public bool Debug { get; set; }
         public bool LoseEnable { get; init; }
         public bool IgnoreEnable { get; init; }
@@ -251,8 +264,8 @@ public sealed class DnsObservationTests : IDisposable
                 case "/rci/show/ip/hotspot":
                     response.Content = JsonContent.Create(new { host = new[]
                     {
-                        new { active = true, ip = "192.0.2.7", name = "Phone" },
-                        new { active = false, ip = "192.0.2.9", name = "Other" }
+                        new { active = true, ip = "192.0.2.7", name = HostName, hostname = @"\xd0\x94\xd0\xbe\xd0\xbc" },
+                        new { active = false, ip = "192.0.2.9", name = "Other", hostname = "" }
                     } });
                     break;
                 case "/ci/startup-config.txt": response.Content = new StringContent(Startup); break;

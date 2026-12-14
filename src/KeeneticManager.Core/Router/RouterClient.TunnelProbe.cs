@@ -54,7 +54,7 @@ public sealed partial class RouterClient
                     foreach (var line in lines.EnumerateArray())
                     {
                         if (line.ValueKind != JsonValueKind.String) continue;
-                        var message = line.GetString()!;
+                        var message = RouterText.ReadString(line);
                         if (message.Contains($" bytes from {host}:", StringComparison.OrdinalIgnoreCase) &&
                             (message.Contains("icmp_req=") || message.Contains("icmp_seq="))) received = true;
                     }

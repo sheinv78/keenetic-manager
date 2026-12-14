@@ -1,4 +1,5 @@
 using KeeneticManager.Core;
+using KeeneticManager.Core.Router;
 
 namespace KeeneticManager.Desktop;
 
@@ -12,7 +13,9 @@ public partial class MainWindow
         string Explanation, string Evidence = "", string Details = "", string? EditLabel = null, bool Unknown = false)
     {
         public string DisplayNetwork { get; init; } = Route.Network;
-        public string DisplayExit { get; init; } = Route.Fields.Exit;
+        public string DisplayExit { get; init; } = Route.Fields.DisplayExit;
+        public string DisplayTable => RouterText.ForDisplay(Table);
+        public string DisplaySource => RouterText.ForDisplay(Source);
         public string[] Choices { get; init; } = [];
         public RouteMerge? Merge { get; init; }
         public SelectableRoute? CleanupChoice { get; init; }

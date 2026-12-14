@@ -107,7 +107,7 @@ public partial class MainWindow
             var owners = ServiceOwnership.Read(route).Where(part => network.Contains(part.Network.BaseAddress) ||
                 part.Network.Contains(network.BaseAddress)).Select(part => part.Owner).Distinct().ToArray();
             var label = owners.Length == 0 ? T("ManualNetwork") : string.Join(", ", owners.Select(ServiceProfile.DisplayLabel));
-            return $"{route.Network} · {route.Fields.Exit} · {label}";
+            return $"{route.Network} · {route.Fields.DisplayExit} · {label}";
         });
         var details = string.Join(" | ", overlaps);
         return details.Length == 0 ? "" : $"    [{details}]";

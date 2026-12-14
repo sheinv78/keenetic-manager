@@ -18,17 +18,17 @@ To build the installer, install Inno Setup 6 with the Russian translation and ru
 
 Extract the entire ZIP to a separate folder and run `KeeneticManager.Desktop.exe`. The .NET runtime is included. Saved credentials may reconnect automatically on normal startup. Run `.\KeeneticManager.Desktop.exe --check-startup` to open the pages in both languages with isolated settings and no router connection. Exit code 0 indicates success.
 
-To create a local build, use Windows x64, PowerShell 7.2 or newer and the .NET 10 SDK. Run `pwsh -File packaging/build-windows.ps1` from the repository root. The script creates a ZIP and SHA-256 file under `bin/releases`, checks extracted files and tests startup. It keeps the verified folder next to the first archive. Rebuilding the same version replaces the archive and checksum and leaves the existing folder untouched.
+To create a local build, use Windows x64, PowerShell 7.2 or newer and the .NET 11 SDK. Run `pwsh -File packaging/build-windows.ps1` from the repository root. The script creates a ZIP and SHA-256 file under `bin/releases`, checks extracted files and tests startup. It keeps the verified folder next to the first archive. Rebuilding the same version replaces the archive and checksum and leaves the existing folder untouched.
 
 ## Linux x64 DEB
 
 From the folder containing the package, run `sha256sum -c keenetic-manager_0.1.0_amd64.deb.sha256` and `sudo apt install ./keenetic-manager_0.1.0_amd64.deb`. Start **Keenetic Manager** from the application menu or run `keenetic-manager`. The .NET runtime is included. Run `keenetic-manager --check-startup` to check both interface languages without connecting to a router.
 
-To build locally, run `bash packaging/build-linux.sh` from the repository root on Debian or Ubuntu amd64 with a graphical session (including WSLg), .NET 10 SDK, Python 3, dpkg and desktop-file-utils. The script validates the desktop entry, compares the extracted files and checks startup before writing the DEB and SHA-256 file to `bin/releases`.
+To build locally, run `bash packaging/build-linux.sh` from the repository root on Debian or Ubuntu amd64 with a graphical session (including WSLg), .NET 11 SDK, Python 3, dpkg and desktop-file-utils. The script validates the desktop entry, compares the extracted files and checks startup before writing the DEB and SHA-256 file to `bin/releases`.
 
 ## Run from source
 
-Install the .NET 10 SDK. From the project directory, run:
+Install the .NET 11 SDK. From the project directory, run:
 
 ```sh
 dotnet run --project src/KeeneticManager.Desktop
@@ -71,7 +71,9 @@ Windows stores the password in the current user's Credential Manager. On Linux, 
 
 **Active** reads the connected router's current IPv4 table, including the interface, gateway and metric. Search by network, interface or gateway, or group by interface. Switching tabs preserves your results and filter. Use the refresh button to read the table again.
 
-The service and route pickers show VPN tunnels and likely Internet connections by default. Enable **Show all interfaces** on either page to include other interfaces. Labels include the configured description or alias when available. Commands use the interface ID.
+The service and route pickers show VPN tunnels and likely Internet connections by default. Enable **Show all interfaces** on either page to include other interfaces. The app decodes escaped UTF-8 in descriptions and aliases and shows the interface ID alongside the name. Hover over a long label to see it in full. Commands use only the interface ID.
+
+Route tables, analysis, change descriptions and the DNS observation device list display UTF-8 text that the router encoded as `\xHH` sequences. Route searches accept both the readable text and the original spelling. The configuration view, exports and commands preserve the original text. Malformed escape sequences remain visible.
 
 - To add a route, select an interface, enter an IPv4 host address or a network in CIDR notation, then add it to the plan.
 - To move or delete routes, choose **Select routes** on the **Configured** tab. Select individual rows, a group or the entire filtered result. Stage the deletion or pick the destination interface and stage the move. **Finish selection** clears the checkmarks.
@@ -84,6 +86,12 @@ Open **Configuration** to view or export the snapshot. The raw configuration can
 ## Route a service through an interface
 
 Select a tile in **Services**. For the full list, choose **Download catalog** and search by service name. The app reads the Global directory of one [RockBlack](https://github.com/RockBlack-VPN/ip-address) ZIP snapshot as data. The catalog shows its date and revision, IPv4 network counts and informational domain counts. **Refresh catalog** checks for changes. The accepted snapshot stays available across restarts and failed downloads.
+
+In wide windows, the selected service stays on the right as you scroll through the catalog. In narrow windows, its settings appear below the tiles. The number of rows and columns adapts to the window size.
+
+Tiles show how many of the service's IPv4 addresses are covered by static routes in the router snapshot or open file. Filter by **Fully routed**, **Partial**, **No routes** or **Unknown** next to the search box. **Unknown** means the network list is unavailable. A tile shows **Linked** if the configuration still contains an explicit service link without a network list.
+
+Select a tile for the address count, matching exits and explicit links. Manual and shared routes count toward coverage. A network match alone does not allow the app to remove the route when disabling a service. The calculation uses the main routing table and excludes the default route and pending changes. It does not test tunnel availability or traffic flow.
 
 In **Routes**, group **By service** to see assignments from router comments even offline. For unassigned routes, a loaded catalog shows full and partial matches separately. A shared route can appear in several groups. Selecting it affects the entire route and adds it to the plan once.
 
@@ -148,15 +156,26 @@ The default background interval is 24 hours. Change it or turn scheduling off. M
 
 Open **Encrypted DNS** to test a server without connecting to a router. For DoH enter an HTTPS URL with a path, without credentials or a query string. For DoT enter an IPv4 address, port (normally 853) and TLS server name. Avoid URLs containing secrets. Choose **Test from computer** to validate TLS and request an A record for `example.org`. DoH also checks the HTTP status and media type and rejects redirects.
 
-Connect locally using a private router IPv4 address with the required [Keenetic component](https://support.keenetic.com/starter/kn-1121/en/25049-dot-and-doh-proxy-servers-for-dns-requests-encryption.html) already installed. The app does not install components or reboot the router. By default the plan adds the first encrypted upstream and preserves DNS settings on the connections.
+Connect locally using a private router IPv4 address with the required [Keenetic component](https://support.keenetic.com/starter/kn-1121/en/25049-dot-and-doh-proxy-servers-for-dns-requests-encryption.html) already installed. The app does not install components or reboot the router.
 
-**Disable plain DNS on external connections** expands the plan. Use an IPv4 URL for DoH or an IPv4 address and certificate name for DoT. You can also enter the exact settings of the sole existing encrypted upstream. After the computer test, choose **Check diagnostics and prepare plan** and review each command.
+Opening the page reads the running configuration and DNS proxy diagnostics. **Strict mode** means the proxy has only encrypted servers. **Mixed mode** means both encrypted and plain servers are available. **Unprotected** means only plain servers are available. The page reports an unknown mode when it cannot verify the server list. Interception and permission to learn DNS on an interface are shown separately. An interface can allow DNS without supplying a server.
+
+**Enable strict mode** starts checks and applies changes without a second confirmation. Review the changes on the card before clicking. The app keeps all configured DoH and DoT servers. If there are none, the shortcut offers DoH at `https://1.1.1.1/dns-query`. In strict mode you can still disable plain DNS on connections or turn on interception. Finish or cancel any pending plan first.
+
+To choose a different server or review commands before writing, expand **Manual setup and plan preview**. **Disable plain DNS on external connections** is selected by default on local routers. With this option use an IPv4 URL for DoH or an IPv4 address and certificate name for DoT. If encrypted servers already exist, enter the exact settings of one of them. After the computer test, choose **Check diagnostics and prepare plan**. The manual plan requires separate approval.
 
 - For recognized external connections the app disables DNS learned through DHCP, IPCP, OpenVPN, IPsec or a mobile operator. Other IP interfaces use the IPv4 DNS acceptance setting. Automatic IPv6 DNS is disabled where enabled.
 - Private and protected interfaces are excluded. Manual IPv4 and IPv6 servers are removed only when explicitly bound to a recognized external interface without a domain restriction. Global servers, ambiguous aliases, unsupported formats or conflicting filter profiles block staging.
 - The system profile intercepts plain transit DNS requests. If the encrypted server goes offline, name resolution may stop. There is no automatic restoration of ISP DNS.
 
-After approval the app verifies each change. Saving requires a single active encrypted upstream and a confirmed reply through the router DNS proxy over TCP port 53. On failure it attempts to undo its own steps in reverse order while the state remains recognizable. After a connection loss inspect both running and saved settings. Repeat the check after adding a connection or changing DNS settings.
+The app tests each encrypted server from the computer and verifies each change. Before saving, the proxy must list only the expected encrypted servers and its counters must confirm one reply to the test query over TCP port 53. On failure the app attempts to undo its own steps in reverse order while the state remains recognizable. After a connection loss inspect both running and saved settings. Repeat the check after adding a connection or changing DNS settings.
+
+**Leaving strict mode.** Both options under **Advanced settings** open a plan and require **Confirm and apply to router**. The app never switches to plain DNS automatically when encrypted servers fail.
+
+- **Restore previous DNS settings** reverses the last successful strict mode setup by this app. Pre-existing DoH, DoT and interception settings stay in place. The local restore point is scoped to the router profile and address. It stores changed DNS parameters and a checksum without passwords or the full configuration. Route changes are preserved. Other configuration changes block restoration.
+- **Allow ISP DNS** also works when strict mode was configured manually. Select one recognized DHCP, PPPoE or mobile connection with DNS learning disabled. The app keeps encrypted servers, interception and VPN settings. The ISP may see plain DNS queries.
+
+Recovery can proceed when an encrypted server is down. Before saving, the app checks for a reply through the router DNS proxy. Allowing ISP DNS also requires a plain server to appear in the proxy list. The reply can still come from an encrypted server. If verification fails, the app attempts to undo the changes. A successful return removes the local restore point.
 
 Computer checks were tested with local TLS servers, configuration and recovery on a simulator. Device compatibility needs separate verification. This workflow does not guarantee strict isolation across policies, cold starts or protection for clients using their own DNS. Missing diagnostics block changes.
 

@@ -21,7 +21,7 @@ public partial class MainWindow
     private void OpenTunnelService(object? sender, RoutedEventArgs args)
     {
         if (sender is not Button { DataContext: string name } || VpnFrom.SelectedItem is not WireGuardTunnel tunnel) return;
-        CatalogSearch.Text = "";
+        ResetCatalogFilters();
         RefreshServiceNames();
         ShowPage("services");
         ShowServiceEditor(false);

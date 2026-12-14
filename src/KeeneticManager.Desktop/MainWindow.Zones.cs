@@ -91,8 +91,8 @@ public partial class MainWindow
                     var routes = snapshot.Report.Routes.Where(route => route.Network != "0.0.0.0/0" &&
                         IPNetwork.Parse(route.Network).Contains(IPAddress.Parse(ip)));
                     var current = DomainZonePlan.ExitFor(IPAddress.Parse(ip), paths) ?? "?";
-                    return $"{answer.Domain} · {ip} · {current} → {(preview.Matches(answer.Domain) ? direct : vpn)} " +
-                        string.Join(", ", routes.Select(route => $"[{route.Network} · {route.Fields.Exit} · {route.Fields.Comment}]"));
+                    return $"{answer.Domain} · {ip} · {RouterText.ForDisplay(current)} → {(preview.Matches(answer.Domain) ? direct : vpn)} " +
+                        string.Join(", ", routes.Select(route => $"[{route.Network} · {route.Fields.DisplayExit} · {route.Fields.DisplayComment}]"));
                 })));
             if (issue == null) OpenDraft();
         }

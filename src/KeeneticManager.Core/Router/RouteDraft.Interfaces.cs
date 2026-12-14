@@ -9,8 +9,7 @@ public sealed partial class RouteDraft
         public bool Global;
         public bool Public;
         public bool Addressed;
-        public string Label => (Description ?? Alias) is { Length: > 0 } title && title != name
-            ? $"{title} ({name})" : name;
+        public string Label => RouterText.InterfaceLabel(name, string.IsNullOrWhiteSpace(Description) ? Alias : Description);
         public bool IsOutbound => Global || Public && Addressed || IsTunnelOrDialUp(name);
 
         private static readonly string[] Types =

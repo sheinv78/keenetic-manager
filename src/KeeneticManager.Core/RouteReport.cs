@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Globalization;
 using System.Net;
 using System.Numerics;
+using KeeneticManager.Core.Router;
 
 namespace KeeneticManager.Core;
 
@@ -12,6 +13,10 @@ public sealed record StaticRoute(int Line, string Network, string Parameters, in
 
 public sealed record RouteFields(string Exit, string Options, string Comment)
 {
+    public string DisplayExit => RouterText.ForDisplay(Exit);
+    public string DisplayOptions => RouterText.ForDisplay(Options);
+    public string DisplayComment => RouterText.ForDisplay(Comment);
+
     internal static RouteFields Read(string tail)
     {
         var tokens = tail.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);

@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Threading;
 using KeeneticManager.Core;
 using KeeneticManager.Core.Router;
@@ -40,6 +41,18 @@ public partial class MainWindow
         RefreshExits(ServiceExit, ShowAllServiceExits);
     }
 
+    private TextBlock InterfaceItem(string name)
+    {
+        var label = draft?.InterfaceLabels.GetValueOrDefault(name) ?? name;
+        var item = new TextBlock
+        {
+            Text = label, MaxWidth = 276, TextWrapping = TextWrapping.Wrap,
+            MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis
+        };
+        ToolTip.SetTip(item, label);
+        return item;
+    }
+
     private void InitializeRouteActions()
     {
         PlanPageButton.Click += (_, _) => ShowPage("plan");
@@ -57,8 +70,10 @@ public partial class MainWindow
             }
         };
         SelectVisible.Click += (_, _) => MarkRoutes(Routes.Items.OfType<SelectableRoute>());
-        TargetExit.ItemTemplate = ServiceExit.ItemTemplate = new FuncDataTemplate<string>((name, _) =>
-            name == null ? null : new TextBlock { Text = draft?.InterfaceLabels.GetValueOrDefault(name) ?? name });
+        TargetExit.ItemTemplate = ServiceExit.ItemTemplate = ZoneVpn.ItemTemplate = ZoneDirect.ItemTemplate =
+            DnsProvider.ItemTemplate = new FuncDataTemplate<string>((name, _) => name == null ? null : InterfaceItem(name));
+        VpnFrom.ItemTemplate = VpnTo.ItemTemplate = new FuncDataTemplate<WireGuardTunnel>((tunnel, _) =>
+            tunnel == null ? null : InterfaceItem(tunnel.Name));
         ShowAllRouteExits.IsCheckedChanged += (_, _) => RefreshExits(TargetExit, ShowAllRouteExits);
         ShowAllServiceExits.IsCheckedChanged += (_, _) => RefreshExits(ServiceExit, ShowAllServiceExits);
         TargetExit.SelectionChanged += (_, _) => UpdateRouteButtons();
@@ -124,7 +139,7 @@ public partial class MainWindow
     private IReadOnlyList<object> ArrangeRows(IReadOnlyList<StaticRoute> rows)
     {
         var ordered = OrderRouteRows(rows, RouteOrder.SelectedIndex, Descending.IsChecked == true,
-            row => row.Network, row => row.Fields.Exit);
+            row => row.Network, row => row.Fields.DisplayExit);
         if (RouteGroup.SelectedIndex <= 0)
             return selectingRoutes ? ordered.Select(MakeSelectable).ToArray() : ordered as IReadOnlyList<StaticRoute> ?? ordered.ToArray();
         var query = ServiceAddress() == null ? Search.Text?.Trim() ?? "" : "";
@@ -132,15 +147,15 @@ public partial class MainWindow
             ? ordered.SelectMany(route => ServiceGroups(route).Select(key => (key, route)))
                 .Where(item => query.Length == 0 || item.key.Contains(query, StringComparison.OrdinalIgnoreCase) ||
                     item.route.Network.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                    item.route.Parameters.Contains(query, StringComparison.OrdinalIgnoreCase))
+                    RouterText.MatchesSearch(item.route.Parameters, query))
                 .GroupBy(item => item.key, item => item.route)
             : ordered.GroupBy(r => RouteGroup.SelectedIndex == 1 ? r.Fields.Exit : r.Fields.Comment);
         // Общая сеть встречается в нескольких группах, отметка у неё одна.
         var shared = new Dictionary<int, SelectableRoute>();
         var result = new List<object>();
-        foreach (var group in groups.OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
+        foreach (var group in groups.OrderBy(g => RouterText.ForDisplay(g.Key), StringComparer.OrdinalIgnoreCase))
         {
-            var label = group.Key.Length == 0 ? T("Unlabelled") : group.Key;
+            var label = group.Key.Length == 0 ? T("Unlabelled") : RouterText.ForDisplay(group.Key);
             var choices = selectingRoutes ? group.Select(route =>
             {
                 if (!shared.TryGetValue(route.Line, out var choice)) shared[route.Line] = choice = MakeSelectable(route);
@@ -257,7 +272,7 @@ public partial class MainWindow
 
     private PlanRow FormatMergeRow(RouteMerge merge, IReadOnlyList<RouteChange> steps)
     {
-        var description = string.Format(culture, T("MergePlan"), merge.Sources.Count, merge.Network, merge.Sources[0].Fields.Exit);
+        var description = string.Format(culture, T("MergePlan"), merge.Sources.Count, merge.Network, merge.Sources[0].Fields.DisplayExit);
         var commands = steps[0].AddCommand + "\n" + T("VerifyMerge") + "\n" +
             string.Join('\n', steps.Skip(1).Select(step => step.RemoveCommand));
         return new PlanRow(0, description, commands, T("Undo"));
@@ -285,9 +300,9 @@ public partial class MainWindow
     {
         var label = string.Format(culture, T("CleanupItem"), item.Route.Line, item.Route.Network,
             item.RemainingParent.Network, item.RemainingParent.Line);
-        var path = string.Format(culture, T("CleanupPath"), item.Path.Exit,
-            item.Path.Gateway.Length == 0 ? "—" : item.Path.Gateway, item.Path.Metric);
-        if (item.RemainingParent.Fields.Comment.Length != 0) path += " · " + item.RemainingParent.Fields.Comment;
+        var path = string.Format(culture, T("CleanupPath"), item.Path.DisplayExit,
+            item.Path.Gateway.Length == 0 ? "—" : item.Path.DisplayGateway, item.Path.Metric);
+        if (item.RemainingParent.Fields.Comment.Length != 0) path += " · " + item.RemainingParent.Fields.DisplayComment;
         return new PlanRow(item.Route.Line, label, $"{path}\nno ip route {item.Route.Network} {item.Route.Fields.Exit}", T("Undo"));
     }
 
@@ -304,19 +319,20 @@ public partial class MainWindow
             foreach (var probe in draft.Changes.Where(c => c.ProbeHost != null).Select(c => (c.Target, c.ProbeHost)).Distinct())
                 PlanTarget.Text += "\n" + string.Format(culture, T("VpnRecheck"), probe.Target, probe.ProbeHost);
         }
-        PlanList.ItemsSource = draft?.Resolver is { } resolver ? new[] { new PlanRow(0,
-            $"{T("ResolverTitle")} · {resolver.Protocol} · {resolver.Label}",
+        PlanList.ItemsSource = draft?.Resolver != null ? new[] { new PlanRow(0,
+            draft.ReturningDns ? T(draft.AllowingProviderDns ? "DnsAllowProvider" : "DnsRestore") :
+                $"{T("ResolverTitle")} · {string.Join(", ", draft.ResolverLabels)}",
             T("ResolverPrevious") + " · " + string.Join(", ", draft.PreviousResolvers) + "\n" +
             string.Join("\n", draft.ResolverCommands) + "\n" +
-            T(draft.SecureDnsOnly ? "ResolverStrictWarning" : "ResolverWarning"), T("Undo")) } :
+            T(draft.ReturningDns ? "DnsReturnWarning" : draft.SecureDnsOnly ? "ResolverStrictWarning" : "ResolverWarning"), T("Undo")) } :
             draft?.Zone is { } zone ? new[] { FormatZone(zone) } :
             draft?.Rebuild is { } rebuild ? new[] { FormatServiceRebuild(rebuild) } :
             draft?.Cleanup is { } cleanup ? cleanup.Items.Select(FormatCleanupRow).ToArray() :
             draft?.Merge is { } merge ? new[] { FormatMergeRow(merge, draft.MergeSteps) } :
             draft?.Import is { } import ? new[] { FormatImportRow(import) } : draft?.Changes.Select(change => new PlanRow(change.Route.Line,
-            $"{T("Planned")} · {change.Route.Network} · {change.Route.Fields.Exit}" +
+            $"{T("Planned")} · {change.Route.Network} · {change.Route.Fields.DisplayExit}" +
             (change.Target == null || change.Target == change.Route.Fields.Exit ? "" : $" → {change.Target}") +
-            (change.Route.Fields.Comment.Length == 0 ? "" : $" · {change.Route.Fields.Comment}") +
+            (change.Route.Fields.Comment.Length == 0 ? "" : $" · {change.Route.Fields.DisplayComment}") +
             (change.IsCommentOnly ? $" · {T("Comment")} → {change.AddCommand!.Split('!')[^1]}" : "") +
             (change.Sources != null && !change.IsAddition && change.AddCommand != null ? $" → {change.AddCommand.Split('!')[^1]}" : ""),
             change.ProbeHost != null ? string.Join('\n', change.AddCommand, change.RemoveCommand) :
@@ -328,6 +344,7 @@ public partial class MainWindow
         if (lastCommand != null)
             result += $"\n{T("LastCommand")} · {lastCommand}";
         PlanSummary.Text = count > 0 && planMessage == null ? T("SaveSummary") : result.Length > 0 ? result : T("NoPlan");
+        if (draft?.ReturningDns == true && planMessage == null) PlanSummary.Text = T("DnsReturnWarning");
         if (draft?.Rebuild != null && planMessage == null)
             PlanSummary.Text += "\n" + T("ServiceRebuildHint");
         if (draft?.Cleanup is { } simulation && planMessage == null)
@@ -393,7 +410,7 @@ public partial class MainWindow
             repeatCount = loaded.Routes.Count(r => r.FirstOccurrence.HasValue);
             draft = newDraft;
             RefreshExitPickers();
-            planMessage = "PlanApplied";
+            planMessage = UpdateDnsReturn(approved, newDraft) ? "PlanApplied" : "DnsStorageError";
             lastCommand = null;
             if (approved.Import is { } created)
             {

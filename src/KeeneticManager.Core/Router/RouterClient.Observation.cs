@@ -8,7 +8,8 @@ namespace KeeneticManager.Core.Router;
 
 public sealed record RouterHost(string Address, string Name)
 {
-    public override string ToString() => Name.Length == 0 ? Address : $"{Name} · {Address}";
+    public string DisplayName => RouterText.ForDisplay(Name);
+    public override string ToString() => Name.Length == 0 ? Address : $"{DisplayName} · {Address}";
 }
 
 public sealed partial class RouterClient
@@ -36,7 +37,7 @@ public sealed partial class RouterClient
                 if (string.IsNullOrWhiteSpace(name)) name = ReadRouteText(host, "hostname");
                 devices.Add(new(ip.ToString(), name));
             }
-            return devices.DistinctBy(host => host.Address).OrderBy(host => host.Name).ToArray();
+            return devices.DistinctBy(host => host.Address).OrderBy(host => host.DisplayName).ToArray();
         }
         catch (JsonException) { throw new RouterException(RouterError.InvalidResponse, "Invalid host list."); }
         catch (Exception ex) when (ex is HttpRequestException or IOException ||

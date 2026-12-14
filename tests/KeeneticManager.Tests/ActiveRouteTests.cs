@@ -42,6 +42,8 @@ public class ActiveRouteTests
     [InlineData("<html>sign in</html>")]
     [InlineData("""{"status":"error"}""")]
     [InlineData("""[{"interface":"ISP"}]""")]
+    [InlineData("""[{"destination":"default","interface":"\uD800"}]""")]
+    [InlineData("""[{"destination":"default","metric":"\uDC00"}]""")]
     [InlineData("""[{"destination":"2001:db8::/32"}]""")]
     [InlineData("""[{"destination":"192.0.2.0","mask":"255.0.255.0"}]""")]
     public async Task Malformed_routing_table_is_reported_as_invalid(string body)

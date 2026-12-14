@@ -57,7 +57,7 @@ public partial class MainWindow : Window
         int selectedLanguage = 0;
         try
         {
-            var language = File.Exists(LanguageFile) ? File.ReadAllText(LanguageFile).Trim() : null;
+            var language = File.Exists(LanguageFile) ? LocalTextFile.Read(LanguageFile).Trim() : null;
             if (language is "en" or "ru")
             {
                 culture = CultureInfo.GetCultureInfo(language);
@@ -122,6 +122,7 @@ public partial class MainWindow : Window
         {
             activeRead?.Cancel();
             groupingRead?.Cancel();
+            coverageRead?.Cancel();
             serviceRead?.Cancel();
             previewRequest?.Cancel();
             ClearDnsResults();
@@ -129,6 +130,7 @@ public partial class MainWindow : Window
             registryRead?.Cancel();
             commentRead?.Cancel();
             resolverRead?.Cancel();
+            dnsInspection?.Cancel();
             zoneRead?.Cancel();
             vpnProbe?.Cancel();
             discoveryCancellation?.Cancel();
@@ -145,7 +147,7 @@ public partial class MainWindow : Window
         Address.Text = "http://192.168.1.1";
         try
         {
-            if (File.Exists(addressFile) && TryAddress(File.ReadAllText(addressFile).Trim(), out var savedAddress))
+            if (File.Exists(addressFile) && TryAddress(LocalTextFile.Read(addressFile).Trim(), out var savedAddress))
                 Address.Text = savedAddress!.OriginalString.TrimEnd('/');
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
@@ -329,7 +331,7 @@ public partial class MainWindow : Window
     {
         var (text, loaded) = await Task.Run(() =>
         {
-            using var reader = new StreamReader(stream, new UTF8Encoding(false, true), true, 65536, true);
+            using var reader = new StreamReader(stream, LocalTextFile.Utf8, true, 65536, true);
             var text = reader.ReadToEnd();
             return (text, RouteReport.Read(new StringReader(text)));
         });
@@ -371,7 +373,11 @@ public partial class MainWindow : Window
             CloseCommentEditor();
             commentRead?.Cancel();
         }
-        if (page != "resolver") resolverRead?.Cancel();
+        if (page != "resolver")
+        {
+            resolverRead?.Cancel();
+            dnsInspection?.Cancel();
+        }
         if (page != "zones") zoneRead?.Cancel();
         if (page != "vpn") vpnProbe?.Cancel();
         if (currentPage == "routes" && page != "routes")
@@ -386,7 +392,7 @@ public partial class MainWindow : Window
         UpdatesPage.IsVisible = page == "updates";
         if (page == "updates") RenderUpdates();
         ResolverPage.IsVisible = page == "resolver";
-        if (page == "resolver") RenderResolver();
+        if (page == "resolver") _ = RefreshDnsAsync();
         ZonesPage.IsVisible = page == "zones";
         if (page == "zones") RenderZones();
         VpnPage.IsVisible = page == "vpn";
@@ -746,7 +752,7 @@ public partial class MainWindow : Window
         else if (rows is not null && (term.Length > 0 || Duplicates.IsChecked == true))
             rows = rows.Where(r => (Duplicates.IsChecked != true || r.FirstOccurrence.HasValue) &&
                 (r.Network.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                 r.Parameters.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                 RouterText.MatchesSearch(r.Parameters, term) ||
                  RouteGroup.SelectedIndex == 3 && ServiceGroups(r).Any(group => group.Contains(term, StringComparison.OrdinalIgnoreCase)))).ToArray();
         SetRouteRows(rows);
         Status.Text = notice != null ? T(notice) : report == null ? T("Initial") :

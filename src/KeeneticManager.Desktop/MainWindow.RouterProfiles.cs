@@ -189,7 +189,8 @@ public partial class MainWindow
         customMessage = serviceMessage = null;
         ClearDnsResults();
         InvalidateServicePreview();
-        CustomName.Text = CustomNetworks.Text = CustomDomains.Text = CatalogSearch.Text = "";
+        CustomName.Text = CustomNetworks.Text = CustomDomains.Text = "";
+        ResetCatalogFilters();
         ServiceExit.SelectedIndex = -1;
         ShowServiceEditor(false);
         ImportSources.IsExpanded = ManualNetworks.IsExpanded = false;

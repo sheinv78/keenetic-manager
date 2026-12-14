@@ -127,13 +127,15 @@ public class ResolverPlanTests
             Click("ConnectButton");
             while (!window.FindControl<Grid>("RoutesPage")!.IsVisible) await Task.Delay(10, timeout.Token);
             Click("ResolverPageButton");
+            var strict = window.FindControl<CheckBox>("ResolverOnly")!;
+            Assert.True(strict.IsChecked);
+            strict.IsChecked = false;
             var field = window.FindControl<TextBox>("ResolverUrl")!;
             field.Text = Doh.Url!.AbsoluteUri;
             var stage = window.FindControl<Button>("ResolverStage")!;
             Assert.False(stage.IsEnabled);
             Click("ResolverTest");
             Assert.True(stage.IsEnabled);
-            var strict = window.FindControl<CheckBox>("ResolverOnly")!;
             strict.IsChecked = true;
             Assert.False(stage.IsEnabled);
             Click("ResolverTest");
@@ -391,15 +393,289 @@ public class ResolverPlanTests
         Assert.Contains(RestorePpp, device.Commands);
     }
 
-    private sealed class Device(EncryptedResolver resolver, string fault = "", bool dialUp = false, bool existing = false) : HttpMessageHandler
+    private static readonly EncryptedResolver First = EncryptedResolver.Https("https://192.0.2.8/dns-query");
+    private static readonly EncryptedResolver Second = EncryptedResolver.Https("https://192.0.2.9/dns-query");
+
+    [Fact]
+    public async Task Two_encrypted_servers_and_an_idle_tunnel_are_strict_without_any_probe_or_write()
     {
-        private bool installed = existing, queried, intercept, pppDisabled, ipv6Disabled;
+        var device = new Device(First, existing: true, second: Second, protectedTunnel: true);
+        using var client = device.Client(Address);
+        var draft = new RouteDraft(Address, device.Saved);
+        var status = await client.ReadDnsStatusAsync(draft, default);
+        Assert.Equal(DnsMode.Strict, status.Mode);
+        Assert.Equal(2, status.Servers.Count());
+        Assert.Equal(0, status.PlainCount);
+        Assert.True(status.Intercept);
+        Assert.Equal(["Wireguard1"], status.Interfaces);
+        Assert.Equal(0, device.Checks);
+        Assert.Empty(device.Commands);
+        await client.PrepareStrictDnsAsync(draft, status, Dot, default);
+        Assert.Equal(["interface Wireguard1 no ip name-servers"], draft.ResolverCommands);
+        Assert.Empty(device.Commands);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("network")]
+    [InlineData("second-failed")]
+    [InlineData("both-replied")]
+    public async Task Mixed_mode_preserves_both_servers_and_verifies_one_answer_before_save(string fault)
+    {
+        var device = new Device(First, fault, dialUp: true, existing: true, second: Second);
+        using var client = device.Client(Address);
+        var initial = device.Saved;
+        var draft = new RouteDraft(Address, initial);
+        var status = await client.ReadDnsStatusAsync(draft, default);
+        Assert.Equal(DnsMode.Mixed, status.Mode);
+        Assert.True(status.CanSwitch);
+        var check = await client.PrepareStrictDnsAsync(draft, status, Dot, default);
+        if (fault == "second-failed")
+        {
+            Assert.NotNull(check.Error);
+            Assert.Empty(device.Commands);
+            Assert.Equal(0, draft.PlanCount);
+            return;
+        }
+        Assert.Null(check.Error);
+        Assert.Equal([DisablePpp, DisableV6, RouteDraft.InterceptCommand], draft.ResolverCommands);
+        if (fault != "")
+        {
+            var ex = await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(draft, null, default));
+            Assert.Equal(RouterError.ResolverRestored, ex.Kind);
+            Assert.Equal(initial, device.Running);
+            Assert.Equal(initial, device.Saved);
+            Assert.DoesNotContain(Save, device.Commands);
+            return;
+        }
+        var saved = await client.ApplyRoutesAsync(draft, null, default);
+        Assert.Equal(4, device.Checks);
+        Assert.Equal([DisablePpp, DisableV6, RouteDraft.InterceptCommand, Save], device.Commands);
+        Assert.Contains(Second.Upstream, saved);
+        Assert.Contains(First.Upstream, saved);
+        var after = await client.ReadDnsStatusAsync(new RouteDraft(Address, saved), default);
+        Assert.Equal(DnsMode.Strict, after.Mode);
+        Assert.False(after.CanSwitch);
+    }
+
+    [Fact]
+    public async Task Quick_setup_requires_the_same_snapshot_and_an_empty_plan_before_testing()
+    {
+        var device = new Device(First);
+        using var client = device.Client(Address);
+        var draft = new RouteDraft(Address, device.Saved);
+        var status = await client.ReadDnsStatusAsync(draft, default);
+        Assert.Equal(DnsMode.Unprotected, status.Mode);
+        var other = new RouteDraft(Address, device.Saved);
+        var mismatch = await Assert.ThrowsAsync<RouterException>(() => client.PrepareStrictDnsAsync(other, status, First, default));
+        Assert.Equal(RouterError.StateMismatch, mismatch.Kind);
+        Assert.True(draft.StageAddition("203.0.113.7", "ISP"));
+        await Assert.ThrowsAsync<RouterException>(() => client.PrepareStrictDnsAsync(draft, status, First, default));
+        Assert.Equal(1, draft.PlanCount);
+        Assert.Equal(0, device.Checks);
+        Assert.Empty(device.Commands);
+    }
+
+    [Fact]
+    public async Task Unexpected_upstream_and_remote_session_block_quick_setup()
+    {
+        var device = new Device(First, "wrong-second", existing: true, second: Second);
+        foreach (var address in new[] { Address, new Uri("https://remote.example") })
+        {
+            using var client = device.Client(address);
+            var draft = new RouteDraft(address, device.Saved);
+            await Assert.ThrowsAsync<RouterException>(() => client.ReadDnsStatusAsync(draft, default));
+        }
+        Assert.Empty(device.Commands);
+        Assert.Equal(0, device.Checks);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task One_click_enables_strict_mode_without_a_second_confirmation(bool mixed)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt");
+        var fallback = EncryptedResolver.Https("https://1.1.1.1/dns-query");
+        var device = new Device(mixed ? First : fallback, dialUp: true, existing: mixed, second: mixed ? Second : null);
+        var window = new MainWindow(path, device.Client);
+        window.Show();
+        try
+        {
+            void Click(string name) => window.FindControl<Button>(name)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            window.FindControl<TextBox>("Address")!.Text = Address.ToString();
+            window.FindControl<TextBox>("Password")!.Text = "example";
+            Click("ConnectButton");
+            while (!window.FindControl<Grid>("RoutesPage")!.IsVisible) await Task.Delay(10, timeout.Token);
+            Click("ResolverPageButton");
+            var enable = window.FindControl<Button>("DnsEnable")!;
+            while (!enable.IsEnabled) await Task.Delay(10, timeout.Token);
+            Assert.Empty(device.Commands);
+            Assert.Equal(0, device.Checks);
+            var preview = window.FindControl<TextBlock>("DnsPreview")!.Text!;
+            Assert.Contains("PPPoE0", preview);
+            Assert.Equal(!mixed, preview.Contains(fallback.Url!.AbsoluteUri));
+            Click("DnsEnable");
+            Click("DnsEnable");
+            while (!device.Commands.Contains(Save) || !window.FindControl<ScrollViewer>("ResolverPage")!.IsVisible ||
+                !window.FindControl<Button>("DnsRefresh")!.IsEnabled) await Task.Delay(10, timeout.Token);
+            Assert.Equal(mixed ? new[] { DisablePpp, DisableV6, RouteDraft.InterceptCommand, Save } :
+                [fallback.AddCommand, DisablePpp, DisableV6, RouteDraft.InterceptCommand, Save], device.Commands);
+            Assert.False(window.FindControl<Border>("DnsRecommendation")!.IsVisible);
+            Assert.False(enable.IsEnabled);
+            Assert.False(window.FindControl<Expander>("DnsAdvanced")!.IsExpanded);
+            Assert.True(window.FindControl<Button>("DnsRestore")!.IsEnabled);
+            Assert.True(window.FindControl<Button>("DnsAllowProvider")!.IsEnabled);
+            var saved = device.Saved;
+            device.Commands.Clear();
+            window.FindControl<Expander>("DnsAdvanced")!.IsExpanded = true;
+            Click(mixed ? "DnsAllowProvider" : "DnsRestore");
+            Assert.Empty(device.Commands);
+            Assert.Equal(saved, device.Saved);
+            Assert.True(window.FindControl<Grid>("PlanPage")!.IsVisible);
+            Assert.Equal(window.FindControl<TextBlock>("DnsReturnWarning")!.Text,
+                window.FindControl<TextBlock>("PlanSummary")!.Text);
+            Click("ApplyPlanButton");
+            while (window.FindControl<ListBox>("PlanList")!.ItemCount > 0) await Task.Delay(10, timeout.Token);
+            Assert.Equal(mixed ? new[] { RestorePpp, Save } :
+                [RestoreV6, RestorePpp, "no " + RouteDraft.InterceptCommand, fallback.RemoveCommand, Save], device.Commands);
+            Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, Path.GetFileName(path) + ".dns-*.json"));
+        }
+        finally { window.Close(); File.Delete(path); }
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public async Task Restore_point_recovers_only_the_last_changes_and_rolls_back_failed_return(bool existing, bool failed)
+    {
+        var device = new Device(First, dialUp: true, existing: existing, second: existing ? Second : null);
+        using var client = device.Client(Address);
+        var initial = device.Saved;
+        var draft = new RouteDraft(Address, initial);
+        await client.PrepareResolverAsync(draft, First, default, true);
+        var saved = await client.ApplyRoutesAsync(draft, null, default);
+        var strict = new RouteDraft(Address, saved);
+        var data = draft.CreateDnsRestorePoint(strict);
+        Assert.DoesNotContain("https://", System.Text.Encoding.UTF8.GetString(data));
+        Assert.False(new RouteDraft(new Uri("http://192.168.1.2"), saved).CanRestoreDns(data));
+        Assert.False(new RouteDraft(Address, saved + "\nother change").CanRestoreDns(data));
+        Assert.False(strict.CanRestoreDns("{"u8));
+        Assert.False(strict.CanRestoreDns(System.Text.Encoding.UTF8.GetBytes(
+            System.Text.Encoding.UTF8.GetString(data).Replace("ipcp name-servers", "shutdown"))));
+        Assert.True(strict.CanRestoreDns(data));
+        device.Commands.Clear();
+        var checks = device.Checks;
+        var status = await client.ReadDnsStatusAsync(strict, default);
+        strict.StageDnsReturn(status, data);
+        Assert.Empty(device.Commands);
+        Assert.True(strict.ReturningDns);
+        Assert.False(strict.AllowingProviderDns);
+        device.FailQuery = failed;
+        if (failed)
+        {
+            var error = await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(strict, null, default));
+            Assert.Equal(RouterError.ResolverRestored, error.Kind);
+            Assert.Equal(saved, device.Saved);
+            Assert.Equal(saved, device.Running);
+            Assert.DoesNotContain(Save, device.Commands);
+        }
+        else
+        {
+            Assert.Equal(initial, await client.ApplyRoutesAsync(strict, null, default));
+            Assert.Equal(!existing, device.Commands.Contains(First.RemoveCommand));
+        }
+        Assert.Equal(checks, device.Checks);
+    }
+
+    [Fact]
+    public void Restore_preserves_unrelated_routes_and_reinstates_bound_dns_without_touching_other_settings()
+    {
+        const string manual = "ip name-server 192.0.2.53 \"\" on PPPoE0";
+        var initial = DialUp + Baseline + "\n" + manual + "\n" + RouteDraft.InterceptCommand + "\n" + First.AddCommand;
+        var draft = new RouteDraft(Address, initial);
+        var plan = new ResolverPlan(draft, First, true);
+        var strict = initial.Replace("ipv6 name-servers auto", "ipcp no name-servers").Replace(manual + "\n", "");
+        var data = plan.MakeRestorePoint(draft, new RouteDraft(Address, strict));
+        const string route = "\nip route 203.0.113.0 255.255.255.0 PPPoE0";
+        var later = new RouteDraft(Address, strict + route);
+        var reverse = ResolverPlan.Restore(later, data);
+        Assert.Equal([manual, RestoreV6, RestorePpp], reverse.Steps.Select(s => s.Command));
+        var original = new RouterClient.ConfigurationState(later.Baseline);
+        Assert.True(reverse.Matches(initial + route, reverse.Steps.Count, original));
+        Assert.False(reverse.Matches(initial, reverse.Steps.Count, original));
+    }
+
+    [Fact]
+    public async Task Provider_return_requires_a_plain_server_and_does_not_fall_back_automatically()
+    {
+        var device = new Device(First, dialUp: true, existing: true);
+        using var client = device.Client(Address);
+        var draft = new RouteDraft(Address, device.Saved);
+        await client.PrepareResolverAsync(draft, First, default, true);
+        var saved = await client.ApplyRoutesAsync(draft, null, default);
+        device.Commands.Clear();
+        var strict = new RouteDraft(Address, saved);
+        var status = await client.ReadDnsStatusAsync(strict, default);
+        Assert.Equal(["PPPoE0"], status.ProviderInterfaces);
+        Assert.Throws<RouterException>(() => strict.StageDnsReturn(status, [], "Wireguard1"));
+        strict.StageDnsReturn(status, [], "PPPoE0");
+        Assert.Empty(device.Commands);
+        device.HideProvider = true;
+        var error = await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(strict, null, default));
+        Assert.Equal(RouterError.ResolverRestored, error.Kind);
+        Assert.Equal([RestorePpp, DisablePpp], device.Commands);
+        Assert.Equal(saved, device.Running);
+    }
+
+    [Fact]
+    public void Provider_choice_excludes_private_networks_and_tunnels_even_with_global_routes()
+    {
+        var draft = new RouteDraft(Address, """
+            interface Bridge0
+                security-level private
+                ip address dhcp
+                ip no name-servers
+            interface GigabitEthernet0/Vlan4
+                security-level public
+                ip address dhcp
+                ip no name-servers
+            interface PPPoE0
+                ip global 100
+                ip no name-servers
+            interface Wireguard1
+                ip global 2
+                ip no name-servers
+            interface OpenVPN1
+                ip global 5
+                openvpn no name-servers
+            """);
+        Assert.Equal(["interface GigabitEthernet0/Vlan4 ip name-servers", "interface PPPoE0 ip name-servers"],
+            new ExternalDnsPlan(draft).Provider.Select(c => c.Restore));
+    }
+
+    private sealed class Device(EncryptedResolver resolver, string fault = "", bool dialUp = false, bool existing = false,
+        EncryptedResolver? second = null, bool protectedTunnel = false) : HttpMessageHandler
+    {
+        private const string Tunnel = "interface Wireguard1\n    ip global 2\n    ip igmp upstream\nexit\n";
+        private readonly string tunnelConfig = protectedTunnel ? Tunnel : "";
+        private bool installed = existing, queried, intercept = protectedTunnel, pppDisabled, ipv6Disabled;
         public int Checks { get; private set; }
+        public bool FailQuery { get; set; }
+        public bool HideProvider { get; set; }
         public string Saved { get; private set; } = (dialUp ? DialUp : "") +
-            (existing ? Baseline.Replace("\n    route", "\n    " + resolver.Upstream + "\n    route") : Baseline);
+            (protectedTunnel ? Tunnel : "") + Config(existing, resolver, second, protectedTunnel);
+        private static string Config(bool installed, EncryptedResolver first, EncryptedResolver? other, bool intercept) =>
+            installed ? Baseline.Replace("\n    route", "\n    " + first.Upstream +
+                (other != null ? "\n    " + other.Upstream : "") +
+                (intercept ? "\n    intercept enable" : "") + "\n    route") : Baseline;
+
         public string Running => (dialUp ? DialUp.Replace("    ipv6 name-servers auto\n",
             (pppDisabled ? "    ipcp no name-servers\n" : "") + (ipv6Disabled ? "" : "    ipv6 name-servers auto\n")) : "")
-            + (installed ? Baseline.Replace("\n    route", "\n    " + resolver.Upstream + (intercept ? "\n    intercept enable" : "") + "\n    route") : Baseline)
+            + tunnelConfig + Config(installed, resolver, second, intercept)
             + (fault == "stale" || installed && fault == "other-edit" ? "\nforeign" : "");
         public List<string> Commands { get; } = [];
 
@@ -407,17 +683,17 @@ public class ResolverPlanTests
         {
             CheckResolver = (value, _) =>
             {
-                Assert.Equal(resolver.AddCommand, value.AddCommand);
+                Assert.Equal(second != null && Checks % 2 == 1 ? second.AddCommand : resolver.AddCommand, value.AddCommand);
                 Checks++;
-                return Task.FromResult(fault == "failed" || fault == "recheck" && Checks > 1 ?
+                return Task.FromResult(fault == "failed" || fault == "recheck" && Checks > 1 || fault == "second-failed" && Checks == 2 ?
                     new ResolverCheck("ResolverNetwork", null, null, 5) :
                     new ResolverCheck(null, "192.0.2.8", IPAddress.Parse("203.0.113.5"), 5));
             },
             QueryProxy = (ip, _) =>
             {
                 Assert.Equal(Address.Host, ip.ToString());
-                Assert.True(installed);
-                if (fault == "network") throw new IOException();
+                Assert.True(installed || dialUp && !pppDisabled);
+                if (fault == "network" || FailQuery) throw new IOException();
                 queried = true;
                 return Task.FromResult(IPAddress.Parse("203.0.113.5"));
             }
@@ -428,19 +704,27 @@ public class ResolverPlanTests
             if (fault == "unsupported") return new { message = "n/a" };
             int received = queried ? fault == "concurrent-query" ? 2 : 1 : 0;
             int forwarded = queried && fault != "cached" ? 1 : 0;
-            int plain = queried && fault == "plaintext" ? 1 : 0;
+            int plain = queried && (fault == "plaintext" || !installed || dialUp && !pppDisabled) ? 1 : 0;
             int secure = forwarded - plain;
             var text = $"Total incoming requests: {received}\nProxy requests sent: {forwarded}\nDNS Servers\n" +
                 "Ip Port R.Sent A.Rcvd NX.Rcvd\n";
             var source = fault == "changed-servers" && Checks > 1 ? "192.0.2.5" : "192.0.2.4";
-            if (!installed || fault == "plaintext" || dialUp && !pppDisabled) text += $"{source} 53 {plain} {plain} 0\n";
+            if (!installed || fault == "plaintext" || dialUp && !pppDisabled && !HideProvider) text += $"{source} 53 {plain} {plain} 0\n";
             var result = new Dictionary<string, object>();
             if (installed)
             {
-                text += $"127.0.0.1 40500 {secure} {secure} 0\n";
-                if (resolver.Url != null) result["proxy-https"] = new Dictionary<string, object>
+                if (second != null)
+                {
+                    int first = fault == "both-replied" ? secure : 0;
+                    text += $"127.0.0.1 40500 {first} {first} 0\n127.0.0.1 40501 {secure} {secure} 0\n";
+                    result["server-https"] = new[] {
+                        new { uri = (fault == "wrong-second" ? resolver : second).Url!.AbsoluteUri, format = "dnsm" },
+                        new { uri = resolver.Url!.AbsoluteUri, format = "dnsm" } };
+                }
+                else text += $"127.0.0.1 40500 {secure} {secure} 0\n";
+                if (second == null && resolver.Url != null) result["proxy-https"] = new Dictionary<string, object>
                     { ["server-https"] = new[] { new { uri = resolver.Url.AbsoluteUri, format = "dnsm" } } };
-                else result["proxy-tls"] = new Dictionary<string, object>
+                else if (resolver.Url == null) result["proxy-tls"] = new Dictionary<string, object>
                     { ["server-tls"] = new[] { new { address = "192.0.2.8", port = 853,
                         sni = fault == "wrong-server" ? "wrong.example" : resolver.Name } } };
             }
@@ -474,7 +758,7 @@ public class ResolverPlanTests
                             ipv6Disabled = fault != "rejected-v6";
                             if (fault == "lost-v6") throw new HttpRequestException();
                         }
-                        else if (command == Save) Saved = Running;
+                        else if (command == Save) { Saved = Running; queried = false; }
                         else Assert.Fail("Unexpected command.");
                     }
                     response.Content = JsonContent.Create(new { parse = new { status = new[] { new { status = "message" } } } });

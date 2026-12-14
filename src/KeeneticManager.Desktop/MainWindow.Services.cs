@@ -1,5 +1,5 @@
 using Avalonia.Controls;
-using Avalonia.Controls.Templates;
+using Avalonia.Controls.Primitives;
 using KeeneticManager.Core;
 using KeeneticManager.Core.Router;
 
@@ -49,11 +49,10 @@ public partial class MainWindow
         ? Path.Combine(addressFile + ".profiles", id.ToString("N")) : addressFile + ".profiles";
 
     private IEnumerable<string> AllServiceNames => CatalogNames.Concat(customProfiles.Keys.Order())
-        .Concat(draft?.ConfiguredServiceNames ?? []).Distinct();
+        .Concat(draft?.ConfiguredServiceNames ?? routingIndex?.Owners ?? []).Distinct();
 
     private void RefreshServiceNames()
     {
-
         try
         {
             customProfiles.Clear();
@@ -62,6 +61,7 @@ public partial class MainWindow
                     customProfiles.TryAdd(Path.GetFileNameWithoutExtension(path)[8..], path);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { customMessage = "ProfileStorageError"; }
+        RefreshCoverage();
         FilterServiceNames();
     }
 
@@ -70,7 +70,8 @@ public partial class MainWindow
         var current = CatalogService.SelectedItem as string;
         var query = CatalogSearch.Text?.Trim() ?? "";
         var names = AllServiceNames.Where(name =>
-            ServiceProfile.DisplayLabel(name).Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+            ServiceProfile.DisplayLabel(name).Contains(query, StringComparison.OrdinalIgnoreCase) &&
+            (CoverageFilter.SelectedIndex <= 0 || CoverageFilter.SelectedIndex == (int)CoverageOf(name))).ToArray();
         if (CatalogService.Items.Cast<string>().SequenceEqual(names)) return;
         CatalogService.ItemsSource = names;
         CatalogService.SelectedItem = current != null && names.Contains(current) ? current : names.FirstOrDefault();
@@ -106,7 +107,7 @@ public partial class MainWindow
                 File.Move(temp, path);
             }
             finally { File.Delete(temp); }
-            CatalogSearch.Text = "";
+            ResetCatalogFilters();
             RefreshServiceNames();
             CatalogService.SelectedItem = name;
             serviceProfile = profile;
@@ -134,17 +135,44 @@ public partial class MainWindow
         if (open) CustomName.Focus();
     }
 
+    private void ArrangeServices()
+    {
+        var size = ServicesPage.Bounds.Size;
+        var wide = size.Width >= 820;
+        Grid.SetColumn(ServicePane, wide ? 1 : 0);
+        Grid.SetRow(ServicePane, wide ? 0 : 1);
+        ServicePane.Margin = wide ? new(16, 0, 0, 0) : new(0, 12, 0, 0);
+        ServicePane.Width = wide ? Math.Clamp(size.Width * 0.3, 360, 420) : double.NaN;
+        ServicePane.MaxHeight = wide ? size.Height : double.PositiveInfinity;
+
+        // Высота плитки вместе с отступами. В узком окне оставляем место под сведения о сервисе.
+        const int rowHeight = 70;
+        var available = size.Deflate(CatalogPane.BorderThickness).Deflate(CatalogPane.Padding).Height -
+            CatalogHeader.DesiredSize.Height;
+        var rows = Math.Floor((wide ? available : available - 260) / rowHeight);
+        CatalogService.MaxHeight = Math.Max(wide ? 1 : 2, rows) * rowHeight;
+    }
+
     private void InitializeServices()
     {
+        ServicesPage.SizeChanged += (_, _) => ArrangeServices();
+        CatalogHeader.SizeChanged += (_, _) => ArrangeServices();
+        CatalogService.SizeChanged += (_, args) =>
+        {
+            if (CatalogService.ItemsPanelRoot is UniformGrid tiles)
+                tiles.Columns = Math.Max(1, (int)(args.NewSize.Width / 190));
+        };
         ServicesPageButton.Click += (_, _) => { RefreshServiceNames(); ShowPage("services"); };
         CreateService.Click += (_, _) => ShowServiceEditor(true);
         BackToServices.Click += (_, _) => ShowServiceEditor(false);
         RefreshTileTemplate();
+        CoverageFilter.SelectionChanged += (_, _) => FilterServiceNames();
         CatalogSearch.TextChanged += (_, _) => FilterServiceNames();
         CatalogService.ItemsSource = CatalogNames;
         CatalogService.SelectedIndex = 0;
         CatalogService.SelectionChanged += (_, _) =>
         {
+            ServiceDetailsScroll.ScrollToHome();
             serviceProfile = CatalogService.SelectedItem is string key ? catalogProfiles.GetValueOrDefault(key) : null;
             serviceMessage = null;
             RenderServices();
@@ -238,8 +266,12 @@ public partial class MainWindow
         RenderServices();
         try
         {
-            var profile = ServiceProfile.FromSavedProfile(name, await File.ReadAllTextAsync(path, request.Token));
-            if (!request.IsCancellationRequested && Equals(CatalogService.SelectedItem, name)) serviceProfile = profile;
+            var profile = ServiceProfile.FromSavedProfile(name, await LocalTextFile.ReadAsync(path, request.Token));
+            if (!request.IsCancellationRequested && Equals(CatalogService.SelectedItem, name))
+            {
+                serviceProfile = profile;
+                RefreshCoverage();
+            }
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
@@ -257,6 +289,7 @@ public partial class MainWindow
 
     private void RenderServices()
     {
+        if (currentPage == "services" && coverageReport != ServiceReport) RefreshCoverage();
         if (updatesInitialized)
         {
             CheckUpdates.IsEnabled = CanCheck;
@@ -269,12 +302,13 @@ public partial class MainWindow
         ServiceExitTitle.Text = T("OutboundInterface");
         CatalogDetails.Text = CatalogInfo;
         CatalogSearch.Watermark = T("CatalogSearchHint");
-        CatalogSearch.IsVisible = catalog != null || CatalogService.ItemCount > 4 || !string.IsNullOrEmpty(CatalogSearch.Text);
+        CatalogSearch.IsVisible = coverageReport != null || catalog != null || CatalogService.ItemCount > 4 || !string.IsNullOrEmpty(CatalogSearch.Text);
         CatalogSearch.IsEnabled = CatalogService.IsEnabled = !Observing && serviceRead == null;
         RefreshCatalog.IsEnabled = updateRequest == null && !Observing && serviceRead == null && commentRead == null;
         RefreshCatalog.Content = T(updateRequest != null || serviceRead != null ? "ServiceLoading" : catalog == null ? "GetCatalog" : "RefreshCatalog");
         LoadService.Content = T("LoadService");
         var name = CatalogService.SelectedItem as string;
+        RenderCoverage(name);
         CatalogHeading.Text = name == null ? T("ServiceNotFound") : ServiceProfile.DisplayLabel(name);
         LoadService.IsVisible = name != null && customProfiles.ContainsKey(name);
         LoadService.IsEnabled = !Observing && serviceRead == null && name != null && (CatalogNames.Contains(name) || customProfiles.ContainsKey(name));
@@ -326,23 +360,9 @@ public partial class MainWindow
         CatalogSummary.IsVisible = name != null && (serviceProfile != null || customProfiles.ContainsKey(name));
         StageService.IsEnabled = CanEditServices && serviceProfile != null && ServiceExit.SelectedItem != null;
         RenderServiceRefresh(configured);
-        ServiceStatus.Text = serviceMessage == null ? connected ? "" : T("ServiceNeedsRouter") :
+        ServiceActions.IsVisible = StageService.IsVisible || SyncService.IsVisible || DisableService.IsVisible || OptimizeServices.IsVisible;
+        ServiceStatus.Text = serviceMessage == null ? connected || coverageReport == null ? "" : T("ServiceNeedsRouter") :
             string.Format(culture, T(serviceMessage), conflictingNetwork);
-    }
-
-    private void RefreshTileTemplate()
-    {
-        CatalogService.ItemTemplate = new FuncDataTemplate<string>((name, _) =>
-        {
-            if (name == null) return null;
-            var title = ServiceProfile.DisplayLabel(name);
-            var tile = new StackPanel { Spacing = 2 };
-            tile.Children.Add(new TextBlock { Text = title, FontWeight = Avalonia.Media.FontWeight.SemiBold,
-                TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis });
-            tile.Children.Add(new TextBlock { Text = ServiceProfile.IsCatalogId(name) ? "RockBlack" : T("LocalProfile"),
-                FontSize = 12, Opacity = 0.78 });
-            ToolTip.SetTip(tile, title);
-            return tile;
-        });
+        ServiceStatus.IsVisible = !string.IsNullOrEmpty(ServiceStatus.Text);
     }
 }
