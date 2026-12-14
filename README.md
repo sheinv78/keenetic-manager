@@ -65,7 +65,11 @@ In **Services**, choose **Download catalog** and search by service name. The app
 
 In **Routes**, group **By service** to see assignments from router comments even offline. For unassigned routes, a loaded catalog shows full and partial matches separately. A shared route can appear in several groups. Selecting it affects the entire route and adds it to the plan once.
 
-To define your own service, choose **Create an IPv4 profile**, enter a name and list one network or host per line. Saved profiles are available on this computer after restart. With the router connected, choose an interface and select **Add routes to plan**.
+Under **Services**, expand **Build a service**. Enter a name using letters A–Z, digits, hyphens or underscores. Enter domain names and IPv4 addresses or CIDR networks in separate fields, one item per line. Either list can be empty. Use exact hostnames without wildcards, schemes or paths. Each preview supports up to 100 distinct domains.
+
+Choose **Check and preview networks**. DNS lookups use the computer’s resolver even for a remote router. The preview lists each address with its domain names and identifies addresses covered by manual entries. Uncheck unwanted addresses, keeping at least one per domain. To remove an address covered by a manual network, edit the network itself. Repeat the preview after editing the inputs.
+
+Choose **Save profile** to store the snapshot locally. To change the router, select an interface and choose **Add routes to plan**. Each route affects all sites sharing the address. Loading a saved profile does not repeat DNS queries. To check for new addresses, load the profile, choose **Use as a template** and preview it under a new name. The original profile and its routes remain in place.
 
 To disable a service, select the same service and interface and choose **Plan to disable**. The app uses the assignments on the router, so you can do this without downloading the list again. The page shows the current and planned route counts. Shared networks retain their other owners. When one service's network sits inside another's, the more specific rule lets you disable the broader range independently.
 

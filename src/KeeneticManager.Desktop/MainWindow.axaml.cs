@@ -43,9 +43,12 @@ public partial class MainWindow : Window
     }
 
     internal MainWindow(string addressFile, Func<Uri, RouterClient>? createClient = null, IReconnectStore? reconnectStore = null,
-        Func<CancellationToken, Task<RockBlackCatalog>>? downloadCatalog = null)
+        Func<CancellationToken, Task<RockBlackCatalog>>? downloadCatalog = null,
+        Func<string, CancellationToken, Task<System.Net.IPAddress[]>>? resolveDomain = null)
     {
         this.addressFile = addressFile;
+        this.resolveDomain = resolveDomain ?? ((domain, token) => System.Net.Dns.GetHostAddressesAsync(
+            domain + ".", System.Net.Sockets.AddressFamily.InterNetwork, token));
         this.downloadCatalog = downloadCatalog ?? RockBlackCatalog.DownloadAsync;
         this.reconnectStore = reconnectStore;
         this.createClient = createClient ?? (address => new RouterClient(address));
@@ -117,6 +120,7 @@ public partial class MainWindow : Window
             activeRead?.Cancel();
             groupingRead?.Cancel();
             serviceRead?.Cancel();
+            previewRequest?.Cancel();
             rangeRead?.Cancel();
             registryRead?.Cancel();
             commentRead?.Cancel();
@@ -324,7 +328,11 @@ public partial class MainWindow : Window
 
     private void ShowPage(string page)
     {
-        if (page != "services") serviceRead?.Cancel();
+        if (page != "services")
+        {
+            serviceRead?.Cancel();
+            previewRequest?.Cancel();
+        }
         if (page != "routes")
         {
             ResetRanges();

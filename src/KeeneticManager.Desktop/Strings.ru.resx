@@ -127,8 +127,8 @@
   <data name="ServicePresent"><value>Маршруты уже настроены или добавлены в план.</value></data>
   <data name="ServiceConflict"><value>Конфликт с маршрутом {0}. Проверьте его в таблице и плане. Добавлено маршрутов: 0.</value></data>
   <data name="CustomSourceHint"><value>Список сетей хранится в локальном профиле. Отключение использует привязки из конфигурации роутера.</value></data>
-  <data name="CustomService"><value>Создать свой IPv4-профиль</value></data>
-  <data name="CustomServiceHint"><value>Введите имя из латинских букв, цифр, дефисов или подчёркиваний. Укажите по одной IPv4-сети или адресу на строку.</value></data>
+  <data name="CustomService"><value>Собрать сервис</value></data>
+  <data name="CustomServiceHint"><value>Введите имя из латинских букв, цифр, дефисов или подчёркиваний. Добавьте домены, IPv4-сети или оба списка.</value></data>
   <data name="ProfileName"><value>Имя сервиса</value></data>
   <data name="SaveCustomService"><value>Сохранить профиль</value></data>
   <data name="ProfileStorageError"><value>Не удалось прочитать или сохранить файл профиля.</value></data>
@@ -310,4 +310,17 @@
   <data name="RouterSaved"><value>Профиль сохранён. Для входа нажмите «Подключиться».</value></data>
   <data name="NamedRouterDescription"><value>Для смены адреса или пользователя сохраните профиль заново. Текущее подключение показано слева.</value></data>
   <data name="SaveProfileFirst"><value>Сохраните изменения профиля или выберите ручное подключение.</value></data>
+  <data name="ServiceDomains"><value>Домены по одному на строку, без ссылок и масок</value></data>
+  <data name="ServiceNetworks"><value>IPv4-адреса и сети CIDR по одному на строку</value></data>
+  <data name="ResolutionHint"><value>Проверка отправит доменные имена в DNS этого компьютера. Адреса могут меняться и использоваться другими сайтами. Проверьте список перед сохранением. Автоматического обновления нет.</value></data>
+  <data name="PreviewService"><value>Проверить и показать сети</value></data>
+  <data name="CopyServiceInputs"><value>Взять за основу нового сервиса</value></data>
+  <data name="InvalidServiceInput"><value>Проверьте имя, домены и IPv4-сети. Укажите хотя бы одну сеть или домен. Допускается до 100 разных доменов.</value></data>
+  <data name="ManualNetwork"><value>введено вручную</value></data>
+  <data name="DnsNoAddress"><value>нет подходящего IPv4-адреса</value></data>
+  <data name="CoveredManually"><value>входит в ручную сеть</value></data>
+  <data name="ResolvingDomains"><value>Проверяем адреса…</value></data>
+  <data name="IncompleteDns"><value>Для каждого домена нужен хотя бы один выбранный IPv4-адрес. Проверьте список или повторите запрос.</value></data>
+  <data name="PreviewCount"><value>Доменов — {0}, сетей после удаления повторов — {1}</value></data>
+  <data name="PrivateAddressHint"><value>Проверьте адрес локальной сети или роутера</value></data>
 </root>

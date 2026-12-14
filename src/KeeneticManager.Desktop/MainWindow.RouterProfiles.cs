@@ -186,7 +186,8 @@ public partial class MainWindow
         serviceRead?.Cancel();
         serviceProfile = null;
         customMessage = serviceMessage = null;
-        CustomName.Text = CustomNetworks.Text = CatalogSearch.Text = "";
+        InvalidateServicePreview();
+        CustomName.Text = CustomNetworks.Text = CustomDomains.Text = CatalogSearch.Text = "";
         ServiceExit.SelectedIndex = -1;
         CatalogService.SelectedIndex = -1;
         RefreshServiceNames();

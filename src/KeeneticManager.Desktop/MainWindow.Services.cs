@@ -66,10 +66,17 @@ public partial class MainWindow
     private void CreateCustomProfile()
     {
         var name = CustomName.Text?.Trim() ?? "";
-        var content = CustomNetworks.Text ?? "";
+        if (previewRequest != null) return;
         try
         {
-            var profile = ServiceProfile.FromNetworks(name, content);
+            var content = CustomNetworks.Text ?? "";
+            if (!string.IsNullOrWhiteSpace(CustomDomains.Text))
+            {
+                if (previewProfile?.Snapshot == null) return;
+                content = previewProfile.Snapshot.Serialize();
+            }
+            else if (content.TrimStart().StartsWith('{')) throw new InvalidDataException();
+            var profile = ServiceProfile.FromSavedProfile(name, content);
             RefreshServiceNames();
             if (AllServiceNames.Contains(name, StringComparer.OrdinalIgnoreCase))
             {
@@ -91,7 +98,7 @@ public partial class MainWindow
             CatalogService.SelectedItem = name;
             serviceProfile = profile;
             customMessage = null;
-            CustomName.Text = CustomNetworks.Text = "";
+            CustomName.Text = CustomNetworks.Text = CustomDomains.Text = "";
             CustomServiceEditor.IsExpanded = false;
         }
         catch (InvalidDataException) { customMessage = "ProfileInvalid"; }
@@ -104,7 +111,7 @@ public partial class MainWindow
         ServicesPageButton.Click += (_, _) => { RefreshServiceNames(); ShowPage("services"); };
         CatalogService.ItemTemplate = new FuncDataTemplate<string>((name, _) => new TextBlock
         {
-            Text = ServiceProfile.IsCatalogId(name) ? ServiceProfile.DisplayLabel(name) + " · RockBlack" : name
+            Text = name != null && ServiceProfile.IsCatalogId(name) ? ServiceProfile.DisplayLabel(name) + " · RockBlack" : name
         });
         CatalogSearch.TextChanged += (_, _) => FilterServiceNames();
         CatalogService.ItemsSource = CatalogNames;
@@ -118,6 +125,7 @@ public partial class MainWindow
         ServiceExit.SelectionChanged += (_, _) => { serviceMessage = null; RenderServices(); };
         LoadService.Click += async (_, _) => await LoadServiceAsync();
         RefreshCatalog.Click += async (_, _) => await LoadServiceAsync(refreshCatalog: true);
+        InitializeServiceBuilder();
         SaveCustomService.Click += (_, _) => CreateCustomProfile();
         AdoptService.Click += (_, _) =>
         {
@@ -201,7 +209,7 @@ public partial class MainWindow
         {
             if (!refreshCatalog && customProfiles.TryGetValue(name, out var path))
             {
-                var profile = ServiceProfile.FromNetworks(name, await File.ReadAllTextAsync(path, request.Token));
+                var profile = ServiceProfile.FromSavedProfile(name, await File.ReadAllTextAsync(path, request.Token));
                 if (!request.IsCancellationRequested && Equals(CatalogService.SelectedItem, name)) serviceProfile = profile;
             }
             else
@@ -234,7 +242,7 @@ public partial class MainWindow
         CatalogDetails.Text = CatalogInfo;
         CatalogSearch.Watermark = T("CatalogSearchHint");
         CatalogSearch.IsVisible = catalog != null;
-        CatalogSearch.IsEnabled = CatalogService.IsEnabled = SaveCustomService.IsEnabled = serviceRead == null;
+        CatalogSearch.IsEnabled = CatalogService.IsEnabled = serviceRead == null;
         RefreshCatalog.IsEnabled = serviceRead == null && commentRead == null;
         RefreshCatalog.Content = T(serviceRead != null ? "ServiceLoading" : catalog == null ? "GetCatalog" : "RefreshCatalog");
         LoadService.Content = T("LoadService");
@@ -255,6 +263,7 @@ public partial class MainWindow
         CustomName.Watermark = T("ProfileName");
         CustomNetworks.Watermark = "192.0.2.0/24";
         SaveCustomService.Content = T("SaveCustomService");
+        RenderServiceBuilder();
         CustomStatus.Text = customMessage == null ? "" : T(customMessage);
         bool showCounts = currentPage == "services" && draft != null && name != null && ServiceExit.SelectedItem is string;
         int configured = 0, planned = 0;

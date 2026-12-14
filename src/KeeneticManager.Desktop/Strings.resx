@@ -127,8 +127,8 @@
   <data name="ServicePresent"><value>The routes are already configured or staged.</value></data>
   <data name="ServiceConflict"><value>Conflict with route {0}. Check the routing table and plan. Routes added: 0.</value></data>
   <data name="CustomSourceHint"><value>Networks come from a local profile. Disabling uses the ownership recorded on the router.</value></data>
-  <data name="CustomService"><value>Create an IPv4 profile</value></data>
-  <data name="CustomServiceHint"><value>Use letters A–Z, digits, hyphens or underscores for the name. Enter one IPv4 network or host per line.</value></data>
+  <data name="CustomService"><value>Build a service</value></data>
+  <data name="CustomServiceHint"><value>Use letters A–Z, digits, hyphens or underscores for the name. Enter domains, IPv4 networks or both.</value></data>
   <data name="ProfileName"><value>Service name</value></data>
   <data name="SaveCustomService"><value>Save profile</value></data>
   <data name="ProfileStorageError"><value>Could not read or save the profile file.</value></data>
@@ -310,4 +310,17 @@
   <data name="RouterSaved"><value>Profile saved. Choose Connect to sign in.</value></data>
   <data name="NamedRouterDescription"><value>Save the profile again after editing the address or username. The sidebar shows the current connection.</value></data>
   <data name="SaveProfileFirst"><value>Save the profile changes or select manual connection.</value></data>
+  <data name="ServiceDomains"><value>Domain names, one per line, without URLs or wildcards</value></data>
+  <data name="ServiceNetworks"><value>IPv4 addresses and CIDR networks, one per line</value></data>
+  <data name="ResolutionHint"><value>Preview sends domain names to this computer’s DNS resolver. Addresses can change or be shared with other sites. Review the list before saving. It will not update automatically.</value></data>
+  <data name="PreviewService"><value>Check and preview networks</value></data>
+  <data name="CopyServiceInputs"><value>Use as a template</value></data>
+  <data name="InvalidServiceInput"><value>Check the name, domains and IPv4 networks. Enter at least one network or domain. Up to 100 distinct domains are supported.</value></data>
+  <data name="ManualNetwork"><value>manual entry</value></data>
+  <data name="DnsNoAddress"><value>no usable IPv4 address</value></data>
+  <data name="CoveredManually"><value>covered by a manual network</value></data>
+  <data name="ResolvingDomains"><value>Checking addresses…</value></data>
+  <data name="IncompleteDns"><value>Select at least one IPv4 address per domain. Review the list or retry the lookup.</value></data>
+  <data name="PreviewCount"><value>Domains: {0} · Unique networks: {1}</value></data>
+  <data name="PrivateAddressHint"><value>Check this local network or router address</value></data>
 </root>

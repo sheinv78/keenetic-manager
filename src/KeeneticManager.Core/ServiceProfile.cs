@@ -11,6 +11,7 @@ public sealed class ServiceProfile
     public string Name { get; }
     public string DisplayName => DisplayLabel(Name);
     public IReadOnlyList<string> Domains { get; private init; } = [];
+    public CustomServiceSnapshot? Snapshot { get; private init; }
     public bool IsCatalog => IsCatalogId(Name);
 
     // Точка запрещена в пользовательских именах. Экранируем также разделитель владельцев «+».
@@ -65,9 +66,24 @@ public sealed class ServiceProfile
         return Create(name, content, networks, domains);
     }
 
+    public static ServiceProfile FromSavedProfile(string name, string content)
+    {
+        var snapshot = CustomServiceSnapshot.Read(content);
+        var addresses = snapshot.Answers.SelectMany(answer => answer.Addresses);
+        var profile = FromNetworks(name, snapshot.Networks + "\n" + string.Join('\n', addresses));
+        return new ServiceProfile(name, content, profile.Networks)
+        {
+            Snapshot = snapshot,
+            Domains = Array.AsReadOnly(snapshot.Answers.Select(answer => answer.Domain).ToArray())
+        };
+    }
+
+    public static bool ValidCustomName(string name) =>
+        IsValidName(name) && !LegacyCatalogNames.Contains(name, StringComparer.OrdinalIgnoreCase);
+
     public static ServiceProfile FromNetworks(string name, string content)
     {
-        if (!IsValidName(name) || LegacyCatalogNames.Contains(name, StringComparer.OrdinalIgnoreCase))
+        if (!ValidCustomName(name))
             throw new InvalidDataException("Invalid custom service name.");
         var networks = new HashSet<IPNetwork>();
         using var reader = new StringReader(content);
