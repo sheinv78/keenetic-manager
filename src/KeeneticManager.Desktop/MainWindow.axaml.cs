@@ -34,7 +34,6 @@ public partial class MainWindow : Window
     private string? connectionMessage;
     private string? snapshotMessage;
     private string? configurationText;
-    private bool configurationVisible;
     private DateTimeOffset? snapshotTime;
     private string currentPage = "router";
 
@@ -95,12 +94,6 @@ public partial class MainWindow : Window
             if (MatchChoice.SelectedItem is string label) CommentInput.Text = label;
         };
         InitializeVpn();
-        ShowConfiguration.Click += (_, _) =>
-        {
-            configurationVisible = !configurationVisible;
-            ConfigurationText.Text = configurationVisible ? configurationText : "";
-            Translate();
-        };
         ExportConfiguration.Click += async (_, _) => await ExportConfigurationAsync();
         ConnectButton.Click += async (_, _) => await ConnectAsync();
         RefreshRouter.Click += async (_, _) => await RefreshRouterAsync();
@@ -258,11 +251,7 @@ public partial class MainWindow : Window
         RouterPageButton.Content = T("Router");
         RoutesPageButton.Content = T("Heading");
         ConfigurationPageButton.Content = T("Configuration");
-        ShowConfiguration.Content = T(configurationVisible ? "HideConfiguration" : "ShowConfiguration");
-        ShowConfiguration.IsEnabled = configurationText != null;
-        ExportConfiguration.Content = T("ExportConfiguration");
-        ExportConfiguration.IsEnabled = configurationText != null;
-        ConfigurationHint.Text = T("ConfigurationHint");
+        RenderConfiguration();
         UpdateTransportHint();
         RenderRouterProfiles();
         RemoteMode.Content = T("RemoteMode");
@@ -354,7 +343,6 @@ public partial class MainWindow : Window
             var text = reader.ReadToEnd();
             return (text, new RouteDraft(null, text));
         });
-        configurationText = text;
         ResetRouteSession();
         fileCommentPlan = filePlan;
         var loaded = filePlan.Report;
@@ -363,8 +351,7 @@ public partial class MainWindow : Window
         activeRouter = null;
         SwitchServiceWorkspace(null);
         connectionMessage = null;
-        configurationVisible = false;
-        ConfigurationText.Text = "";
+        configurationText = text;
         snapshotTime = DateTimeOffset.Now;
         report = loaded;
         repeatCount = loaded.Routes.Count(r => r.FirstOccurrence.HasValue);
@@ -374,7 +361,7 @@ public partial class MainWindow : Window
         Duplicates.IsChecked = false;
         snapshotMessage = "FromFile";
         RouteTabs.SelectedIndex = 0;
-        ShowPage("routes");
+        if (currentPage != "configuration") ShowPage("routes");
         Translate();
     }
 
@@ -435,6 +422,7 @@ public partial class MainWindow : Window
         if (page == "routes" && routeAnalysis != null) RenderRouteAnalysis();
         if (page == "routes" && RouteTabs.SelectedIndex == 2) RenderAnalysis();
         ConfigurationPage.IsVisible = page == "configuration";
+        RenderConfiguration();
         PlanPage.IsVisible = page == "plan";
         Heading.Text = PageTitle(page);
     }
@@ -692,6 +680,16 @@ public partial class MainWindow : Window
         activeRouter = null;
         SwitchServiceWorkspace(SelectedRouter);
         UpdateReadProgress();
+    }
+
+    private void RenderConfiguration()
+    {
+        var available = configurationText != null;
+        ExportConfiguration.Content = T("ExportConfiguration");
+        ExportConfiguration.IsVisible = available;
+        ConfigurationHint.Text = T(available ? "ConfigurationHint" : "NoConfiguration");
+        ConfigurationText.IsVisible = available;
+        ConfigurationText.Text = currentPage == "configuration" ? configurationText ?? "" : "";
     }
 
     private async Task ExportConfigurationAsync()

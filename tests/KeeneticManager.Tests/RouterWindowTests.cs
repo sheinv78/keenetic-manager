@@ -37,10 +37,22 @@ public class RouterWindowTests
             Assert.False(Find<Grid>("RouterPicker").IsVisible);
             Assert.False(Find<StackPanel>("RouterEditor").IsVisible);
             Assert.True(Find<Button>("FindButton").IsVisible);
+            Click("ConfigurationPageButton");
+            var configuration = Find<TextBox>("ConfigurationText");
+            Assert.False(configuration.IsVisible);
+            Assert.False(Find<Button>("ExportConfiguration").IsVisible);
+            Assert.Contains("Подключитесь", Find<TextBlock>("ConfigurationHint").Text);
+            Click("RouterPageButton");
             password.Text = "example";
             Click("ConnectButton");
             await WaitForCompletion(Find<Button>("ConnectButton"), timeout.Token);
+            Click("ConfigurationPageButton");
+            Assert.True(configuration.IsVisible);
+            Assert.True(configuration.IsReadOnly);
+            Assert.True(Find<Button>("ExportConfiguration").IsVisible);
+            Assert.Equal("ip route default ISP\n", configuration.Text!.ReplaceLineEndings("\n"));
             Click("RouterPageButton");
+            Assert.Empty(configuration.Text!);
             window.UpdateLayout();
             Assert.False(form.IsVisible);
             Assert.True(summary.IsVisible);
@@ -63,6 +75,9 @@ public class RouterWindowTests
             await WaitForCompletion(Find<Button>("RefreshRouter"), timeout.Token);
             Assert.True(Find<ScrollViewer>("RouterPage").IsVisible);
             Assert.Equal("2", Find<TextBlock>("SessionCount").Text);
+            Click("ConfigurationPageButton");
+            Assert.Equal("ip route default ISP\nip route default ISP\n", configuration.Text!.ReplaceLineEndings("\n"));
+            Click("RouterPageButton");
             Assert.Equal(["/auth", "/ci/startup-config.txt", "/ci/startup-config.txt"], device.Requests);
             window.Width = 720;
             window.Height = 440;
@@ -71,6 +86,10 @@ public class RouterWindowTests
             Click("DisconnectButton");
             Assert.False(summary.IsVisible);
             Assert.True(form.IsVisible);
+            Click("ConfigurationPageButton");
+            Assert.Empty(configuration.Text!);
+            Assert.False(configuration.IsVisible);
+            Assert.False(Find<Button>("ExportConfiguration").IsVisible);
         }
         finally { window.Close(); File.Delete(path); File.Delete(path + ".language"); }
     }
@@ -169,7 +188,7 @@ public class RouterWindowTests
             Assert.Equal(address, await File.ReadAllTextAsync(settings, timeout.Token));
             Assert.Equal("", window.FindControl<TextBox>("Password")!.Text);
             Assert.Equal("", window.FindControl<TextBox>("ConfigurationText")!.Text);
-            window.FindControl<Button>("ShowConfiguration")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            window.FindControl<Button>("ConfigurationPageButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.Contains("ip route", window.FindControl<TextBox>("ConfigurationText")!.Text);
 
             window.FindControl<Button>("RouterPageButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -181,6 +200,9 @@ public class RouterWindowTests
             Assert.False(progress.IsVisible);
             Assert.Equal(1, window.ConfiguredRouteCount());
             Assert.Equal(address, await File.ReadAllTextAsync(settings, timeout.Token));
+            window.FindControl<Button>("ConfigurationPageButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Empty(window.FindControl<TextBox>("ConfigurationText")!.Text!);
+            Assert.False(window.FindControl<Button>("ExportConfiguration")!.IsVisible);
             await server.WaitAsync(timeout.Token);
         }
         finally

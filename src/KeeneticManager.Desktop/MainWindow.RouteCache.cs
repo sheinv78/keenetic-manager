@@ -54,9 +54,6 @@ public partial class MainWindow
             ResetRouteSession();
             ResetRanges();
             ResetComments();
-            configurationText = null;
-            configurationVisible = false;
-            ConfigurationText.Text = "";
             offlineCachePath = path;
             fileName = endpoint!.GetLeftPart(UriPartial.Authority);
             snapshotMessage = "FromRouteCache";

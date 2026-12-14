@@ -74,8 +74,6 @@ public partial class MainWindow
     private void SetRouterSnapshot(RouteDraft snapshot, string configuration)
     {
         configurationText = configuration;
-        configurationVisible = false;
-        ConfigurationText.Text = "";
         snapshotTime = DateTimeOffset.Now;
         report = snapshot.Report;
         draft = snapshot;

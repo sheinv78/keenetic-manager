@@ -245,6 +245,7 @@ public partial class MainWindow
         session = null;
         draft = null;
         fileCommentPlan = null;
+        configurationText = null;
         duplicatePreviews.Clear();
         ShowAllRouteExits.IsChecked = ShowAllServiceExits.IsChecked = false;
         RefreshExitPickers();
@@ -460,8 +461,6 @@ public partial class MainWindow
             ResetRanges();
             ResetComments();
             configurationText = saved;
-            configurationVisible = false;
-            ConfigurationText.Text = "";
             snapshotTime = DateTimeOffset.Now;
             report = loaded;
             SaveRouteCache();
@@ -512,6 +511,7 @@ public partial class MainWindow
             session.Dispose();
             session = null;
             draft.Undo(0);
+            configurationText = null;
             connected = false;
             ResetActiveRoutes();
             if (activeRouter == null && !remoteSession && (importedName == null || ex.Kind == RouterError.AuthenticationFailed)) await ForgetConnectionAsync();

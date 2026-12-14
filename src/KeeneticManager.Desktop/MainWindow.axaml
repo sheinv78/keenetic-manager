@@ -972,13 +972,14 @@
         </TabControl>
       </Grid>
       <Grid Grid.Row="1" Name="ConfigurationPage" IsVisible="False" RowDefinitions="Auto,*">
-        <WrapPanel Margin="0,0,0,12">
-          <Button Name="OpenFile"/>
-          <Button Name="ShowConfiguration"/>
-          <Button Name="ExportConfiguration"/>
-          <TextBlock Name="ConfigurationHint" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="#52666B"/>
-        </WrapPanel>
-        <TextBox Grid.Row="1" Name="ConfigurationText" IsReadOnly="True" AcceptsReturn="True"
+        <StackPanel Spacing="8" Margin="0,0,0,12">
+          <WrapPanel>
+            <Button Name="OpenFile" Margin="0,0,8,0"/>
+            <Button Name="ExportConfiguration"/>
+          </WrapPanel>
+          <TextBlock Name="ConfigurationHint" TextWrapping="Wrap" Foreground="#52666B"/>
+        </StackPanel>
+        <TextBox Grid.Row="1" Name="ConfigurationText" IsReadOnly="True" IsUndoEnabled="False" AcceptsReturn="True"
                  TextWrapping="NoWrap" FontFamily="monospace"
                  ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto"/>
       </Grid>

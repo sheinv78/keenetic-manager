@@ -91,7 +91,7 @@ Route tables, analysis, change descriptions and the DNS observation device list 
 
 Edits support global routes with one rule per network and an outgoing interface declared in the snapshot. Moving a route preserves supported flags and a simple comment. Deleting a row removes the rule for its entire range, including any services that share it.
 
-Open **Configuration** to view or export the snapshot. The raw configuration can contain secrets and is hidden until you choose to show it. Local files can be inspected offline. Nested commands and IPv6 routes appear in the raw configuration.
+Open **Configuration** to see the latest router snapshot or a local file immediately. You can export the text, which may contain passwords and VPN keys. Local files can be inspected offline. Nested commands and IPv6 routes appear in the raw configuration.
 
 ## Route a service through an interface
 

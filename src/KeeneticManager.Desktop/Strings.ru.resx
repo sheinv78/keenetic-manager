@@ -67,8 +67,7 @@
   <data name="NoCandidates"><value>Адреса не найдены. Введите адрес вручную.</value></data>
   <data name="SearchError"><value>Не удалось проверить сетевые интерфейсы. Введите адрес вручную.</value></data>
   <data name="Configuration"><value>Конфигурация</value></data>
-  <data name="ShowConfiguration"><value>Показать конфигурацию</value></data>
-  <data name="HideConfiguration"><value>Скрыть конфигурацию</value></data>
+  <data name="NoConfiguration"><value>Подключитесь к роутеру или откройте файл конфигурации.</value></data>
   <data name="ConfigurationHint"><value>Конфигурация может содержать пароли и ключи VPN.</value></data>
   <data name="HttpWarning"><value>HTTP без шифрования. Используйте только в доверенной сети.</value></data>
   <data name="ExportConfiguration"><value>Экспортировать конфигурацию…</value></data>

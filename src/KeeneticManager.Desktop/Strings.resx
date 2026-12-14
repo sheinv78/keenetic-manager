@@ -67,8 +67,7 @@
   <data name="NoCandidates"><value>No addresses found. Enter the address manually.</value></data>
   <data name="SearchError"><value>Could not inspect network interfaces. Enter the address manually.</value></data>
   <data name="Configuration"><value>Configuration</value></data>
-  <data name="ShowConfiguration"><value>Show configuration</value></data>
-  <data name="HideConfiguration"><value>Hide configuration</value></data>
+  <data name="NoConfiguration"><value>Connect to a router or open a configuration file.</value></data>
   <data name="ConfigurationHint"><value>The configuration may contain passwords and VPN keys.</value></data>
   <data name="HttpWarning"><value>Unencrypted HTTP. Use only on a trusted network.</value></data>
   <data name="ExportConfiguration"><value>Export configuration…</value></data>
