@@ -85,7 +85,7 @@ public sealed record AdjacentRouteReport(IReadOnlyList<RouteMerge> Rows, int Ski
         var b = right.Sources[0].Fields;
         if (a.Exit != b.Exit) return MergeReason.ExitMismatch;
         if (a.Options != b.Options) return MergeReason.OptionMismatch;
-        if (a.Comment.StartsWith("KM:", StringComparison.Ordinal) || b.Comment.StartsWith("KM:", StringComparison.Ordinal))
+        if (ServiceOwnership.IsManaged(a.Comment) || ServiceOwnership.IsManaged(b.Comment))
             return MergeReason.ManagedRoute;
         if (a.Comment != b.Comment) return MergeReason.MergeLabelMismatch;
         if (policy != null) return MergeReason.PolicyScope;

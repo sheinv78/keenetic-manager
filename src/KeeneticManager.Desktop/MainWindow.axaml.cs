@@ -623,7 +623,10 @@ public partial class MainWindow : Window
         UpdateServiceGrouping();
         var term = Search.Text?.Trim() ?? "";
         var rows = report?.Routes;
-        if (rows is not null && (term.Length > 0 || Duplicates.IsChecked == true))
+        if (rows is not null && ServiceAddress() is { } address)
+            rows = rows.Where(route => (Duplicates.IsChecked != true || route.FirstOccurrence.HasValue) &&
+                System.Net.IPNetwork.Parse(route.Network).Contains(address)).ToArray();
+        else if (rows is not null && (term.Length > 0 || Duplicates.IsChecked == true))
             rows = rows.Where(r => (Duplicates.IsChecked != true || r.FirstOccurrence.HasValue) &&
                 (r.Network.Contains(term, StringComparison.OrdinalIgnoreCase) ||
                  r.Parameters.Contains(term, StringComparison.OrdinalIgnoreCase) ||

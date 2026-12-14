@@ -15,6 +15,7 @@ public sealed partial class RouterClient
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         try
         {
+            var rebuild = draft.Rebuild;
             var cleanup = draft.Cleanup;
             var merge = draft.Merge;
             List<ActiveRoute>? expectedPaths = null;
@@ -33,6 +34,13 @@ public sealed partial class RouterClient
                 if (!report.Rows.Any(row => row.Reason == MergeReason.MergeCandidate && row.Network == merge.Network &&
                     row.Gateway == merge.Gateway && row.Metric == merge.Metric && row.Sources.SequenceEqual(merge.Sources)))
                     throw Changed();
+            }
+
+            if (rebuild != null)
+            {
+                var current = await ReadActiveRoutesAsync(deadline.Token);
+                VerifyPaths(rebuild.Active, current);
+                expectedPaths = current.ToList();
             }
 
             if (cleanup != null)
@@ -109,7 +117,23 @@ public sealed partial class RouterClient
                         await VerifyMergedPathAsync(merge, expectedPaths, deadline.Token);
                     }
                 }
-                if (cleanup == null && (i + 1) % 16 == 0 && i + 1 < changes.Length && !expected.Matches(await ReadRunningAsync(deadline.Token)))
+                if (rebuild != null)
+                {
+                    // Не удаляем исходные правила, пока не подтверждены новое покрытие и точная подпись.
+                    if (!expected.Matches(await ReadRunningAsync(deadline.Token))) throw Changed();
+                    var active = await ReadActiveRoutesAsync(deadline.Token);
+                    if (change.AddCommand != null)
+                    {
+                        var network = change.Route.Network;
+                        var paths = active.Where(path => path.Network == network).ToArray();
+                        if (paths.Length != 1 || paths[0].Exit != rebuild.Target || paths[0].Metric == null ||
+                            rebuild.ExpectedPaths.TryGetValue(network, out var prior) && prior != paths[0])
+                            throw Changed();
+                        expectedPaths!.Add(paths[0]);
+                    }
+                    VerifyPaths(expectedPaths!, active);
+                }
+                if (rebuild == null && cleanup == null && (i + 1) % 16 == 0 && i + 1 < changes.Length && !expected.Matches(await ReadRunningAsync(deadline.Token)))
                     throw Changed();
             }
             deadline.CancelAfter(timeout);
@@ -119,7 +143,7 @@ public sealed partial class RouterClient
                 !MatchesResult(await ReadRunningAsync(deadline.Token)))
                 throw Changed();
             if (merge != null) await VerifyMergedPathAsync(merge, expectedPaths!, deadline.Token);
-            if (cleanup != null) VerifyPaths(expectedPaths!, await ReadActiveRoutesAsync(deadline.Token));
+            if (cleanup != null || rebuild != null) VerifyPaths(expectedPaths!, await ReadActiveRoutesAsync(deadline.Token));
             const string save = "system configuration save";
             executing?.Invoke(save);
             await ExecuteAsync(save, deadline.Token);
@@ -128,7 +152,7 @@ public sealed partial class RouterClient
                 var saved = await DownloadStartupAsync(deadline.Token);
                 if (MatchesResult(saved) && MatchesResult(await ReadRunningAsync(deadline.Token)))
                 {
-                    if (cleanup != null) VerifyPaths(expectedPaths!, await ReadActiveRoutesAsync(deadline.Token));
+                    if (cleanup != null || rebuild != null) VerifyPaths(expectedPaths!, await ReadActiveRoutesAsync(deadline.Token));
                     return saved;
                 }
                 await Task.Delay(350, deadline.Token);

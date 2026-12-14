@@ -83,8 +83,10 @@
             </StackPanel>
             <WrapPanel>
               <Button Name="StageService" Classes="accent" Margin="0,0,8,4"/>
-              <Button Name="DisableService" Margin="0,0,0,4"/>
+              <Button Name="DisableService" Margin="0,0,10,4"/>
+              <Button Name="OptimizeServices" Margin="0,0,0,4"/>
             </WrapPanel>
+            <TextBlock Name="ServiceRanges" TextWrapping="Wrap" Foreground="#52666B"/>
             <TextBlock Name="ServiceStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
             <Expander Name="CustomServiceEditor" HorizontalAlignment="Stretch">
               <StackPanel Spacing="8">

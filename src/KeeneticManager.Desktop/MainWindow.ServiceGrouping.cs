@@ -57,9 +57,17 @@ public partial class MainWindow
         }
     }
 
+    private System.Net.IPAddress? ServiceAddress()
+    {
+        var value = Search.Text?.Trim();
+        return RouteGroup.SelectedIndex == 3 && System.Net.IPAddress.TryParse(value, out var address) &&
+            address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && address.ToString() == value ? address : null;
+    }
+
     private IEnumerable<string> ServiceGroups(StaticRoute route)
     {
-        var owners = RouteDraft.Owners(route);
+        var owners = ServiceAddress() is { } address
+            ? ServiceOwnership.OwnersAt(route, address) : RouteDraft.Owners(route);
         foreach (var owner in owners.Distinct())
         {
             var label = ServiceProfile.IsCatalogId(owner) ? ServiceProfile.DisplayLabel(owner) + " · RockBlack" : owner;
@@ -71,7 +79,14 @@ public partial class MainWindow
             yield return T("NoOwner");
             yield break;
         }
+        var filter = ServiceAddress();
+        bool any = false;
         foreach (var match in matches)
+        {
+            if (filter != null && !match.Networks.Any(network => network.Contains(filter))) continue;
+            any = true;
             yield return string.Format(culture, T(match.Kind == CoverageKind.PartialCoverage ? "PartialGroup" : "SuggestedGroup"), match.Name);
+        }
+        if (!any) yield return T("NoOwner");
     }
 }

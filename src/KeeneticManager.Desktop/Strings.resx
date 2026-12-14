@@ -280,4 +280,10 @@
   <data name="GroupMatchHint"><value>Matching ranges do not create assignments. Shared routes appear in multiple groups. Changes affect the entire route.</value></data>
   <data name="CatalogSearchHint"><value>Search by service name</value></data>
   <data name="ServiceNotFound"><value>No matching service. Try another name.</value></data>
+  <data name="OptimizeServices"><value>Combine service routes</value></data>
+  <data name="RebuildConflict"><value>Cannot safely recalculate {0}. Check overlapping routes and pending changes.</value></data>
+  <data name="NoServiceSavings"><value>No compatible managed routes to combine on this interface.</value></data>
+  <data name="OwnedRanges"><value>This service uses these parts of shared routes</value></data>
+  <data name="ServiceRebuild"><value>Service routes on {0} · affected rules {1} → {2}</value></data>
+  <data name="ServiceRebuildHint"><value>Review the ranges for each service. New paths are verified before old routes are removed. Updating a comment can briefly interrupt traffic. If interrupted, read the device again.</value></data>
 </root>

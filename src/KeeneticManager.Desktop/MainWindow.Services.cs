@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using KeeneticManager.Core;
+using KeeneticManager.Core.Router;
 
 namespace KeeneticManager.Desktop;
 
@@ -127,11 +128,20 @@ public partial class MainWindow
             RenderServices();
             if (result.Added > 0) OpenDraft();
         };
-        DisableService.Click += (_, _) =>
+        OptimizeServices.Click += async (_, _) =>
+        {
+            if (ServiceExit.SelectedItem is string target) await PrepareServiceRangesAsync(target, null);
+        };
+        DisableService.Click += async (_, _) =>
         {
             if (!CanEditServices || CatalogService.SelectedItem is not string name || ServiceExit.SelectedItem is not string target)
                 return;
-            var result = draft!.StageServiceRemoval(name, target);
+            if (draft!.RequiresSplit(name, target))
+            {
+                await PrepareServiceRangesAsync(target, name);
+                return;
+            }
+            var result = draft.StageServiceRemoval(name, target);
             conflictingNetwork = result.Conflict;
             serviceMessage = result.Conflict != null ? "ServiceConflict" : null;
             RenderServices();
@@ -148,6 +158,34 @@ public partial class MainWindow
             RenderServices();
             if (result.Added > 0) OpenDraft();
         };
+    }
+
+    private async Task PrepareServiceRangesAsync(string target, string? disable)
+    {
+        if (!CanEditServices || session == null || draft == null) return;
+        using var request = new CancellationTokenSource();
+        var selected = draft;
+        serviceRead = request;
+        serviceMessage = null;
+        RenderServices();
+        try
+        {
+            var paths = await session.ReadActiveRoutesAsync(request.Token);
+            if (request.IsCancellationRequested || draft != selected || !connected ||
+                !Equals(ServiceExit.SelectedItem, target) || applyCancellation != null) return;
+            var result = disable == null ? selected.StageServiceOptimization(target, paths) :
+                selected.StageServiceRemoval(disable, target, paths);
+            conflictingNetwork = result.Conflict;
+            serviceMessage = result.Conflict != null ? "RebuildConflict" : result.Added == 0 ? "NoServiceSavings" : null;
+            if (result.Added > 0) OpenDraft();
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch (RouterException) { if (!request.IsCancellationRequested) serviceMessage = "ActiveReadError"; }
+        finally
+        {
+            serviceRead = null;
+            RenderServices();
+        }
     }
 
     private async Task LoadServiceAsync(bool refreshCatalog = false)
@@ -206,6 +244,9 @@ public partial class MainWindow
             string.Format(culture, T("ServiceSnapshot"), serviceProfile.Networks.Count, serviceProfile.Fingerprint[..12]) +
             (serviceProfile.IsCatalog ? string.Format(culture, T("DomainCount"), serviceProfile.Domains.Count) : "");
         ServiceExit.ItemsSource = draft?.Interfaces;
+        ServiceExit.IsEnabled = serviceRead == null;
+        OptimizeServices.Content = T("OptimizeServices");
+        OptimizeServices.IsEnabled = CanEditServices && ServiceExit.SelectedItem != null;
         StageService.Content = T("StageService");
         DisableService.Content = T("DisableService");
         CustomServiceEditor.Header = T("CustomService");
@@ -220,6 +261,15 @@ public partial class MainWindow
         {
             configured = draft!.CountServiceRoutes(name!, target, false);
             planned = draft.CountServiceRoutes(name!, target, true);
+        }
+        ServiceRanges.IsVisible = false;
+        if (showCounts && ServiceExit.SelectedItem is string selectedExit)
+        {
+            var ranges = draft!.Report.Routes.Where(route => route.Fields.Exit == selectedExit &&
+                ServiceOwnership.IsSplit(route.Fields.Comment)).SelectMany(ServiceOwnership.Read)
+                .Where(part => part.Owner == name).Select(part => part.Network.ToString()).ToArray();
+            ServiceRanges.IsVisible = ranges.Length != 0;
+            ServiceRanges.Text = T("OwnedRanges") + " · " + string.Join(", ", ranges);
         }
         ServiceCounts.IsVisible = showCounts;
         LegacyServiceActions.IsVisible = showCounts && draft!.HasLegacyLabels(name!, (string)ServiceExit.SelectedItem!);

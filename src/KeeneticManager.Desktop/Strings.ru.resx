@@ -280,4 +280,10 @@
   <data name="GroupMatchHint"><value>Совпадения по сети не создают привязок. Общий маршрут виден в нескольких группах. Изменение затронет всю сеть.</value></data>
   <data name="CatalogSearchHint"><value>Поиск по названию сервиса</value></data>
   <data name="ServiceNotFound"><value>Сервис не найден. Измените запрос.</value></data>
+  <data name="OptimizeServices"><value>Объединить сети сервисов</value></data>
+  <data name="RebuildConflict"><value>Не удалось безопасно пересчитать {0}. Проверьте пересечения и открытый план.</value></data>
+  <data name="NoServiceSavings"><value>На этом интерфейсе нет совместимых маршрутов сервисов для объединения.</value></data>
+  <data name="OwnedRanges"><value>Части общих сетей этого сервиса</value></data>
+  <data name="ServiceRebuild"><value>Сети сервисов на {0} · затронутые правила {1} → {2}</value></data>
+  <data name="ServiceRebuildHint"><value>Проверьте диапазоны каждого сервиса. Новые пути проверяются до снятия прежних правил. При замене комментария возможен перерыв в передаче данных. Если выполнение прервано, перечитайте роутер.</value></data>
 </root>

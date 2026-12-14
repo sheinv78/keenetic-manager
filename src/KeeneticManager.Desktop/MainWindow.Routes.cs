@@ -106,7 +106,7 @@ public partial class MainWindow
             row => row.Network, row => row.Fields.Exit);
         if (RouteGroup.SelectedIndex <= 0)
             return selectingRoutes ? ordered.Select(MakeSelectable).ToArray() : ordered as IReadOnlyList<StaticRoute> ?? ordered.ToArray();
-        var query = Search.Text?.Trim() ?? "";
+        var query = ServiceAddress() == null ? Search.Text?.Trim() ?? "" : "";
         var groups = RouteGroup.SelectedIndex == 3
             ? ordered.SelectMany(route => ServiceGroups(route).Select(key => (key, route)))
                 .Where(item => query.Length == 0 || item.key.Contains(query, StringComparison.OrdinalIgnoreCase) ||
@@ -241,6 +241,23 @@ public partial class MainWindow
         return new PlanRow(0, description, commands, T("Undo"));
     }
 
+    private PlanRow FormatServiceRebuild(ServiceRebuild plan)
+    {
+        var title = string.Format(culture, T("ServiceRebuild"), plan.Target, plan.Before, plan.After);
+        if (plan.DisabledService != null) title += " · " + T("DisableService") + " " + ServiceProfile.DisplayLabel(plan.DisabledService);
+        var lines = new List<string>();
+        foreach (var step in plan.Steps)
+        {
+            if (step.RemoveCommand is { } remove) lines.Add(remove);
+            if (step.AddCommand is not { } add) continue;
+            lines.Add(add);
+            var result = step.Result!;
+            lines.AddRange(ServiceOwnership.Read(result).Select(part =>
+                $"    {ServiceProfile.DisplayLabel(part.Owner)} · {part.Network}"));
+        }
+        return new PlanRow(0, title, string.Join('\n', lines), T("Undo"));
+    }
+
     private PlanRow FormatCleanupRow(CleanupItem item)
     {
         var label = string.Format(culture, T("CleanupItem"), item.Route.Line, item.Route.Network,
@@ -264,7 +281,8 @@ public partial class MainWindow
             foreach (var probe in draft.Changes.Where(c => c.ProbeHost != null).Select(c => (c.Target, c.ProbeHost)).Distinct())
                 PlanTarget.Text += "\n" + string.Format(culture, T("VpnRecheck"), probe.Target, probe.ProbeHost);
         }
-        PlanList.ItemsSource = draft?.Cleanup is { } cleanup ? cleanup.Items.Select(FormatCleanupRow).ToArray() :
+        PlanList.ItemsSource = draft?.Rebuild is { } rebuild ? new[] { FormatServiceRebuild(rebuild) } :
+            draft?.Cleanup is { } cleanup ? cleanup.Items.Select(FormatCleanupRow).ToArray() :
             draft?.Merge is { } merge ? new[] { FormatMergeRow(merge, draft.MergeSteps) } :
             draft?.Import is { } import ? new[] { FormatImportRow(import) } : draft?.Changes.Select(change => new PlanRow(change.Route.Line,
             $"{T("Planned")} · {change.Route.Network} · {change.Route.Fields.Exit}" +
@@ -280,6 +298,8 @@ public partial class MainWindow
         if (lastCommand != null)
             result += $"\n{T("LastCommand")} · {lastCommand}";
         PlanSummary.Text = count > 0 && planMessage == null ? T("SaveSummary") : result.Length > 0 ? result : T("NoPlan");
+        if (draft?.Rebuild != null && planMessage == null)
+            PlanSummary.Text += "\n" + T("ServiceRebuildHint");
         if (draft?.Cleanup is { } simulation && planMessage == null)
             PlanSummary.Text += "\n" + string.Format(culture, T("CleanupSummary"), draft.Report.Routes.Count,
                 draft.Report.Routes.Count - simulation.Items.Count, simulation.Intervals);
@@ -356,7 +376,7 @@ public partial class MainWindow
         {
             var importedName = draft.Import?.Name;
             lastCommand = importedName != null && command != null ? $"{importedName} · {command}" : command;
-            planMessage = ex.Kind == RouterError.StateMismatch && command == null ? (draft.Cleanup == null ? "PlanStale" : "CleanupStale") :
+            planMessage = ex.Kind == RouterError.StateMismatch && command == null ? (draft.Cleanup == null && draft.Rebuild == null ? "PlanStale" : "CleanupStale") :
                 command != null ? "PlanInterrupted" : "PlanPreflightFailed";
             session.Dispose();
             session = null;

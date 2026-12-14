@@ -26,6 +26,7 @@ public sealed class RouteChange
     public string? CatalogFingerprint => Sources?.Values.LastOrDefault();
     public bool IsCommentOnly => Target == Route.Fields.Exit && ServiceParameters != null && Sources == null && !IsAddition;
     public string? RemoveCommand => IsAddition ? null : $"no ip route {Route.Network} {Route.Fields.Exit}";
+    public StaticRoute? Result => Replacement is { } value ? new StaticRoute(Route.Line, Route.Network, value, null) : null;
     internal string? Replacement => Target == null ? null : ServiceParameters ?? Target + Route.Parameters[Route.Fields.Exit.Length..];
     public string? AddCommand => Replacement == null ? null : $"ip route {Route.Network} {Replacement}";
 }
@@ -69,12 +70,12 @@ public sealed partial class RouteDraft
         }
         return false;
     }
-    public IReadOnlyCollection<RouteChange> Changes => changes.Values;
+    public IReadOnlyCollection<RouteChange> Changes => Rebuild == null ? changes.Values : Rebuild.Steps;
     public WireGuardImport? Import { get; private set; }
     public RouteMerge? Merge { get; private set; }
     public RouteCleanup? Cleanup { get; private set; }
-    public bool HasExclusivePlan => Import != null || Merge != null || Cleanup != null;
-    public int PlanCount => changes.Count + (Import == null && Merge == null ? 0 : 1);
+    public bool HasExclusivePlan => Rebuild != null || Import != null || Merge != null || Cleanup != null;
+    public int PlanCount => Rebuild != null ? 1 : changes.Count + (Import == null && Merge == null ? 0 : 1);
 
     public bool StageCleanup(IReadOnlyCollection<int> lines, IReadOnlyList<ActiveRoute> active, bool includeParentLabels = false)
     {
@@ -121,6 +122,11 @@ public sealed partial class RouteDraft
     }
     public void Undo(int line)
     {
+        if (Rebuild != null)
+        {
+            if (line == 0) Rebuild = null;
+            return;
+        }
         if (line == 0) { Import = null; Merge = null; }
         else if (Cleanup != null && changes.ContainsKey(line))
         {
@@ -176,6 +182,7 @@ public sealed partial class RouteDraft
     public (int Count, string? Issue, string? Network) StageTunnelTransfer(string source, string target, bool includeManual, IPAddress probeHost)
     {
         if (Cleanup != null) return (0, "VpnConflict", Cleanup.Items[0].Route.Network);
+        if (Rebuild != null) return (0, "VpnConflict", Rebuild.Target);
         if (Merge != null) return (0, "VpnConflict", Merge.Network);
         if (Import != null) return (0, "WgSeparate", null);
         var tunnel = Tunnels.SingleOrDefault(t => t.Name == target);

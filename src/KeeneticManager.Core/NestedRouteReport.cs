@@ -69,8 +69,8 @@ public sealed record NestedRouteReport(IReadOnlyList<NestedRoute> Rows, int Skip
         var path = entry.Route.Fields;
         if (path.Exit != parent.Fields.Exit) return NestingReason.ExitMismatch;
         if (path.Options != parent.Fields.Options) return NestingReason.OptionMismatch;
-        if (path.Comment.StartsWith("KM:", StringComparison.Ordinal) ||
-            parent.Fields.Comment.StartsWith("KM:", StringComparison.Ordinal)) return NestingReason.ManagedRoute;
+        if (ServiceOwnership.IsManaged(path.Comment) ||
+            ServiceOwnership.IsManaged(parent.Fields.Comment)) return NestingReason.ManagedRoute;
         if (path.Comment.Length > 0 && path.Comment != parent.Fields.Comment) return NestingReason.LabelMismatch;
         if (entry.Policy != null) return NestingReason.PolicyScope;
         if (path.Options is not ("" or "auto") || path.Exit.Contains(' ') || IPAddress.TryParse(path.Exit, out _))

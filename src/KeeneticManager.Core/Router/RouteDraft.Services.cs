@@ -9,25 +9,20 @@ public sealed partial class RouteDraft
 
     private IEnumerable<ServiceEntry> ServiceEntries()
     {
+        var planned = Rebuild?.Steps.ToDictionary(step => step.Route.Line) ?? changes;
         foreach (var original in Report.Routes)
         {
-            changes.TryGetValue(original.Line, out var change);
+            planned.TryGetValue(original.Line, out var change);
             var current = change == null ? original : change.Replacement == null ? null :
                 new StaticRoute(original.Line, original.Network, change.Replacement, null);
             yield return new(original, current, change);
         }
-        foreach (var change in changes.Values.Where(c => c.IsAddition))
+        foreach (var change in planned.Values.Where(c => c.IsAddition))
             yield return new(change.Route, change.Route, change);
     }
 
-    public static string[] Owners(StaticRoute? route)
-    {
-        var comment = route?.Fields.Comment;
-        if (comment == null || !comment.StartsWith(OwnerPrefix, StringComparison.Ordinal)) return [];
-        var names = comment[OwnerPrefix.Length..].Split('+');
-        return names.All(name => ServiceProfile.IsValidName(name) || ServiceProfile.IsCatalogId(name)) ? names : [];
-    }
-
+    public static string[] Owners(StaticRoute? route) => route == null ? [] :
+        ServiceOwnership.Read(route).Select(part => part.Owner).Distinct().ToArray();
     public int CountServiceRoutes(string name, string target, bool includeDraft) => includeDraft
         ? ServiceEntries().Count(e => e.Current?.Fields.Exit == target && Owners(e.Current).Contains(name))
         : Report.Routes.Count(r => r.Fields.Exit == target && Owners(r).Contains(name));
@@ -42,6 +37,7 @@ public sealed partial class RouteDraft
 
     public ServicePlanResult StageLegacyServiceLabels(ServiceProfile profile, string target)
     {
+        if (Rebuild != null) return new(0, Rebuild.Target);
         if (Cleanup != null) return new(0, Cleanup.Items[0].Route.Network);
         if (Merge != null) return new(0, Merge.Network);
         if (Import != null) return new(0, Import.Name);
@@ -60,12 +56,14 @@ public sealed partial class RouteDraft
 
     public ServicePlanResult StageService(ServiceProfile profile, string target)
     {
+        if (Rebuild != null) return new(0, Rebuild.Target);
         if (Cleanup != null) return new(0, Cleanup.Items[0].Route.Network);
         if (Merge != null) return new(0, Merge.Network);
         if (Import != null) return new(0, Import.Name);
         if (!Interfaces.Contains(target)) throw new ArgumentException("Unknown interface.", nameof(target));
         var covered = new HashSet<(uint Start, int Prefix)>();
         var exact = new Dictionary<string, ServiceEntry>();
+        var shared = new List<(ServiceEntry Entry, string Label)>();
         foreach (var entry in ServiceEntries())
         {
             var row = entry.Current ?? entry.Original;
@@ -75,13 +73,37 @@ public sealed partial class RouteDraft
             if (row.Fields.Exit != target || ambiguous.Contains(row.Network) ||
                 row.Fields.Options is not ("" or "auto") || entry.Change is { Sources: null })
                 return new(0, row.Network);
+            if (ServiceOwnership.IsSplit(row.Fields.Comment))
+            {
+                var ranges = ServiceOwnership.Read(row);
+                if (ranges.Count == 0) return new(0, row.Network);
+                foreach (var part in ranges.Where(part => part.Owner == profile.Name))
+                    covered.Add((ServiceProfile.Start(part.Network), part.Network.PrefixLength));
+                // Добавляем владельца всей сети или известной части, сохраняя границы остальных.
+                var additions = profile.Networks.Where(candidate =>
+                    (candidate.Equals(network) || ranges.Any(part => part.Network.Equals(candidate))) &&
+                    !ranges.Any(part => part.Owner == profile.Name && part.Network.PrefixLength <= candidate.PrefixLength &&
+                        part.Network.Contains(candidate.BaseAddress))).ToArray();
+                if (additions.Length > 0)
+                {
+                    var label = ServiceOwnership.Format(network,
+                        [.. ranges, .. additions.Select(candidate => new ServiceRange(profile.Name, candidate))]);
+                    if (label == null) return new(0, row.Network);
+                    shared.Add((entry, label));
+                    foreach (var candidate in additions)
+                        covered.Add((ServiceProfile.Start(candidate), candidate.PrefixLength));
+                }
+                continue;
+            }
             exact[row.Network] = entry;
             var owners = Owners(entry.Current);
             if (entry.Current != null && (owners.Length == 0 || owners.Contains(profile.Name)))
                 covered.Add((ServiceProfile.Start(network), network.PrefixLength));
         }
 
-        int changed = 0;
+        foreach (var (entry, label) in shared)
+            SetLabel(entry, label, profile.Name, profile.Fingerprint);
+        int changed = shared.Count;
         foreach (var network in profile.Networks)
         {
             uint start = ServiceProfile.Start(network);
@@ -100,13 +122,16 @@ public sealed partial class RouteDraft
         return new(changed, null);
     }
 
-    public ServicePlanResult StageServiceRemoval(string name, string target)
+    public ServicePlanResult StageServiceRemoval(string name, string target, IReadOnlyList<ActiveRoute>? active = null)
     {
+        if (Rebuild != null) return new(0, Rebuild.Target);
         if (Cleanup != null) return new(0, Cleanup.Items[0].Route.Network);
         if (Merge != null) return new(0, Merge.Network);
         if (Import != null) return new(0, Import.Name);
         if (!(ServiceProfile.IsValidName(name) || ServiceProfile.IsCatalogId(name)) || !Interfaces.Contains(target))
             throw new ArgumentException("Unknown service or interface.");
+        if (RequiresSplit(name, target))
+            return active == null || PlanCount != 0 ? new(0, target) : RebuildServices(target, active, name);
         var selected = new List<ServiceEntry>();
         foreach (var entry in ServiceEntries())
         {
@@ -125,11 +150,16 @@ public sealed partial class RouteDraft
 
     private void SetOwners(ServiceEntry entry, IEnumerable<string> names, string service, string? fingerprint)
     {
-        var original = entry.Original;
         var owners = string.Join('+', names.Distinct().Order(StringComparer.Ordinal));
+        SetLabel(entry, owners.Length == 0 ? null : OwnerPrefix + owners, service, fingerprint);
+    }
+
+    private void SetLabel(ServiceEntry entry, string? label, string service, string? fingerprint)
+    {
+        var original = entry.Original;
         var fields = original.Fields;
-        var parameters = owners.Length == 0 ? null : fields.Exit +
-            (fields.Options.Length == 0 ? "" : " " + fields.Options) + " !" + OwnerPrefix + owners;
+        var parameters = label == null ? null : fields.Exit +
+            (fields.Options.Length == 0 ? "" : " " + fields.Options) + " !" + label;
         bool addition = original.Line < 0;
         if (addition ? parameters == null : parameters == original.Parameters)
         {
