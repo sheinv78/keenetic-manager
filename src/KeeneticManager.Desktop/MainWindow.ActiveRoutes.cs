@@ -23,6 +23,8 @@ public partial class MainWindow
         RouteTabs.SelectionChanged += async (_, args) =>
         {
             if (args.Source != RouteTabs) return;
+            if (RouteTabs.SelectedItem != ConfiguredTab) CancelGroupDestination();
+            else UpdateGroupActions();
             if (RouteTabs.SelectedIndex != 2)
             {
                 ResetOptimization();

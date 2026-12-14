@@ -145,6 +145,7 @@ public partial class MainWindow : Window
             activeRead?.Cancel();
             labelRead?.Cancel();
             groupingRead?.Cancel();
+            CancelGroupDestination();
             coverageRead?.Cancel();
             serviceRead?.Cancel();
             previewRequest?.Cancel();
@@ -388,6 +389,7 @@ public partial class MainWindow : Window
         }
         if (page != "routes")
         {
+            CancelGroupDestination();
             ResetRanges();
             ResetOptimization();
             CloseCommentEditor();
@@ -429,6 +431,7 @@ public partial class MainWindow : Window
         ServicesPage.IsVisible = page == "services";
         if (page == "services") RenderServices();
         RoutesPage.IsVisible = page == "routes";
+        if (page == "routes") UpdateGroupActions();
         if (page == "routes" && routeAnalysis != null) RenderRouteAnalysis();
         if (page == "routes" && RouteTabs.SelectedIndex == 2) RenderAnalysis();
         ConfigurationPage.IsVisible = page == "configuration";
@@ -763,6 +766,13 @@ public partial class MainWindow : Window
 
     private void RefreshRows()
     {
+        RenderRouteGroups();
+        if (GroupView.IsVisible)
+        {
+            Routes.ItemsSource = report?.Routes;
+            UpdateRouteButtons();
+            return;
+        }
         UpdateServiceGrouping();
         var term = Search.Text?.Trim() ?? "";
         var rows = report?.Routes;

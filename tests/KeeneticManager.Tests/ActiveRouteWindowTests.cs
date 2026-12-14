@@ -69,6 +69,7 @@ public class ActiveRouteWindowTests
             Click("ConnectButton");
             while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, timeout.Token);
             Assert.Equal(0, Find<TabControl>("RouteTabs").SelectedIndex);
+            Click("ShowRouteTable");
             var configuredGroup = Find<ComboBox>("RouteGroup");
             Assert.Equal("По сервисам", configuredGroup.SelectedItem);
             Assert.Equal("Строка", Find<ComboBox>("RouteOrder").SelectedItem);

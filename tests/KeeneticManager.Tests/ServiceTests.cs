@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
@@ -687,6 +688,111 @@ public class ServiceTests
             while (plans.ItemCount > 0) await Task.Delay(10, timeout.Token);
             Assert.Contains("ip route default Wireguard1", device.Saved);
             Assert.Contains("ip route 192.0.2.0/24 PPPoE0 !KM:Work", device.Saved);
+        }
+        finally { window.Close(); File.Delete(path); File.Delete(path + ".language"); }
+    }
+
+    [Fact]
+    public void Configured_groups_require_a_complete_unambiguous_move_from_the_same_snapshot()
+    {
+        const string config = Baseline + "\nip route 192.0.2.0/25 Wireguard0 auto !Video" +
+            "\nip route 192.0.2.128/25 Wireguard0 auto !Video\nip route 203.0.113.0/24 Wireguard0 !KM:Work+Calls";
+        var draft = new RouteDraft(Address, config);
+        var active = draft.Report.Routes.Select(r => new ActiveRoute(r.Network, r.Fields.Exit, "0.0.0.0", 10)).ToArray();
+        var video = draft.ConfiguredGroups.Single(g => g.Name == "Video");
+        var work = draft.ConfiguredGroups.Single(g => g.Name == "Work");
+        Assert.Equal(2, video.Routes.Count);
+        Assert.Equal(new ServicePlanResult(0, null), draft.StageGroupDestination(video, "Wireguard0", active));
+        Assert.NotNull(draft.StageGroupDestination(video, "ISP", active[..2]).Conflict);
+        Assert.NotNull(draft.StageGroupDestination(video, "ISP", [.. active, active[2]]).Conflict);
+        Assert.NotNull(draft.StageGroupDestination(work, "ISP", active).Conflict);
+        Assert.NotNull(new RouteDraft(Address, config).StageGroupDestination(video, "ISP", active).Conflict);
+        Assert.Equal(0, draft.PlanCount);
+        Assert.Equal(2, draft.StageGroupDestination(video, "ISP", active).Added);
+        Assert.NotNull(draft.StageGroupDestination(work, "ISP", active).Conflict);
+        draft.Undo(0);
+        Assert.Equal(0, draft.PlanCount);
+
+        var independent = new RouteDraft(Address, config.Replace("!KM:Work+Calls", "!KM:Work"));
+        work = independent.ConfiguredGroups.Single(g => g.Name == "Work");
+        Assert.Equal(1, independent.StageGroupDestination(work, "ISP", active).Added);
+        Assert.Equal("Work", independent.Rebuild!.GroupName);
+        Assert.Equal("ip route 203.0.113.0/24 ISP !KM:Work", Assert.Single(independent.Changes).AddCommand);
+    }
+
+    [AvaloniaFact]
+    public async Task Configured_groups_offer_direct_or_another_tunnel_without_selecting_routes()
+    {
+        const string config = """
+            interface Wireguard1
+                description UnitedKingdomLondonS3
+            interface Wireguard2
+                description Amsterdam
+            interface Wireguard3
+            interface PPPoE0
+            ip route default Wireguard1
+            ip route 192.0.2.0/25 Wireguard1 auto !YouTube
+            ip route 192.0.2.128/25 Wireguard1 auto !YouTube
+            ip route 198.51.100.0/24 Wireguard1 auto !Facebook+YouTube
+            ip route 203.0.113.0/24 Wireguard1 auto !KM:Work
+            ip route 198.18.1.0/24 Wireguard1 auto
+            ip route 198.18.2.0/24 PPPoE0 auto !Microsoft
+            ip route 198.18.3.0/24 Wireguard2 auto !GitHub
+            """;
+        var path = Path.Combine(Path.GetTempPath(), $"router-{Guid.NewGuid():N}");
+        File.WriteAllText(path + ".language", "ru");
+        var device = new ServiceApplyHandler(config);
+        var window = new MainWindow(path, address => new RouterClient(address, device));
+        T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+        void Click(string name) => Find<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var groups = Find<ItemsControl>("RouteGroupList");
+        Button ActionFor(string title, string action)
+        {
+            window.UpdateLayout();
+            return groups.GetVisualDescendants().OfType<Button>().Single(b =>
+                b.Name == action && b.DataContext is RouteGroupRow row && row.Title == title);
+        }
+        window.Show();
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            Find<TextBox>("Address").Text = Address.ToString();
+            Find<TextBox>("Password").Text = "example";
+            Click("ConnectButton");
+            while (!Find<Grid>("GroupView").IsVisible || !groups.IsEnabled) await Task.Delay(10, timeout.Token);
+            Assert.False(Find<Grid>("RouteTableView").IsVisible);
+            Assert.Equal(["GitHub", "Microsoft", "Work", "YouTube", "Facebook+YouTube"],
+                groups.Items.Cast<RouteGroupRow>().Select(r => r.Title));
+            Click("ShowRouteTable");
+            Assert.True(Find<Grid>("RouteTableView").IsVisible);
+            Click("BackToGroups");
+            Find<TextBox>("GroupSearch").Text = "you";
+            while (groups.ItemCount != 2) await Task.Delay(10, timeout.Token);
+            ActionFor("YouTube", "GroupDirect").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var plans = Find<ListBox>("PlanList");
+            while (plans.ItemCount == 0) await Task.Delay(10, timeout.Token);
+            var row = Assert.Single(plans.Items.Cast<PlanRow>());
+            Assert.Contains("YouTube → Напрямую · PPPoE0", row.Description);
+            Assert.DoesNotContain("Facebook", row.Commands);
+            Assert.Empty(device.Commands);
+            Click("ApplyPlanButton");
+            while (plans.ItemCount > 0) await Task.Delay(10, timeout.Token);
+            Assert.Contains("ip route default Wireguard1", device.Saved);
+            Assert.Contains("ip route 192.0.2.0/25 PPPoE0 auto !YouTube", device.Saved);
+            Assert.Contains("ip route 192.0.2.128/25 PPPoE0 auto !YouTube", device.Saved);
+            Assert.Contains("ip route 198.51.100.0/24 Wireguard1 auto !Facebook+YouTube", device.Saved);
+            Click("RoutesPageButton");
+            Assert.False(ActionFor("YouTube", "GroupDirect").IsVisible);
+            var button = ActionFor("YouTube", "GroupTunnel");
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var menu = Assert.IsType<MenuFlyout>(FlyoutBase.GetAttachedFlyout(button));
+            var item = menu.Items.Cast<MenuItem>().Single(m => m.Header!.ToString()!.Contains("Amsterdam"));
+            item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            menu.Hide();
+            while (plans.ItemCount == 0) await Task.Delay(10, timeout.Token);
+            row = Assert.Single(plans.Items.Cast<PlanRow>());
+            Assert.Contains("YouTube → Amsterdam (Wireguard2)", row.Description);
+            Assert.Contains("ip route 192.0.2.0/25 Wireguard2 auto !YouTube", row.Commands);
         }
         finally { window.Close(); File.Delete(path); File.Delete(path + ".language"); }
     }

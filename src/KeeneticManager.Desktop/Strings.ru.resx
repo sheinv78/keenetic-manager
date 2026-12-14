@@ -109,6 +109,16 @@
   <data name="LastCommand"><value>Последняя отправленная команда</value></data>
   <data name="SavedLoginReady"><value>Пароль сохранён. Нажмите «Подключиться», чтобы повторить вход.</value></data>
   <data name="UseSavedPassword"><value>Сохранённый пароль</value></data>
+  <data name="NamedService"><value>Сервис</value></data>
+  <data name="NamedGroup"><value>Группа</value></data>
+  <data name="GroupSearch"><value>Поиск группы</value></data>
+  <data name="ShowRouteTable"><value>Все маршруты</value></data>
+  <data name="BackToGroups"><value>← К группам</value></data>
+  <data name="SwitchTunnel"><value>Сменить туннель</value></data>
+  <data name="NoOtherTunnel"><value>Других туннелей нет</value></data>
+  <data name="NoNamedGroups"><value>Нет групп с названиями. Откройте «Все маршруты», чтобы посмотреть отдельные сети.</value></data>
+  <data name="NoMatchingGroups"><value>Группы не найдены</value></data>
+  <data name="GroupConflict"><value>Не удалось переключить всю группу. Проверьте общие сети и выходы в разделе «Все маршруты». План не изменён.</value></data>
   <data name="ConfiguredRoutes"><value>Настроенные</value></data>
   <data name="ActiveRoutesTitle"><value>Действующие</value></data>
   <data name="ResponseOrder"><value>Порядок ответа роутера</value></data>

@@ -309,6 +309,7 @@ public partial class MainWindow
         finally
         {
             serviceRead = null;
+            UpdateGroupActions();
             RenderServices();
         }
     }
@@ -338,6 +339,7 @@ public partial class MainWindow
         finally
         {
             serviceRead = null;
+            UpdateGroupActions();
             RenderServices();
         }
     }

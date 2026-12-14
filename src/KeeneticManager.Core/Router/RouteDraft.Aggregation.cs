@@ -6,6 +6,7 @@ public sealed record ServiceRebuild(string Target, string? DisabledService, int 
     IReadOnlyList<RouteChange> Steps, IReadOnlyList<ActiveRoute> Active,
     IReadOnlyDictionary<string, ActiveRoute> ExpectedPaths, string? UpdatedService = null)
 {
+    public string? GroupName { get; internal init; }
     public int VerifiedIntervals { get; internal init; }
 }
 

@@ -135,6 +135,7 @@ public class RouteApplyTests
             var routes = window.FindControl<ItemsControl>("Routes")!;
             window.FindControl<ComboBox>("RouteGroup")!.SelectedIndex = 0;
             while (routes.ItemCount != 2) await Task.Delay(10, timeout.Token);
+            Click("ShowRouteTable");
 
             void ClickRow(int index)
             {

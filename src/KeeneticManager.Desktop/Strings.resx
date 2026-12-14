@@ -109,6 +109,16 @@
   <data name="LastCommand"><value>Last command sent</value></data>
   <data name="SavedLoginReady"><value>Your password is saved. Select Connect to try again.</value></data>
   <data name="UseSavedPassword"><value>Saved password</value></data>
+  <data name="NamedService"><value>Service</value></data>
+  <data name="NamedGroup"><value>Group</value></data>
+  <data name="GroupSearch"><value>Search groups</value></data>
+  <data name="ShowRouteTable"><value>All routes</value></data>
+  <data name="BackToGroups"><value>← Back to groups</value></data>
+  <data name="SwitchTunnel"><value>Switch tunnel</value></data>
+  <data name="NoOtherTunnel"><value>No other tunnels available</value></data>
+  <data name="NoNamedGroups"><value>No named groups. Open All routes to view individual networks.</value></data>
+  <data name="NoMatchingGroups"><value>No matching groups</value></data>
+  <data name="GroupConflict"><value>Could not switch the whole group. Check shared networks and interfaces under All routes. The plan is unchanged.</value></data>
   <data name="ConfiguredRoutes"><value>Configured</value></data>
   <data name="ActiveRoutesTitle"><value>Active</value></data>
   <data name="ResponseOrder"><value>Router response order</value></data>

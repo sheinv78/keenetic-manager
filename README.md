@@ -71,7 +71,11 @@ Windows stores the password in the current user's Credential Manager. On Linux, 
 
 ## Inspect and edit routes
 
-**Configured** shows static IPv4 routes from the saved router configuration or a local file. The table shows the outgoing interface, options and comment separately. In a narrow window, scroll horizontally to see all columns. **Repeats line** shows the line number of the first identical route. Both route tabs default to **By service**. You can search configured routes, group by outgoing interface or comment, and sort by network, prefix length, outgoing interface or source line.
+When connected, open **Routes → Configured** to find a group by name and see its current connection. Choose **Direct** to use your provider or **Switch tunnel** (**Via tunnel** for a direct connection). If multiple connections are available, choose one by name. Review and confirm the plan.
+
+A group contains only the networks already assigned to a service or routes with the same comment. Switching YouTube leaves the separate Facebook+YouTube group on its current connection. If a shared network cannot be split safely, the app stops before staging any changes.
+
+**All routes** opens the complete table, including unnamed routes. Files and offline snapshots open directly in this view. The table shows the outgoing interface, options and comment separately. In a narrow window, scroll horizontally to see all columns. **Repeats line** shows the line number of the first identical route. The tables default to **By service**. You can search configured routes, group by outgoing interface or comment, and sort by network, prefix length, outgoing interface or source line.
 
 **Active** reads the connected router's current IPv4 table, including the interface, gateway and metric. The group heading shows the route count next to each service name. Routes with multiple services from the same source appear together under **Shared networks**. Select the **Services** button with the match count to see the list for that network. Search includes all service names. You can also group by interface or turn grouping off. Search by service, comment, network, interface or gateway. Switching tabs preserves your results, grouping and filter. Use the refresh button to read the table again.
 
@@ -82,7 +86,7 @@ When editing routes manually or comparing profiles, enable **Show all interfaces
 Route tables, analysis, change descriptions and the DNS observation device list display UTF-8 text that the router encoded as `\xHH` sequences. Route searches accept both the readable text and the original spelling. The configuration view, exports and commands preserve the original text. Malformed escape sequences remain visible.
 
 - To add a route, select an interface, enter an IPv4 host address or a network in CIDR notation, then add it to the plan.
-- To move or delete routes, choose **Select routes** on the **Configured** tab. Select individual rows, a group or the entire filtered result. Stage the deletion or pick the destination interface and stage the move. **Finish selection** clears the checkmarks.
+- To move or delete routes, choose **Configured → All routes → Select routes**. Select individual rows, a group or the entire filtered result. Stage the deletion or pick the destination interface and stage the move. **Finish selection** clears the checkmarks.
 - Open **Change plan** to review the router address and the commands for each network. You can remove individual items. **Confirm and apply to router** sends the approved commands over RCI in the current session. The app checks the running configuration before saving and reads back the result.
 
 Edits support global routes with one rule per network and an outgoing interface declared in the snapshot. Moving a route preserves supported flags and a simple comment. Deleting a row removes the rule for its entire range, including any services that share it.
@@ -97,7 +101,7 @@ Choose **Via tunnel** or **Direct**. Direct uses the provider connection even wh
 
 Review the plan for the whole service. Expand **View changes** to see the commands. The app writes to the router only after you confirm. Apply or undo this plan before routing another service.
 
-Find route comments under **Routes → Configured**. A plain comment such as `!ChatGPT` does not create a service profile. The app checks coverage against the catalog networks.
+Find route comments under **Routes → Configured → All routes**. A plain comment such as `!ChatGPT` does not create a service profile. The app checks coverage against the catalog networks.
 
 In wide windows, the selected service stays on the right as you scroll through the catalog. In narrow windows, its settings appear below the tiles. The number of rows and columns adapts to the window size.
 
@@ -105,7 +109,7 @@ Tiles show how many of the service's IPv4 addresses are covered by static routes
 
 Open **Details** on the selected tile for the address count, matching exits and explicit links. Manual and shared routes count toward coverage. A network match alone does not allow the app to remove the route when switching connections. The calculation uses the main routing table and excludes the default route and pending changes. It does not test tunnel availability or traffic flow.
 
-The **Configured** tab shows service assignments even offline. For unassigned routes, RockBlack shows full and partial matches separately. When the catalog is unavailable or no ranges match, the app uses text comments as labels. A shared route can appear in several groups. Selecting it affects the entire route and adds it to the plan once.
+The **All routes** table shows service assignments even offline. For unassigned routes, RockBlack shows full and partial matches separately. When the catalog is unavailable or no ranges match, the app uses text comments as labels. A shared route can appear in several groups. Selecting it affects the entire route and adds it to the plan once.
 
 Under **Services**, choose **Create service**. For manual input, expand **Add IP addresses or networks**. Enter a name using letters A–Z, digits, hyphens or underscores. Enter domain names and IPv4 addresses or CIDR networks in separate fields, one item per line. Either list can be empty. Use exact hostnames without wildcards, schemes or paths. Each preview supports up to 100 distinct domains.
 

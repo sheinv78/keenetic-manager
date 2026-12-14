@@ -65,6 +65,7 @@ public partial class MainWindow
 
     private void InitializeRouteActions()
     {
+        InitializeRouteGroups();
         PlanPageButton.Click += (_, _) => ShowPage("plan");
         RouteGroup.SelectionChanged += (_, _) => RefreshRows();
         RouteOrder.SelectionChanged += (_, _) => RefreshRows();
@@ -230,6 +231,9 @@ public partial class MainWindow
 
     private void ResetRouteSession()
     {
+        CancelGroupDestination();
+        showRouteTable = false;
+        GroupSearch.Text = "";
         editingConnection = false;
         sessionUsername = null;
         sessionCachePath = null;
@@ -285,7 +289,8 @@ public partial class MainWindow
     private void UpdateRouteButtons()
     {
         var editable = draft is { HasExclusivePlan: false } && session != null && connected && !openingFile && connectionCancellation == null;
-        EditActions.IsVisible = editable;
+        UpdateGroupActions();
+        EditActions.IsVisible = editable && !GroupView.IsVisible;
         ChooseRoutes.Content = T(selectingRoutes ? "FinishRouteSelection" : "ChooseRoutes");
         MarkedCount.Text = string.Format(culture, T("MarkedCount"), markedRoutes.Count);
         MarkColumnHeader.IsVisible = selectingRoutes;
@@ -312,6 +317,12 @@ public partial class MainWindow
         if (plan.UpdatedService != null)
             title = $"{ServiceProfile.DisplayLabel(plan.UpdatedService)} → {ExitLabel(plan.Target)} · " +
                 string.Format(culture, T("ServicePlanCount"), plan.Steps.Count);
+        if (plan.GroupName != null)
+        {
+            var destination = ExitLabel(plan.Target);
+            if (draft?.ServiceProviders.Contains(plan.Target) == true) destination = T("RouteDirect") + " · " + destination;
+            title = $"{plan.GroupName} → {destination} · " + string.Format(culture, T("ServicePlanCount"), plan.Steps.Count);
+        }
         if (plan.DisabledService != null) title += " · " + T("DisableService") + " " + ServiceProfile.DisplayLabel(plan.DisabledService);
         var lines = new List<string>();
         foreach (var step in plan.Steps)
