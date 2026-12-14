@@ -396,7 +396,9 @@ public class ServiceTests
             while (!filter.IsEnabled) await Task.Delay(10, timeout.Token);
             Assert.Contains("Wireguard0", details.Text);
             filter.SelectedIndex = 1;
-            Assert.Equal(3, window.FindControl<ListBox>("CatalogService")!.ItemCount);
+            Assert.Equal("Google", Assert.Single(window.FindControl<ListBox>("CatalogService")!.Items.Cast<string>()));
+            filter.SelectedIndex = 3;
+            Assert.Equal(["Telegram", "YouTube"], window.FindControl<ListBox>("CatalogService")!.Items.Cast<string>());
             Click("RouterPageButton");
             Click("DisconnectButton");
             Click("ServicesPageButton");
@@ -795,6 +797,145 @@ public class ServiceTests
             Assert.Contains("ip route 192.0.2.0/25 Wireguard2 auto !YouTube", row.Commands);
         }
         finally { window.Close(); File.Delete(path); File.Delete(path + ".language"); }
+    }
+
+    [Fact]
+    public void Switching_back_to_automatic_keeps_manual_routes_and_existing_same_exit_comments()
+    {
+        const string config = Baseline + "\nip route 192.0.2.0/24 Wireguard0 auto !Google" +
+            "\nip route 203.0.113.1/32 Wireguard0 !KM:Google";
+        var draft = new RouteDraft(Address, config);
+        var active = draft.Report.Routes.Select(r => new ActiveRoute(r.Network, r.Fields.Exit, "0.0.0.0", 10)).ToArray();
+        var profile = ServiceProfile.Parse("Google", List);
+        Assert.Equal(new ServicePlanResult(0, null), draft.StageServiceDestination(profile, "Wireguard0", active));
+        Assert.Equal(1, draft.StageServiceSelections([new("Google", null)], active).Added);
+        Assert.Equal("no ip route 203.0.113.1/32 Wireguard0", Assert.Single(draft.Changes).RemoveCommand);
+        Assert.Equal("203.0.113.1/32", Assert.Single(draft.Rebuild!.ChangedNetworks).ToString());
+    }
+
+    [Fact]
+    public async Task Joint_plan_keeps_shared_ranges_and_automatic_only_drops_the_selected_owner()
+    {
+        const string left = "192.0.2.0/25", right = "192.0.2.128/25", parent = "192.0.2.0/24";
+        const string manual = "ip route 203.0.113.1/32 Wireguard0 !Notes";
+        var device = new ServiceApplyHandler(Baseline + "\n" + manual);
+        using var client = new RouterClient(Address, device);
+        var draft = new RouteDraft(Address, device.Saved);
+        var paths = await client.ReadActiveRoutesAsync();
+        ServiceSelection Choice(string name, string cidr, string target = "Wireguard0") =>
+            new(name, new(ServiceProfile.FromNetworks(name, cidr), target));
+        var a = Choice("A", left);
+        var b = Choice("B", right);
+        var c = Choice("C", "192.0.2.64/26");
+        var d = Choice("D", "198.51.100.0/24", "ISP");
+        Assert.Equal(2, draft.StageServiceSelections([a, b, c, d], paths).Added);
+        var pending = draft.Rebuild!;
+        Assert.Equal(1, draft.PlanCount);
+        Assert.Equal(256, pending.ChangedNetworks.Sum(n => 1L << (32 - n.PrefixLength)));
+        var combined = draft.Changes.Single(step => step.Route.Network == parent).Result!;
+        Assert.Equal(["A", "C"], ServiceOwnership.OwnersAt(combined, IPAddress.Parse("192.0.2.65")));
+        Assert.Equal(["B"], ServiceOwnership.OwnersAt(combined, IPAddress.Parse("192.0.2.129")));
+        var bad = draft.StageServiceSelections([a, b, Choice("C", "192.0.2.64/26", "ISP")], paths);
+        Assert.Equal("192.0.2.64/26", bad.Conflict);
+        Assert.Equal([("A", "Wireguard0"), ("C", "ISP")], bad.ConflictingServices);
+        Assert.Same(pending, draft.Rebuild);
+        Assert.Empty(device.Commands);
+        var saved = await client.ApplyRoutesAsync(draft, null, default);
+        Assert.Contains("ip route 198.51.100.0/24 ISP !KM:D", saved);
+        draft = new RouteDraft(Address, saved);
+        paths = await client.ReadActiveRoutesAsync();
+        Assert.Equal(new ServicePlanResult(0, null), draft.StageServiceSelections([a, b, c, d], paths));
+        var blocked = draft.StageServiceSelections([Choice("A", left, "ISP")], paths);
+        Assert.Equal("192.0.2.64/26", blocked.Conflict);
+        Assert.Contains(("C", "Wireguard0"), blocked.ConflictingServices!);
+        Assert.Null(draft.Rebuild);
+        Assert.Null(draft.StageServiceSelections([new("A", null)], paths).Conflict);
+        Assert.Equal(64, draft.Rebuild!.ChangedNetworks.Sum(n => 1L << (32 - n.PrefixLength)));
+        var automatic = await client.ApplyRoutesAsync(draft, null, default);
+        Assert.Contains(manual, automatic);
+        Assert.Contains("ip route default ISP", automatic);
+        var remaining = new RouteDraft(Address, automatic);
+        Assert.Null(remaining.AssignedProfileFor("A"));
+        Assert.Equal(right, remaining.AssignedProfileFor("B")!.Networks.Single().ToString());
+        Assert.Equal("192.0.2.64/26", remaining.AssignedProfileFor("C")!.Networks.Single().ToString());
+        Assert.Equal(1, remaining.CountServiceRoutes("D", "ISP", false));
+    }
+
+    [AvaloniaFact]
+    public async Task Service_tiles_show_intent_and_a_shared_plan_can_be_extended_or_reset()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"services-{Guid.NewGuid():N}");
+        File.WriteAllText(path + ".language", "ru");
+        var device = new ServiceApplyHandler(Baseline);
+        var window = new MainWindow(path, address => new RouterClient(address, device),
+            downloadCatalog: _ => Task.FromResult(TestCatalog.Create(List)));
+        T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+        void Click(string name) => Find<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        async Task WaitFor(Func<bool> ready)
+        {
+            while (!ready()) await Task.Delay(10, timeout.Token);
+        }
+        window.Show();
+        try
+        {
+            Find<TextBox>("Address").Text = Address.ToString();
+            Find<TextBox>("Password").Text = "example";
+            Click("ConnectButton");
+            await WaitFor(() => Find<Grid>("RoutesPage").IsVisible);
+            Click("ServicesPageButton");
+            Click("RefreshCatalog");
+            var tiles = Find<ListBox>("CatalogService");
+            var plans = Find<ListBox>("PlanList");
+            var current = Find<TextBlock>("ServiceCurrent");
+            await WaitFor(() => Find<ComboBox>("CoverageFilter").IsEnabled);
+            Assert.Equal("Автоматически", current.Text);
+            Click("RouteViaTunnel");
+            await WaitFor(() => plans.ItemCount == 1);
+            var first = Assert.Single(plans.Items.Cast<PlanRow>());
+            Assert.Contains("257", first.Description);
+            Assert.Contains("Telegram", first.Description);
+            Assert.True(Find<Button>("AddServiceToPlan").IsVisible);
+            Click("AddServiceToPlan");
+            tiles.SelectedItem = "Telegram";
+            Click("RouteDirect");
+            await WaitFor(() => Find<TextBlock>("ServiceStatus").Text?.Contains("192.0.2.0/24") == true);
+            Assert.Contains("Google → Wireguard0", Find<TextBlock>("ServiceStatus").Text);
+            Assert.Contains("Telegram → ISP", Find<TextBlock>("ServiceStatus").Text);
+            Assert.Equal(first, Assert.Single(plans.Items.Cast<PlanRow>()));
+            Click("RouteViaTunnel");
+            await WaitFor(() => Find<Grid>("PlanPage").IsVisible);
+            var joint = Assert.Single(plans.Items.Cast<PlanRow>());
+            Assert.Contains("Google → Wireguard0", joint.Description);
+            Assert.Contains("Telegram → Wireguard0", joint.Description);
+            Assert.Contains("!KM:Google+Telegram", joint.Commands);
+            Assert.Empty(device.Commands);
+            Click("ApplyPlanButton");
+            await WaitFor(() => plans.ItemCount == 0);
+            Click("ServicesPageButton");
+            await WaitFor(() => Find<ComboBox>("CoverageFilter").IsEnabled);
+            tiles.SelectedItem = "YouTube";
+            Assert.Equal("Автоматически", current.Text);
+            Assert.Contains("100%", Find<TextBlock>("CoverageDetails").Text);
+            tiles.SelectedItem = "Google";
+            Assert.Contains("Wireguard0", current.Text);
+            Assert.True(Find<Button>("RouteAutomatic").IsVisible);
+            Click("RouteAutomatic");
+            await WaitFor(() => plans.ItemCount == 1);
+            var reset = Assert.Single(plans.Items.Cast<PlanRow>());
+            Assert.Contains("Google → Автоматически", reset.Description);
+            Assert.Contains("!KM:Telegram", reset.Commands);
+            Click("ApplyPlanButton");
+            await WaitFor(() => plans.ItemCount == 0);
+            Click("ServicesPageButton");
+            await WaitFor(() => Find<ComboBox>("CoverageFilter").IsEnabled);
+            tiles.SelectedItem = "Google";
+            Assert.Equal("Автоматически", current.Text);
+            Assert.False(Find<Button>("RouteAutomatic").IsVisible);
+            Assert.DoesNotContain("!KM:Google", device.Saved);
+            Assert.Contains("!KM:Telegram", device.Saved);
+        }
+        finally { window.Close(); File.Delete(path); File.Delete(path + ".language"); File.Delete(path + ".updates.json"); }
     }
 
     private sealed class ServiceApplyHandler(string baseline) : HttpMessageHandler

@@ -192,7 +192,7 @@ public class ServiceCoverageTests
     }
 
     [AvaloniaFact]
-    public async Task Tiles_filter_by_snapshot_coverage_before_exit_selection_and_refresh_with_the_file()
+    public async Task Tiles_filter_by_explicit_destinations_and_keep_address_coverage_in_details()
     {
         var path = Path.Combine(Path.GetTempPath(), $"coverage-{Guid.NewGuid():N}");
         var directory = Directory.CreateDirectory(path + ".profiles");
@@ -233,29 +233,30 @@ public class ServiceCoverageTests
                 ip route 192.0.2.0/25 Wireguard1 !KM:Google
                 ip route 198.51.100.0/25 VPN
                 ip route 198.51.100.128/25 ISP
+                ip route 203.0.113.0/24 ISP !KM:YouTube
                 """);
             var captions = tiles.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text).ToArray();
-            Assert.Contains("● Частично · Wireguard1", captions);
-            Assert.Contains("● Полностью · выходов 2", captions);
-            Assert.Contains("● Нет маршрутов", captions);
-            Assert.Contains("● Нет данных", captions);
+            Assert.Contains("● VPN · Wireguard1", captions);
+            Assert.Contains("● Напрямую · ISP", captions);
+            Assert.Contains("● Автоматически", captions);
+            Assert.DoesNotContain(captions, caption => caption?.Contains("Частично") == true);
             Assert.Contains("Work · Локальный профиль", captions);
             Assert.Contains("128 из 256", details.Text);
+            Assert.Contains("50%", details.Text);
             Assert.Contains("Привязка к сервису на Wireguard1", details.Text);
             filter.SelectedIndex = 1;
-            Assert.Equal(["Telegram", "Work"], tiles.Items.Cast<string>());
+            Assert.Equal("Google", Assert.Single(tiles.Items.Cast<string>()));
+            filter.SelectedIndex = 2;
+            Assert.Equal("YouTube", Assert.Single(tiles.Items.Cast<string>()));
+            filter.SelectedIndex = 3;
+            Assert.Equal(["Telegram", "Broken", "Work"], tiles.Items.Cast<string>());
             Assert.Contains("ISP, VPN", details.Text);
             Assert.Contains("без привязки", details.Text);
-            filter.SelectedIndex = 2;
-            Assert.Equal("Google", Assert.Single(tiles.Items.Cast<string>()));
-            filter.SelectedIndex = 3;
-            Assert.Equal("YouTube", Assert.Single(tiles.Items.Cast<string>()));
-            filter.SelectedIndex = 4;
-            Assert.Equal("Broken", Assert.Single(tiles.Items.Cast<string>()));
+            Assert.Contains("100%", details.Text);
             await Load("ip route default ISP");
             Assert.Equal(0, filter.SelectedIndex);
             filter.SelectedIndex = 3;
-            Assert.Equal(4, tiles.ItemCount);
+            Assert.Equal(5, tiles.ItemCount);
             window.FindControl<TextBox>("CatalogSearch")!.Text = "tube";
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
             Assert.Equal("YouTube", Assert.Single(tiles.Items.Cast<string>()));

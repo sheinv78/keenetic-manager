@@ -219,10 +219,10 @@
                     <ComboBox Name="CoverageFilter" Grid.Column="1" Margin="8,0,0,0" MinWidth="160"
                               SelectedIndex="0" IsVisible="False">
                       <ComboBoxItem Name="CoverageAll"/>
-                      <ComboBoxItem Name="CoverageFull"/>
-                      <ComboBoxItem Name="CoveragePartial"/>
-                      <ComboBoxItem Name="CoverageNone"/>
-                      <ComboBoxItem Name="CoverageUnknown"/>
+                      <ComboBoxItem Name="FilterTunnel"/>
+                      <ComboBoxItem Name="FilterDirect"/>
+                      <ComboBoxItem Name="FilterAutomatic"/>
+                      <ComboBoxItem Name="FilterMixed"/>
                     </ComboBox>
                   </Grid>
                 </StackPanel>
@@ -260,6 +260,7 @@
                     <TextBlock Name="ProviderCaption" Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" TextWrapping="Wrap"/>
                     <ComboBox Name="ServiceProvider" Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch"/>
                   </Grid>
+                  <Button Name="RouteAutomatic" IsVisible="False" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
                   <TextBlock Name="ServiceStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
                   <Expander Name="ServiceDetails" HorizontalAlignment="Stretch">
                     <StackPanel Spacing="8">
@@ -1004,6 +1005,7 @@
         <TextBlock Grid.Row="2" Name="PlanSummary" Margin="0,10" TextWrapping="Wrap"/>
         <WrapPanel Grid.Row="3">
           <Button Name="ApplyPlanButton" Classes="accent"/>
+          <Button Name="AddServiceToPlan" IsVisible="False" Margin="10,0,0,0"/>
           <Button Name="CancelCleanupButton" Margin="12,0,0,0" IsVisible="False"/>
         </WrapPanel>
       </Grid>

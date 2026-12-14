@@ -2,7 +2,10 @@ using System.Net;
 
 namespace KeeneticManager.Core.Router;
 
-public sealed record ServicePlanResult(int Added, string? Conflict);
+public sealed record ServicePlanResult(int Added, string? Conflict)
+{
+    public IReadOnlyList<(string Name, string Exit)>? ConflictingServices { get; init; }
+}
 
 public sealed class RouteChange
 {

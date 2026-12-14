@@ -131,7 +131,7 @@ public partial class MainWindow
         var query = CatalogSearch.Text?.Trim() ?? "";
         var names = AllServiceNames.Where(name =>
             ServiceProfile.DisplayLabel(name).Contains(query, StringComparison.OrdinalIgnoreCase) &&
-            (CoverageFilter.SelectedIndex <= 0 || CoverageFilter.SelectedIndex == (int)CoverageOf(name))).ToArray();
+            (CoverageFilter.SelectedIndex <= 0 || CoverageFilter.SelectedIndex == (int)ModeOf(SelectedExits(name)))).ToArray();
         if (CatalogService.Items.Cast<string>().SequenceEqual(names)) return;
         CatalogService.ItemsSource = names;
         CatalogService.SelectedItem = current != null && names.Contains(current) ? current : names.FirstOrDefault();
@@ -250,6 +250,14 @@ public partial class MainWindow
         ServiceProvider.SelectionChanged += (_, _) => { serviceMessage = null; RenderServices(); };
         RouteViaTunnel.Click += async (_, _) => await RouteServiceAsync(ServiceTunnel);
         RouteDirect.Click += async (_, _) => await RouteServiceAsync(ServiceProvider);
+        RouteAutomatic.Click += async (_, _) => await RouteServiceAsync(null);
+        AddServiceToPlan.Click += (_, _) =>
+        {
+            ResetCatalogFilters();
+            RefreshServiceNames();
+            ShowPage("services");
+            CatalogSearch.Focus();
+        };
     }
 
     private static void SetServiceDestinations(ComboBox picker, IEnumerable<string>? choices)
@@ -268,26 +276,48 @@ public partial class MainWindow
         picker.IsEnabled = serviceRead == null;
         caption.IsVisible = !picker.IsVisible;
         caption.Text = picker.SelectedItem is string target ? ExitLabel(target) : T(missing);
-        action.IsEnabled = CanEditServices && draft?.PlanCount == 0 && refreshSource == null &&
+        action.IsEnabled = CanChangeDestination &&
             picker.SelectedItem != null && ServiceActions.IsVisible;
     }
 
-    private async Task RouteServiceAsync(ComboBox picker)
+    private bool CanChangeDestination => (draft is { PlanCount: 0 } || PendingServices.Count > 0) &&
+        !Observing && !recoveryPending && connected && session != null && applyCancellation == null &&
+        connectionCancellation == null && !openingFile && serviceRead == null && refreshSource == null && duplicatePreviews.Count == 0;
+
+    private async Task RouteServiceAsync(ComboBox? picker)
     {
-        if (!CanEditServices || draft is not { PlanCount: 0 } selected || session is not { } router ||
-            refreshSource != null || CatalogService.SelectedItem is not string name || picker.SelectedItem is not string target)
-            return;
-        if (serviceProfile == null && customProfiles.ContainsKey(name))
+        if (!CanChangeDestination || draft is not { } selected || session is not { } router ||
+            CatalogService.SelectedItem is not string name || currentPage != "services") return;
+        var target = picker?.SelectedItem as string;
+        if (picker != null && target == null || picker == null && !RouteAutomatic.IsVisible) return;
+        if (picker != null && serviceProfile == null && customProfiles.ContainsKey(name))
         {
             await LoadServiceAsync();
-            if (serviceProfile == null || !CanEditServices || selected != draft || router != session ||
-                !Equals(CatalogService.SelectedItem, name) || !Equals(picker.SelectedItem, target)) return;
+            if (serviceProfile == null || !CanChangeDestination || selected != draft || router != session ||
+                currentPage != "services" || !Equals(CatalogService.SelectedItem, name) || !Equals(picker.SelectedItem, target)) return;
         }
         var source = serviceProfile;
-        var profile = source ?? selected.AssignedProfileFor(name);
-        if (profile == null || profile.Name != name) return;
+        var choices = PendingServices.Where(s => s.Name != name).ToList();
+        if (target != null)
+        {
+            var profile = source ?? selected.AssignedProfileFor(name);
+            if (profile == null || profile.Name != name) return;
+            choices.Add(new(name, new(profile, target)));
+        }
+        else if (boundServices.Contains(name)) choices.Add(new(name, null));
+
+        if (choices.Count == 0)
+        {
+            serviceMessage = null;
+            selected.Undo(0);
+            UpdatePlanView();
+            RefreshTileTemplate();
+            RenderServices();
+            return;
+        }
         using var request = new CancellationTokenSource();
         serviceRead = request;
+        var previous = selected.Rebuild;
         serviceMessage = "ServiceLoading";
         RenderServices();
         try
@@ -295,14 +325,22 @@ public partial class MainWindow
             var paths = await router.ReadActiveRoutesAsync(request.Token);
             serviceMessage = null;
             if (request.IsCancellationRequested || draft != selected || session != router || !connected ||
-                !Equals(picker.SelectedItem, target) || !Equals(CatalogService.SelectedItem, name) ||
-                applyCancellation != null || selected.PlanCount != 0 || serviceProfile != source ||
-                source != null && !IsCurrentProfile(source)) return;
-            var result = selected.StageServiceDestination(profile, target, paths);
+                !Equals(picker?.SelectedItem, target) || !Equals(CatalogService.SelectedItem, name) ||
+                applyCancellation != null || previous != selected.Rebuild || serviceProfile != source ||
+                picker != null && source != null && !IsCurrentProfile(source)) return;
+            var result = selected.StageServiceSelections(choices, paths);
             conflictingNetwork = result.Conflict;
+            if (result.ConflictingServices is { } conflicts)
+                conflictingNetwork += "\n" + string.Join("\n", conflicts.Select(c =>
+                    $"{ServiceProfile.DisplayLabel(c.Name)} → {ExitLabel(c.Exit)}"));
+            var manualOnly = target != null && !boundServices.Contains(name) && !PendingServices.Any(s => s.Name == name);
             serviceMessage = selected.Report.Skipped != 0 ? "ServiceIncomplete" :
-                result.Conflict != null ? "ServiceConflict" : result.Added == 0 ? "ServicePresent" : null;
-            if (result.Added > 0) OpenDraft();
+                result.ConflictingServices != null ? "SharedExitConflict" :
+                result.Conflict != null ? "ServiceConflict" : manualOnly ? "ExistingServiceRoutes" :
+                result.Added == 0 ? "ServicePresent" : null;
+            if (result.Added > 0 && !manualOnly) OpenDraft();
+            else if (previous != selected.Rebuild) UpdatePlanView();
+            RefreshTileTemplate();
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { serviceMessage = null; }
         catch (RouterException) { serviceMessage = request.IsCancellationRequested ? null : "ActiveReadError"; }
@@ -392,12 +430,13 @@ public partial class MainWindow
         RenderServiceRefresh();
         RenderDestination(ServiceTunnel, TunnelCaption, RouteViaTunnel, "RouteViaTunnel", "NoServiceTunnel");
         RenderDestination(ServiceProvider, ProviderCaption, RouteDirect, "RouteDirect", "NoServiceProvider");
-        var exits = name == null ? [] : coverage.GetValueOrDefault(name)?.Exits ?? routingIndex?.BoundExits(name) ?? [];
+        RouteAutomatic.Content = T("RouteAutomatic");
+        ToolTip.SetTip(RouteAutomatic, T("AutomaticHint"));
+        RouteAutomatic.IsVisible = ServiceActions.IsVisible && name != null &&
+            (boundServices.Contains(name) || PendingServices.Any(s => s.Name == name));
+        RouteAutomatic.IsEnabled = CanChangeDestination;
         ServiceCurrent.IsVisible = name != null && coverageReport != null;
-        ServiceCurrent.Text = coverageRead != null ? T("ServiceLoading") : exits.Count > 0
-            ? string.Format(culture, T(CoverageOf(name!) == Coverage.Partial ? "ServicePartial" : "ServiceCurrent"),
-                string.Join(", ", exits.Select(ExitLabel)))
-            : T(name != null && CoverageOf(name) == Coverage.None ? "CoverageNone" : "CoverageUnknown");
+        ServiceCurrent.Text = name == null ? "" : DestinationLabel(name, false);
         BuilderTitle.Text = T("BuilderTitle");
         BackToServices.Content = T("CustomService");
         CustomServiceHint.Text = T("CustomServiceHint");
@@ -408,7 +447,7 @@ public partial class MainWindow
         CustomStatus.Text = customMessage == null ? "" : T(customMessage);
         CatalogSummary.IsVisible = name != null && (serviceProfile != null || customProfiles.ContainsKey(name));
         ServiceStatus.Text = serviceMessage != null ? string.Format(culture, T(serviceMessage), conflictingNetwork) :
-            !connected ? T("ServiceNeedsRouter") : draft?.PlanCount > 0 ? T("ServicePendingPlan") :
+            !connected ? T("ServiceNeedsRouter") : draft?.PlanCount > 0 && PendingServices.Count == 0 ? T("ServicePendingPlan") :
             name != null && !ServiceActions.IsVisible && ServiceProfile.IsCatalogId(name) ? T("CatalogCoverageHint") : "";
         ServiceStatus.IsVisible = !string.IsNullOrEmpty(ServiceStatus.Text);
     }

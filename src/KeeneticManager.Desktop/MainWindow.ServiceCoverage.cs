@@ -8,7 +8,42 @@ namespace KeeneticManager.Desktop;
 
 public partial class MainWindow
 {
-    private enum Coverage { Full = 1, Partial, None, Unknown }
+    private enum RoutingMode { Tunnel = 1, Direct, Automatic, Mixed }
+
+    private IReadOnlyList<ServiceSelection> PendingServices =>
+        draft?.Rebuild is { GroupName: null } plan ? plan.Selections : [];
+
+    private string[] SavedExits(string name) => routingIndex?.BoundExits(name) ??
+        snapshotServices.Where(s => s.HasBinding && s.Name == name).Select(s => s.Exit).Distinct().ToArray();
+
+    private static RoutingMode ModeOf(string[] exits) => exits.Length switch
+    {
+        0 => RoutingMode.Automatic,
+        1 => RouteDraft.IsTunnelInterface(exits[0]) ? RoutingMode.Tunnel : RoutingMode.Direct,
+        _ => RoutingMode.Mixed
+    };
+
+    private string[] SelectedExits(string name) => PendingServices.FirstOrDefault(s => s.Name == name) switch
+    {
+        null => SavedExits(name),
+        { Assignment: { } a } => [a.Exit],
+        _ => []
+    };
+
+    private string DestinationLabel(string name, bool compact)
+    {
+        var exits = SelectedExits(name);
+        var label = ModeOf(exits) switch
+        {
+            RoutingMode.Tunnel => compact ? "VPN" : T("RouteViaTunnel"),
+            RoutingMode.Direct => T("RouteDirect"),
+            RoutingMode.Mixed => T("ServiceMixed"),
+            _ => T("RouteAutomatic")
+        };
+        if (exits.Length == 1 || !compact && exits.Length > 1)
+            label += " · " + string.Join(", ", exits.Select(exit => compact ? RouterText.ForDisplay(exit) : ExitLabel(exit)));
+        return PendingServices.Any(s => s.Name == name) ? T("ServicePlanned") + " · " + label : label;
+    }
 
     private RouteReport? coverageReport;
     private ServiceRoutingIndex? routingIndex;
@@ -89,22 +124,22 @@ public partial class MainWindow
         RenderServices();
     }
 
-    private Coverage CoverageOf(string name) => coverage.GetValueOrDefault(name) switch
-    {
-        null => Coverage.Unknown,
-        { Covered: 0 } => Coverage.None,
-        var match when match.Covered == match.Total => Coverage.Full,
-        _ => Coverage.Partial
-    };
-
     private string CoverageSummary(string name)
     {
-        var bound = routingIndex?.BoundExits(name) ?? [];
+        var bound = SavedExits(name);
         var parts = new List<string>();
         if (coverage.TryGetValue(name, out var match))
         {
             parts.Add(T(connected ? "SnapshotRoutes" : "FileRoutes"));
-            parts.Add(string.Format(culture, T("CoveredAddresses"), match.Covered, match.Total));
+            var percent = 100m * match.Covered / match.Total;
+            var share = percent switch
+            {
+                > 0 and < 0.0001m => "<" + 0.0001m.ToString(culture),
+                > 99.9999m and < 100 => ">" + 99.9999m.ToString(culture),
+                _ => percent.ToString("0.####", culture)
+            };
+            parts.Add(string.Format(culture, T("CoveredAddresses"), match.Covered, match.Total) +
+                " · " + share + "%");
             if (match.Exits.Count > 0 && !match.Exits.SequenceEqual(bound))
                 parts.Add(string.Join(", ", match.Exits.Select(ExitLabel)));
         }
@@ -118,7 +153,8 @@ public partial class MainWindow
         if (bound.Length > 0)
             parts.Add(string.Format(culture, T("BoundExits"), string.Join(", ", bound.Select(ExitLabel))));
         else if (match?.Covered > 0) parts.Add(T("CoverageUnbound"));
-        return parts.Count == 0 ? T("CoverageUnknown") : string.Join('\n', parts);
+        if (bound.Length == 0) parts.Add(T("AutomaticHint"));
+        return string.Join('\n', parts);
     }
 
     private string ExitLabel(string exit) =>
@@ -126,13 +162,14 @@ public partial class MainWindow
 
     private void RenderCoverage(string? name)
     {
-        CoverageFilter.IsVisible = coverageReport != null && (catalog != null || customProfiles.Count > 0);
+        CoverageFilter.IsVisible = coverageReport != null && (catalog != null || customProfiles.Count > 0 || boundServices.Count > 0);
         CoverageFilter.IsEnabled = !Observing && serviceRead == null && coverageRead == null;
         CoverageAll.Content = T("CoverageAll");
-        CoverageFull.Content = T("CoverageFull");
-        CoveragePartial.Content = T("CoveragePartial");
-        CoverageNone.Content = T("CoverageNone");
-        CoverageUnknown.Content = T("CoverageUnknown");
+        FilterTunnel.Content = T("RouteViaTunnel");
+        FilterDirect.Content = T("RouteDirect");
+        FilterAutomatic.Content = T("RouteAutomatic");
+        FilterMixed.Content = T("ServiceMixed");
+        FilterMixed.IsVisible = CoverageFilter.SelectedIndex == (int)RoutingMode.Mixed || boundServices.Any(key => SelectedExits(key).Length > 1);
         CoverageDetails.IsVisible = name != null;
         CoverageDetails.Text = name == null ? "" : coverageReport == null ? T("CoverageNoSnapshot") :
             coverageRead != null ? T("ServiceLoading") : CoverageSummary(name);
@@ -156,20 +193,13 @@ public partial class MainWindow
             var tip = $"{title} · {source}";
             if (routingIndex != null)
             {
-                var state = CoverageOf(name);
-                var exits = coverage.GetValueOrDefault(name)?.Exits ?? routingIndex.BoundExits(name);
-                var status = state == Coverage.Unknown && exits.Count > 0 ? T("CoverageBound") : T("Coverage" + state);
-                var needsCatalog = state == Coverage.Unknown && exits.Count == 0 && !local && catalog == null;
-                label.Text = needsCatalog ? source : "● " + status + (exits.Count switch
+                var state = ModeOf(SelectedExits(name));
+                label.Text = "● " + DestinationLabel(name, true);
+                label.Foreground = PendingServices.Any(s => s.Name == name) ? Brush.Parse("#805000") : state switch
                 {
-                    0 => "",
-                    1 => " · " + RouterText.ForDisplay(exits[0]),
-                    _ => " · " + string.Format(culture, T("MultipleExits"), exits.Count)
-                });
-                label.Foreground = state switch
-                {
-                    Coverage.Full => Brush.Parse("#00664C"),
-                    Coverage.Partial => Brush.Parse("#924300"),
+                    RoutingMode.Tunnel => Brush.Parse("#00664C"),
+                    RoutingMode.Direct => Brush.Parse("#285C9A"),
+                    RoutingMode.Mixed => Brush.Parse("#924300"),
                     _ => label.Foreground
                 };
                 tip += "\n" + CoverageSummary(name);

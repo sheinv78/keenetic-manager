@@ -310,6 +310,10 @@ public partial class MainWindow
         return new PlanRow(0, description, commands, T("Undo"));
     }
 
+    private ServiceRebuild? impactPlan;
+    private RockBlackCatalog? impactCatalog;
+    private string[] affectedServices = [];
+
     private PlanRow FormatServiceRebuild(ServiceRebuild plan)
     {
         var title = string.Format(culture, T("ServiceRebuild"), plan.Target, plan.Before, plan.After);
@@ -324,8 +328,35 @@ public partial class MainWindow
             if (draft?.ServiceProviders.Contains(plan.Target) == true) destination = T("RouteDirect") + " · " + destination;
             title = $"{plan.GroupName} → {destination} · " + string.Format(culture, T("ServicePlanCount"), plan.Steps.Count);
         }
-        if (plan.DisabledService != null) title += " · " + T("DisableService") + " " + ServiceProfile.DisplayLabel(plan.DisabledService);
+        if (plan.GroupName == null && plan.Selections.Count > 0)
+        {
+            title = string.Join("\n", plan.Selections.Select(s =>
+                $"{ServiceProfile.DisplayLabel(s.Name)} → " +
+                (s.Assignment is { } a ? ExitLabel(a.Exit) : T("RouteAutomatic"))));
+            title += "\n" + string.Format(culture, T("ServicePlanCount"), plan.Steps.Count);
+        }
+        else if (plan.DisabledService != null) title += " · " + T("DisableService") + " " + ServiceProfile.DisplayLabel(plan.DisabledService);
         var lines = new List<string>();
+        if (plan.GroupName == null && plan.Selections.Count > 0)
+        {
+            var addresses = plan.ChangedNetworks.Sum(n => 1L << (32 - n.PrefixLength));
+            title += "\n" + string.Format(culture, T("ServiceChangedAddresses"), addresses);
+            if (impactPlan != plan || impactCatalog != catalog)
+            {
+                impactPlan = plan;
+                impactCatalog = catalog;
+                var selected = plan.Selections.Select(s => s.Name).ToHashSet();
+                affectedServices = catalogProfiles.Values.Where(p => !selected.Contains(p.Name) &&
+                    plan.ChangedNetworks.Any(n => p.CoveredAddresses(n) > 0)).Select(p => p.DisplayName).ToArray();
+            }
+            if (affectedServices.Length > 0)
+            {
+                var shared = string.Format(culture, T("ServiceAffected"), affectedServices.Length);
+                title += "\n" + shared + " · " + string.Join(", ", affectedServices.Take(3)) +
+                    (affectedServices.Length > 3 ? "…" : "");
+                if (affectedServices.Length > 3) lines.Add(shared + "\n" + string.Join(", ", affectedServices) + "\n");
+            }
+        }
         foreach (var step in plan.Steps)
         {
             if (step.RemoveCommand is { } remove) lines.Add(remove);
@@ -351,6 +382,12 @@ public partial class MainWindow
     private void UpdatePlanView()
     {
         var plan = VisiblePlan;
+        if (plan?.Rebuild == null)
+        {
+            impactPlan = null;
+            impactCatalog = null;
+            affectedServices = [];
+        }
         int count = (plan?.PlanCount ?? 0) + duplicatePreviews.Count;
         PlanPageButton.Content = count == 0 ? T("Plan") : $"{T("Plan")} · {count}";
         PlanTarget.IsVisible = plan != null;
@@ -405,6 +442,9 @@ public partial class MainWindow
         if (draft?.Changes.Any(change => change.IsCommentOnly) == true)
             PlanSummary.Text += "\n" + T("CommentReplaceWarning");
         bool busy = applyCancellation != null || Observing;
+        AddServiceToPlan.IsVisible = PendingServices.Count > 0 && connected && session != null;
+        AddServiceToPlan.IsEnabled = !busy;
+        AddServiceToPlan.Content = T("AddServiceToPlan");
         CancelCleanupButton.IsVisible = draft?.Cleanup != null;
         CancelCleanupButton.Content = T("CancelCleanup");
         CancelCleanupButton.IsEnabled = !busy;

@@ -99,15 +99,19 @@ In **Services**, choose **Download RockBlack catalog**, search by service name a
 
 Choose **Via tunnel** or **Direct**. Direct uses the provider connection even when the default route uses a VPN. If several connections are available, pick one next to the button. A single connection is selected automatically.
 
-Review the plan for the whole service. Expand **View changes** to see the commands. The app writes to the router only after you confirm. Apply or undo this plan before routing another service.
+Choose **Add another service** to adjust several services in one plan. The app rebuilds the plan from the saved snapshot, combines compatible networks and preserves each service’s ranges. If two services require different exits for a shared range, the app shows the network and both assignments and leaves your previous plan intact.
+
+Review the number of IPv4 addresses that would change exit and the other RockBlack profiles sharing them. The app compares the active IPv4 table with the proposed routes. Expand **View changes** to see the commands. The app writes to the router only after you confirm.
 
 Find route comments under **Routes → Configured → All routes**. A plain comment such as `!ChatGPT` does not create a service profile. The app checks coverage against the catalog networks.
 
 In wide windows, the selected service stays on the right as you scroll through the catalog. In narrow windows, its settings appear below the tiles. The number of rows and columns adapts to the window size.
 
-Tiles show how many of the service's IPv4 addresses are covered by static routes in the router snapshot or open file. Filter by **Fully routed**, **Partial**, **No routes** or **Unknown** next to the search box. **Unknown** means the network list is unavailable. A tile shows **Linked** if the configuration still contains an explicit service link without a network list.
+Tiles and filters show the selected routing mode. **Automatic** means that the service has no dedicated assignment. Other services’ rules and manual routes can still cover its addresses. **Multiple exits** indicates explicit assignments to different connections. Pending choices are marked **Planned**.
 
-Open **Details** on the selected tile for the address count, matching exits and explicit links. Manual and shared routes count toward coverage. A network match alone does not allow the app to remove the route when switching connections. The calculation uses the main routing table and excludes the default route and pending changes. It does not test tunnel availability or traffic flow.
+Choose **Automatic** to remove an assignment while preserving ranges used by other services. Manual routes already using the chosen exit stay in place.
+
+Open **Details** on the selected tile for the address count, coverage percentage, matching exits and explicit links. Manual and shared routes count toward coverage. A network match alone does not allow the app to remove the route when switching connections. The calculation uses the main routing table and excludes the default route and pending changes. It does not test tunnel availability or traffic flow.
 
 The **All routes** table shows service assignments even offline. For unassigned routes, RockBlack shows full and partial matches separately. When the catalog is unavailable or no ranges match, the app uses text comments as labels. A shared route can appear in several groups. Selecting it affects the entire route and adds it to the plan once.
 

@@ -21,6 +21,8 @@ public sealed partial class RouteDraft
             id.StartsWith(type, StringComparison.OrdinalIgnoreCase) && id[type.Length..].All(char.IsAsciiDigit);
     }
 
+    public static bool IsTunnelInterface(string name) => InterfaceInfo.IsTunnel(name);
+
     public IEnumerable<string> ServiceTunnels => OutboundInterfaces.Where(InterfaceInfo.IsTunnel);
     public IEnumerable<string> ServiceProviders => OutboundInterfaces.Where(name => !InterfaceInfo.IsTunnel(name));
 

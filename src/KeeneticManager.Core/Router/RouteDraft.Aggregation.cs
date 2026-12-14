@@ -6,13 +6,15 @@ public sealed record ServiceRebuild(string Target, string? DisabledService, int 
     IReadOnlyList<RouteChange> Steps, IReadOnlyList<ActiveRoute> Active,
     IReadOnlyDictionary<string, ActiveRoute> ExpectedPaths, string? UpdatedService = null)
 {
+    public IReadOnlyList<IPNetwork> ChangedNetworks { get; internal init; } = [];
+    public IReadOnlyList<ServiceSelection> Selections { get; internal init; } = [];
     public string? GroupName { get; internal init; }
     public int VerifiedIntervals { get; internal init; }
 }
 
 public sealed partial class RouteDraft
 {
-    private sealed record Block(string Options, IReadOnlyList<ServiceRange> Parts, ActiveRoute? Path, string? ManualParameters = null);
+    private sealed record Block(string Options, IReadOnlyList<ServiceRange> Parts, ActiveRoute? Path, string? ManualParameters = null, string? Destination = null);
 
     public ServiceRebuild? Rebuild { get; private set; }
 
@@ -145,7 +147,8 @@ public sealed partial class RouteDraft
 
     private ServicePlanResult FinishRebuild(string target, IReadOnlyList<ActiveRoute> active,
         ILookup<string, ActiveRoute> paths, Dictionary<string, StaticRoute> originals,
-        Dictionary<IPNetwork, Block> blocks, int before, string? owner, ServiceProfile? update)
+        Dictionary<IPNetwork, Block> blocks, int before, string? owner, ServiceProfile? update,
+        IReadOnlyList<ServiceSelection>? selections = null)
     {
         var steps = new List<RouteChange>();
         var expectedPaths = new Dictionary<string, ActiveRoute>();
@@ -153,12 +156,15 @@ public sealed partial class RouteDraft
         if (versions.Any(group => group.Count() > 1)) return new(0, target);
         var sources = versions.ToDictionary(group => group.Key, group => group.Single().Value);
         if (update != null) sources[update.Name] = update.Fingerprint;
+        if (selections != null)
+            foreach (var selection in selections)
+                if (selection.Assignment is { } assignment) sources[selection.Name] = assignment.Profile.Fingerprint;
         int line = nextDraftLine;
         foreach (var (network, block) in blocks)
         {
             var prefix = network.ToString();
             // A split can leave another service on its original interface.
-            var exit = block.Path?.Exit ?? target;
+            var exit = block.Destination ?? block.Path?.Exit ?? target;
             var parameters = block.ManualParameters;
             if (parameters == null)
             {
@@ -184,12 +190,16 @@ public sealed partial class RouteDraft
         var ordered = steps.OrderByDescending(step => step.IsAddition)
             .Concat(originals.Values.Select(route => new RouteChange(route, null, sources: sources))).ToArray();
         if (ordered.Length == 0) return new(0, null);
+        IReadOnlyList<IPNetwork> changed = [];
+        if (selections != null && ServiceRouteImpact.Verify(active, ordered, selections, out changed) is { } conflict)
+            return new(0, conflict);
         Rebuild = new(target, update == null ? owner : null, before, blocks.Count, Array.AsReadOnly(ordered), Array.AsReadOnly(active.ToArray()),
-            new System.Collections.ObjectModel.ReadOnlyDictionary<string, ActiveRoute>(expectedPaths), update?.Name);
+            new System.Collections.ObjectModel.ReadOnlyDictionary<string, ActiveRoute>(expectedPaths), update?.Name)
+            { Selections = selections ?? [], ChangedNetworks = changed };
         return new(ordered.Length, null);
     }
 
-    private static void Combine(Dictionary<IPNetwork, Block> blocks, HashSet<IPNetwork> occupied, string? service = null)
+    private static void Combine(Dictionary<IPNetwork, Block> blocks, HashSet<IPNetwork> occupied, IReadOnlySet<string>? services = null)
     {
         for (int length = 32; length >= 2; length--)
         {
@@ -201,7 +211,7 @@ public sealed partial class RouteDraft
                 var sibling = ServiceOwnership.Network(start ^ bit, length);
                 var parent = ServiceOwnership.Network(start & ~bit, length - 1);
                 if (!occupied.Contains(parent) && !blocks.ContainsKey(parent) && blocks.TryGetValue(sibling, out var other) &&
-                    TryCombine(parent, block, other, service, out var pair))
+                    TryCombine(parent, block, other, services, out var pair))
                 {
                     blocks.Remove(child);
                     blocks.Remove(sibling);
@@ -214,7 +224,7 @@ public sealed partial class RouteDraft
                     var ancestor = ServiceOwnership.Network(start & (uint.MaxValue << (32 - depth)), depth);
                     if (blocks.TryGetValue(ancestor, out var enclosing))
                     {
-                        if (TryCombine(ancestor, enclosing, block, service, out var nested, nestedChild: true))
+                        if (TryCombine(ancestor, enclosing, block, services, out var nested, nestedChild: true))
                         {
                             blocks[ancestor] = nested;
                             blocks.Remove(child);
@@ -227,10 +237,11 @@ public sealed partial class RouteDraft
         }
     }
 
-    private static bool TryCombine(IPNetwork network, Block first, Block second, string? service, out Block combined, bool nestedChild = false)
+    private static bool TryCombine(IPNetwork network, Block first, Block second, IReadOnlySet<string>? services, out Block combined, bool nestedChild = false)
     {
         combined = first;
-        if (service != null && !first.Parts.Any(p => p.Owner == service) && !second.Parts.Any(p => p.Owner == service)) return false;
+        if (services != null && !first.Parts.Any(p => services.Contains(p.Owner)) &&
+            !second.Parts.Any(p => services.Contains(p.Owner))) return false;
         if (first.Options != second.Options || first.Path is { } a && second.Path is { } b &&
             (a.Exit != b.Exit || a.Metric != b.Metric || a.Gateway != b.Gateway)) return false;
         if (first.ManualParameters != null || second.ManualParameters != null)
