@@ -141,7 +141,7 @@ public partial class MainWindow
         }
     }
 
-    private bool CanEditServices => draft is { Import: null } && connected && session != null && applyCancellation == null &&
+    private bool CanEditServices => draft is { HasExclusivePlan: false } && connected && session != null && applyCancellation == null &&
         connectionCancellation == null && !openingFile && serviceRead == null;
 
     private void RenderServices()

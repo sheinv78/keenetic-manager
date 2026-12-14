@@ -15,6 +15,11 @@ public partial class MainWindow
         RouteTabs.SelectionChanged += async (_, args) =>
         {
             if (args.Source != RouteTabs) return;
+            if (RouteTabs.SelectedIndex != 2)
+            {
+                ResetRanges();
+                ResetComments();
+            }
             if (RouteTabs.SelectedIndex == 1)
             {
                 ExitRouteSelection();
@@ -24,7 +29,14 @@ public partial class MainWindow
                     RenderActiveRoutes();
             }
             else
+            {
                 CancelActiveRead();
+                if (RouteTabs.SelectedIndex == 2)
+                {
+                    ExitRouteSelection();
+                    RenderAnalysis();
+                }
+            }
         };
         RefreshActive.Click += async (_, _) => await LoadActiveRoutesAsync();
         ActiveSearch.TextChanged += (_, _) => RenderActiveRoutes();

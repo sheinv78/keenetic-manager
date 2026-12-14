@@ -15,12 +15,34 @@ public sealed partial class RouterClient
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         try
         {
-            var changes = draft.Changes.ToArray();
+            var cleanup = draft.Cleanup;
+            var merge = draft.Merge;
+            List<ActiveRoute>? expectedPaths = null;
+            var changes = merge == null ? draft.Changes.ToArray() : RouteDraft.BuildMergeSteps(merge);
             deadline.CancelAfter(timeout);
             var expected = new ConfigurationState(draft.Baseline);
             if (!expected.Matches(await DownloadStartupAsync(deadline.Token)) ||
                 !expected.Matches(await ReadRunningAsync(deadline.Token)))
                 throw Changed();
+
+            if (merge != null)
+            {
+                var active = await ReadActiveRoutesAsync(deadline.Token);
+                expectedPaths = PathsWithin(merge, active).ToList();
+                var report = AdjacentRouteReport.Read(new StringReader(draft.Baseline), active);
+                if (!report.Rows.Any(row => row.Reason == MergeReason.MergeCandidate && row.Network == merge.Network &&
+                    row.Gateway == merge.Gateway && row.Metric == merge.Metric && row.Sources.SequenceEqual(merge.Sources)))
+                    throw Changed();
+            }
+
+            if (cleanup != null)
+            {
+                var active = await ReadActiveRoutesAsync(deadline.Token);
+                VerifyPaths(cleanup.Active, active);
+                var preview = RouteCleanup.Simulate(draft.Baseline, changes.Select(change => change.Route.Line).ToArray(), active, true);
+                if (preview == null || !preview.Items.SequenceEqual(cleanup.Items)) throw Changed();
+                expectedPaths = active.ToList();
+            }
 
             if (draft.Import is { } import)
             {
@@ -68,14 +90,26 @@ public sealed partial class RouterClient
                     executing?.Invoke(remove);
                     await ExecuteAsync(remove, deadline.Token);
                     expected.Remove(change.Route);
+                    expectedPaths?.RemoveAll(path => path.Network == change.Route.Network);
+                    if (cleanup != null)
+                    {
+                        if (!expected.Matches(await ReadRunningAsync(deadline.Token))) throw Changed();
+                        VerifyPaths(expectedPaths!, await ReadActiveRoutesAsync(deadline.Token));
+                    }
                 }
                 if (change.AddCommand is { } add)
                 {
                     executing?.Invoke(add);
                     await ExecuteAsync(add, deadline.Token);
                     expected.Add(change.Route.Network, change.Replacement!);
+                    if (merge != null)
+                    {
+                        if (!expected.Matches(await ReadRunningAsync(deadline.Token))) throw Changed();
+                        expectedPaths!.Add(new ActiveRoute(merge.Network, merge.Sources[0].Fields.Exit, merge.Gateway!, merge.Metric));
+                        await VerifyMergedPathAsync(merge, expectedPaths, deadline.Token);
+                    }
                 }
-                if ((i + 1) % 16 == 0 && i + 1 < changes.Length && !expected.Matches(await ReadRunningAsync(deadline.Token)))
+                if (cleanup == null && (i + 1) % 16 == 0 && i + 1 < changes.Length && !expected.Matches(await ReadRunningAsync(deadline.Token)))
                     throw Changed();
             }
             deadline.CancelAfter(timeout);
@@ -84,6 +118,8 @@ public sealed partial class RouterClient
             if (!new ConfigurationState(draft.Baseline).Matches(await DownloadStartupAsync(deadline.Token)) ||
                 !MatchesResult(await ReadRunningAsync(deadline.Token)))
                 throw Changed();
+            if (merge != null) await VerifyMergedPathAsync(merge, expectedPaths!, deadline.Token);
+            if (cleanup != null) VerifyPaths(expectedPaths!, await ReadActiveRoutesAsync(deadline.Token));
             const string save = "system configuration save";
             executing?.Invoke(save);
             await ExecuteAsync(save, deadline.Token);
@@ -91,7 +127,10 @@ public sealed partial class RouterClient
             {
                 var saved = await DownloadStartupAsync(deadline.Token);
                 if (MatchesResult(saved) && MatchesResult(await ReadRunningAsync(deadline.Token)))
+                {
+                    if (cleanup != null) VerifyPaths(expectedPaths!, await ReadActiveRoutesAsync(deadline.Token));
                     return saved;
+                }
                 await Task.Delay(350, deadline.Token);
             }
             throw Changed();
@@ -122,6 +161,36 @@ public sealed partial class RouterClient
         return string.Join('\n', lines.EnumerateArray().Select(l => l.GetString()));
     }
 
+    private static IEnumerable<ActiveRoute> PathsWithin(RouteMerge merge, IReadOnlyList<ActiveRoute> active)
+    {
+        var target = System.Net.IPNetwork.Parse(merge.Network);
+        foreach (var path in active)
+        {
+            var network = System.Net.IPNetwork.Parse(path.Network);
+            if (network.PrefixLength >= target.PrefixLength && target.Contains(network.BaseAddress))
+                yield return path;
+        }
+    }
+
+    private async Task VerifyMergedPathAsync(RouteMerge merge, List<ActiveRoute> expected, CancellationToken token)
+    {
+        // Проверяем также более узкие исключения и появление промежуточных маршрутов.
+        var active = await ReadActiveRoutesAsync(token);
+        VerifyPaths(expected, PathsWithin(merge, active));
+    }
+
+    private static void VerifyPaths(IEnumerable<ActiveRoute> expected, IEnumerable<ActiveRoute> actual)
+    {
+        var remaining = expected.GroupBy(path => path).ToDictionary(group => group.Key, group => group.Count());
+        foreach (var path in actual)
+        {
+            if (!remaining.TryGetValue(path, out int count)) throw Changed();
+            if (count == 1) remaining.Remove(path);
+            else remaining[path] = count - 1;
+        }
+        if (remaining.Count != 0) throw Changed();
+    }
+
     private async Task ExecuteAsync(string command, CancellationToken token)
     {
         using var response = await client.PostAsJsonAsync(new Uri(baseAddress, "/rci/"), new { parse = command }, token);
@@ -135,7 +204,7 @@ public sealed partial class RouterClient
             throw new RouterException(RouterError.CommandFailed, "The router did not confirm the command.");
     }
 
-    private sealed class ConfigurationState
+    internal sealed class ConfigurationState
     {
         private readonly List<string> other = [];
         private readonly Dictionary<(string Network, string Parameters), int> routes = [];
@@ -151,6 +220,50 @@ public sealed partial class RouterClient
                     Add(route.Network, route.Parameters);
                 else if (!string.IsNullOrWhiteSpace(line) && !line.StartsWith('!'))
                     other.Add(line.TrimEnd());
+            }
+        }
+
+        // В startup-config ссылки могут использовать rename, а в running-config — имя интерфейса.
+        private static IEnumerable<string> ResolveInterfaces(List<string> lines)
+        {
+            var interfaces = lines.Where(line => line.StartsWith("interface ", StringComparison.Ordinal))
+                .Select(line => line[10..]).ToHashSet(StringComparer.Ordinal);
+            var aliases = new Dictionary<string, string?>(StringComparer.Ordinal);
+            for (int i = 0; i < lines.Count; i++)
+            {
+                if (!lines[i].StartsWith("interface ", StringComparison.Ordinal)) continue;
+                var id = lines[i][10..];
+                var names = new List<string>();
+                for (int j = i + 1; j < lines.Count && lines[j].StartsWith(' '); j++)
+                    if (lines[j].StartsWith("    rename ", StringComparison.Ordinal))
+                        names.Add(lines[j][11..]);
+                foreach (var name in names)
+                    if (names.Count != 1 || name.Any(char.IsWhiteSpace) || id.Any(char.IsWhiteSpace) ||
+                        interfaces.Contains(name) || !aliases.TryAdd(name, id))
+                        aliases[name] = null;
+            }
+
+            string section = "";
+            foreach (var line in lines)
+            {
+                if (!line.StartsWith(' ')) section = line;
+                var prefix = line switch
+                {
+                    _ when line.StartsWith("ip nat ", StringComparison.Ordinal) => "ip nat ",
+                    _ when line.StartsWith("upnp lan ", StringComparison.Ordinal) => "upnp lan ",
+                    _ when section.StartsWith("interface Bridge", StringComparison.Ordinal) => "    include ",
+                    _ when section.StartsWith("ip dhcp pool ", StringComparison.Ordinal) ||
+                           section.StartsWith("mws wlan ", StringComparison.Ordinal) => "    bind ",
+                    _ when section == "ip hotspot" => "    policy ",
+                    _ => ""
+                };
+                var suffix = prefix == "    policy " ? " permit" : "";
+                if (prefix.Length > 0 && line.StartsWith(prefix, StringComparison.Ordinal) &&
+                    line.EndsWith(suffix, StringComparison.Ordinal) && line.Length > prefix.Length + suffix.Length &&
+                    aliases.TryGetValue(line[prefix.Length..^suffix.Length], out var resolved) && resolved != null)
+                    yield return prefix + resolved + suffix;
+                else
+                    yield return line;
             }
         }
 
@@ -170,7 +283,9 @@ public sealed partial class RouterClient
         public bool Matches(string text)
         {
             var actual = new ConfigurationState(text);
-            return other.SequenceEqual(actual.other) && routes.Count == actual.routes.Count &&
+            return (other.SequenceEqual(actual.other) ||
+                        ResolveInterfaces(other).SequenceEqual(ResolveInterfaces(actual.other))) &&
+                    routes.Count == actual.routes.Count &&
                 routes.All(entry => actual.routes.GetValueOrDefault(entry.Key) == entry.Value);
         }
     }

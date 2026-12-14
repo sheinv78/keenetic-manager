@@ -58,6 +58,12 @@ public partial class MainWindow
             OpenDraft();
         };
         ApplyPlanButton.Click += async (_, _) => await ApplyPlanAsync();
+        CancelCleanupButton.Click += (_, _) =>
+        {
+            if (applyCancellation != null || draft?.Cleanup == null) return;
+            draft.CancelCleanup();
+            UpdatePlanView();
+        };
     }
 
     private string PageTitle(string page) => T(page switch
@@ -201,7 +207,7 @@ public partial class MainWindow
 
     private void UpdateRouteButtons()
     {
-        var editable = draft is { Import: null } && session != null && connected && !openingFile && connectionCancellation == null;
+        var editable = draft is { HasExclusivePlan: false } && session != null && connected && !openingFile && connectionCancellation == null;
         EditActions.IsVisible = editable;
         ChooseRoutes.Content = T(selectingRoutes ? "FinishRouteSelection" : "ChooseRoutes");
         MarkedCount.Text = string.Format(culture, T("MarkedCount"), markedRoutes.Count);
@@ -211,6 +217,24 @@ public partial class MainWindow
         StageRemoval.IsEnabled = editable && selectingRoutes && markedRoutes.Count > 0;
         StageMove.IsEnabled = StageRemoval.IsEnabled && TargetExit.SelectedItem is string;
         StageAddition.IsEnabled = editable && TargetExit.SelectedItem is string && !string.IsNullOrWhiteSpace(NewNetwork.Text);
+    }
+
+    private PlanRow FormatMergeRow(RouteMerge merge, IReadOnlyList<RouteChange> steps)
+    {
+        var description = string.Format(culture, T("MergePlan"), merge.Sources.Count, merge.Network, merge.Sources[0].Fields.Exit);
+        var commands = steps[0].AddCommand + "\n" + T("VerifyMerge") + "\n" +
+            string.Join('\n', steps.Skip(1).Select(step => step.RemoveCommand));
+        return new PlanRow(0, description, commands, T("Undo"));
+    }
+
+    private PlanRow FormatCleanupRow(CleanupItem item)
+    {
+        var label = string.Format(culture, T("CleanupItem"), item.Route.Line, item.Route.Network,
+            item.RemainingParent.Network, item.RemainingParent.Line);
+        var path = string.Format(culture, T("CleanupPath"), item.Path.Exit,
+            item.Path.Gateway.Length == 0 ? "—" : item.Path.Gateway, item.Path.Metric);
+        if (item.RemainingParent.Fields.Comment.Length != 0) path += " · " + item.RemainingParent.Fields.Comment;
+        return new PlanRow(item.Route.Line, label, $"{path}\nno ip route {item.Route.Network} {item.Route.Fields.Exit}", T("Undo"));
     }
 
     private void UpdatePlanView()
@@ -226,10 +250,13 @@ public partial class MainWindow
             foreach (var probe in draft.Changes.Where(c => c.ProbeHost != null).Select(c => (c.Target, c.ProbeHost)).Distinct())
                 PlanTarget.Text += "\n" + string.Format(culture, T("VpnRecheck"), probe.Target, probe.ProbeHost);
         }
-        PlanList.ItemsSource = draft?.Import is { } import ? new[] { FormatImportRow(import) } : draft?.Changes.Select(change => new PlanRow(change.Route.Line,
+        PlanList.ItemsSource = draft?.Cleanup is { } cleanup ? cleanup.Items.Select(FormatCleanupRow).ToArray() :
+            draft?.Merge is { } merge ? new[] { FormatMergeRow(merge, draft.MergeSteps) } :
+            draft?.Import is { } import ? new[] { FormatImportRow(import) } : draft?.Changes.Select(change => new PlanRow(change.Route.Line,
             $"{T("Planned")} · {change.Route.Network} · {change.Route.Fields.Exit}" +
             (change.Target == null || change.Target == change.Route.Fields.Exit ? "" : $" → {change.Target}") +
             (change.Route.Fields.Comment.Length == 0 ? "" : $" · {change.Route.Fields.Comment}") +
+            (change.IsCommentOnly ? $" · {T("Comment")} → {change.AddCommand!.Split('!')[^1]}" : "") +
             (change.Sources != null && !change.IsAddition && change.AddCommand != null ? $" → {change.AddCommand.Split('!')[^1]}" : ""),
             string.Join('\n', new[] {
                 change.RemoveCommand is { } remove ? $"{T("RemoveRoute")}\n{remove}" : null,
@@ -239,7 +266,15 @@ public partial class MainWindow
         if (lastCommand != null)
             result += $"\n{T("LastCommand")} · {lastCommand}";
         PlanSummary.Text = count > 0 && planMessage == null ? T("SaveSummary") : result.Length > 0 ? result : T("NoPlan");
+        if (draft?.Cleanup is { } simulation && planMessage == null)
+            PlanSummary.Text += "\n" + string.Format(culture, T("CleanupSummary"), draft.Report.Routes.Count,
+                draft.Report.Routes.Count - simulation.Items.Count, simulation.Intervals);
+        if (draft?.Changes.Any(change => change.IsCommentOnly) == true)
+            PlanSummary.Text += "\n" + T("CommentReplaceWarning");
         bool busy = applyCancellation != null;
+        CancelCleanupButton.IsVisible = draft?.Cleanup != null;
+        CancelCleanupButton.Content = T("CancelCleanup");
+        CancelCleanupButton.IsEnabled = !busy;
         PlanList.IsEnabled = !busy;
         ApplyPlanButton.IsEnabled = count > 0 && session != null && !busy;
         VpnPageButton.IsEnabled = ServicesPageButton.IsEnabled = RoutesPageButton.IsEnabled = RouterPageButton.IsEnabled = ConfigurationPageButton.IsEnabled = !busy;
@@ -278,11 +313,14 @@ public partial class MainWindow
             var loaded = newDraft.Report;
             ExitRouteSelection();
             ResetActiveRoutes();
+            ResetRanges();
+            ResetComments();
             configurationText = saved;
             configurationVisible = false;
             ConfigurationText.Text = "";
             snapshotTime = DateTimeOffset.Now;
             report = loaded;
+            RenderAnalysis();
             repeatCount = loaded.Routes.Count(r => r.FirstOccurrence.HasValue);
             draft = newDraft;
             TargetExit.ItemsSource = draft.Interfaces;
@@ -304,7 +342,7 @@ public partial class MainWindow
         {
             var importedName = draft.Import?.Name;
             lastCommand = importedName != null && command != null ? $"{importedName} · {command}" : command;
-            planMessage = ex.Kind == RouterError.StateMismatch && command == null ? "PlanStale" :
+            planMessage = ex.Kind == RouterError.StateMismatch && command == null ? (draft.Cleanup == null ? "PlanStale" : "CleanupStale") :
                 command != null ? "PlanInterrupted" : "PlanPreflightFailed";
             session.Dispose();
             session = null;

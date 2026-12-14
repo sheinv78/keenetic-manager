@@ -42,6 +42,8 @@ public sealed partial class RouteDraft
 
     public ServicePlanResult StageLegacyServiceLabels(ServiceProfile profile, string target)
     {
+        if (Cleanup != null) return new(0, Cleanup.Items[0].Route.Network);
+        if (Merge != null) return new(0, Merge.Network);
         if (Import != null) return new(0, Import.Name);
         if (!Interfaces.Contains(target) || !ServiceProfile.Catalog.Contains(profile.Name))
             throw new ArgumentException("Unknown catalog service or interface.");
@@ -58,6 +60,8 @@ public sealed partial class RouteDraft
 
     public ServicePlanResult StageService(ServiceProfile profile, string target)
     {
+        if (Cleanup != null) return new(0, Cleanup.Items[0].Route.Network);
+        if (Merge != null) return new(0, Merge.Network);
         if (Import != null) return new(0, Import.Name);
         if (!Interfaces.Contains(target)) throw new ArgumentException("Unknown interface.", nameof(target));
         var covered = new HashSet<(uint Start, int Prefix)>();
@@ -98,6 +102,8 @@ public sealed partial class RouteDraft
 
     public ServicePlanResult StageServiceRemoval(string name, string target)
     {
+        if (Cleanup != null) return new(0, Cleanup.Items[0].Route.Network);
+        if (Merge != null) return new(0, Merge.Network);
         if (Import != null) return new(0, Import.Name);
         if (!ServiceProfile.IsValidName(name) || !Interfaces.Contains(target))
             throw new ArgumentException("Unknown service or interface.");

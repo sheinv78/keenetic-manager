@@ -251,6 +251,82 @@
               </StackPanel>
             </Grid>
           </TabItem>
+          <TabItem Name="AnalysisTab">
+            <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="0,10,0,0">
+              <StackPanel Spacing="6">
+                <WrapPanel>
+                  <Button Name="CheckAdjacent" Margin="0,0,10,0"/>
+                  <Button Name="CheckNested" Margin="0,0,10,0"/>
+                  <CheckBox Name="OnlyCandidates" Margin="0,0,10,0" IsVisible="False"/>
+                  <Button Name="SuggestComments" Margin="0,0,10,0"/>
+                  <TextBlock Name="AnalysisStatus" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="#52666B"/>
+                </WrapPanel>
+                <TextBlock Name="CatalogStatus" TextWrapping="Wrap" Foreground="#52666B"/>
+                <WrapPanel Name="CleanupActions" IsVisible="False">
+                  <CheckBox Name="ReviewLabels" Margin="0,0,10,4"/>
+                  <Button Name="SelectCleanup" Margin="0,0,8,4"/>
+                  <Button Name="ClearCleanup" Margin="0,0,8,4"/>
+                  <Button Name="PreviewCleanup" Margin="0,0,0,4" Classes="accent"/>
+                </WrapPanel>
+              </StackPanel>
+              <Grid Grid.Row="1" ColumnDefinitions="52,136,1*,1*,78,2*" Margin="10,14,10,8" ColumnSpacing="6">
+                <TextBlock Name="AnalysisLine" Grid.Column="0" TextWrapping="Wrap"/>
+                <TextBlock Name="AnalysisNetwork" Grid.Column="1" TextWrapping="Wrap"/>
+                <TextBlock Name="AnalysisRouteTable" Grid.Column="2" TextWrapping="Wrap"/>
+                <TextBlock Name="AnalysisExit" Grid.Column="3" TextWrapping="Wrap"/>
+                <TextBlock Name="AnalysisMetric" Grid.Column="4" TextWrapping="Wrap"/>
+                <TextBlock Name="AnalysisReason" Grid.Column="5" TextWrapping="Wrap"/>
+              </Grid>
+              <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled" Background="White">
+                <ItemsControl Name="AnalysisRows">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Border Padding="10,8" BorderBrush="#E7F0ED" BorderThickness="0,0,0,1">
+                        <Grid ColumnDefinitions="52,136,1*,1*,78,2*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="6">
+                          <TextBlock Grid.Column="0" Text="{Binding Route.Line}" TextWrapping="Wrap"/>
+                          <TextBlock Grid.Column="1" Text="{Binding DisplayNetwork}" TextWrapping="Wrap"/>
+                          <TextBlock Grid.Column="2" Text="{Binding Table}" TextWrapping="Wrap"/>
+                          <TextBlock Grid.Column="3" Text="{Binding DisplayExit}" TextWrapping="Wrap"/>
+                          <TextBlock Grid.Column="4" Text="{Binding Metric}" TextWrapping="Wrap"/>
+                          <SelectableTextBlock Grid.Column="5" Text="{Binding Explanation}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                          <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="5" Text="{Binding Source}" TextWrapping="Wrap" Foreground="#52666B"/>
+                          <Button Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="5" Margin="0,5,0,0" Content="{Binding EditLabel}" IsVisible="{Binding CanInspect}" Click="InspectAnalysisRow"/>
+                          <ContentControl Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="5" IsVisible="{Binding CanSelectCleanup}"
+                                          Content="{Binding CleanupChoice}">
+                            <ContentControl.DataTemplates>
+                              <DataTemplate DataType="{x:Type desktop:SelectableRoute}">
+                                <CheckBox Content="{Binding Label}" IsChecked="{Binding IsMarked, Mode=TwoWay}"
+                                          AutomationProperties.Name="{Binding Route.Network}"/>
+                              </DataTemplate>
+                            </ContentControl.DataTemplates>
+                          </ContentControl>
+                          <SelectableTextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="5" IsVisible="{Binding HasEvidence}" Text="{Binding Evidence}" TextWrapping="Wrap" ToolTip.Tip="{Binding Details}"/>
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+              <Border Name="CommentEditor" Grid.Row="3" IsVisible="False" Background="#E7F0ED" Padding="12" Margin="0,6,0,0">
+                <ScrollViewer MaxHeight="240">
+                  <StackPanel Spacing="6">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Name="CommentTarget" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                      <Button Grid.Column="1" Name="CloseEditor" Click="DismissComment"/>
+                    </Grid>
+                    <Button Name="LookupNetwork" Click="LookupNetworkClick"/>
+                    <SelectableTextBlock Name="RegistryStatus" TextWrapping="Wrap"/>
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                      <TextBox Name="CommentInput" MaxLength="96"/>
+                      <Button Grid.Column="1" Name="StageCommentButton" Click="StageSelectedComment"/>
+                    </Grid>
+                    <TextBlock Name="CommentHint" TextWrapping="Wrap"/>
+                  </StackPanel>
+                </ScrollViewer>
+              </Border>
+            </Grid>
+          </TabItem>
         </TabControl>
       </Grid>
       <Grid Grid.Row="1" Name="ConfigurationPage" IsVisible="False" RowDefinitions="Auto,*">
@@ -274,7 +350,10 @@
           </StackPanel>
         </DataTemplate></ListBox.ItemTemplate></ListBox>
         <TextBlock Grid.Row="2" Name="PlanSummary" Margin="0,10" TextWrapping="Wrap"/>
-        <Button Grid.Row="3" Name="ApplyPlanButton" Classes="accent"/>
+        <WrapPanel Grid.Row="3">
+          <Button Name="ApplyPlanButton" Classes="accent"/>
+          <Button Name="CancelCleanupButton" Margin="12,0,0,0" IsVisible="False"/>
+        </WrapPanel>
       </Grid>
       <StackPanel Grid.Row="2" Margin="0,12,0,0" Spacing="6">
         <TextBlock Name="Footer" TextWrapping="Wrap" Foreground="#52666B"/>

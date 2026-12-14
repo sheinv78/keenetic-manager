@@ -70,6 +70,14 @@ public partial class MainWindow : Window
         ConfigurationPageButton.Click += (_, _) => ShowPage("configuration");
         InitializeRouteActions();
         InitializeActiveRoutes();
+        CheckNested.Click += async (_, _) => await ToggleRangesAsync(adjacent: false);
+        CheckAdjacent.Click += async (_, _) => await ToggleRangesAsync(adjacent: true);
+        OnlyCandidates.IsCheckedChanged += (_, _) => RenderAnalysis();
+        ReviewLabels.IsCheckedChanged += (_, _) => RenderAnalysis();
+        SelectCleanup.Click += (_, _) => MarkCleanup(true);
+        ClearCleanup.Click += (_, _) => MarkCleanup(false);
+        PreviewCleanup.Click += (_, _) => PreviewSelectedCleanup();
+        SuggestComments.Click += async (_, _) => await ToggleCommentsAsync();
         InitializeServices();
         InitializeVpn();
         ShowConfiguration.Click += (_, _) =>
@@ -104,6 +112,9 @@ public partial class MainWindow : Window
         {
             activeRead?.Cancel();
             serviceRead?.Cancel();
+            rangeRead?.Cancel();
+            registryRead?.Cancel();
+            commentRead?.Cancel();
             vpnProbe?.Cancel();
             discoveryCancellation?.Cancel();
             if (applyCancellation != null)
@@ -207,6 +218,14 @@ public partial class MainWindow : Window
         OpenFile.Content = T("OpenFile");
         Search.Watermark = T("Search");
         Duplicates.Content = T("Duplicates");
+        AnalysisTab.Header = T("CheckRoutes");
+        AnalysisLine.Text = T("Line");
+        AnalysisNetwork.Text = T("Network");
+        AnalysisRouteTable.Text = T("RouteTable");
+        AnalysisExit.Text = T("Exit");
+        AnalysisMetric.Text = T("Metric");
+        AnalysisReason.Text = T("Reason");
+        RenderAnalysis();
         LineTitle.Text = T("Line");
         NetworkTitle.Text = T("Network");
         ParametersTitle.Text = T("Parameters");
@@ -281,6 +300,12 @@ public partial class MainWindow : Window
     private void ShowPage(string page)
     {
         if (page != "services") serviceRead?.Cancel();
+        if (page != "routes")
+        {
+            ResetRanges();
+            CloseCommentEditor();
+            commentRead?.Cancel();
+        }
         if (page != "vpn") vpnProbe?.Cancel();
         if (currentPage == "routes" && page != "routes")
             ExitRouteSelection();
@@ -295,6 +320,7 @@ public partial class MainWindow : Window
         ServicesPage.IsVisible = page == "services";
         if (page == "services") RenderServices();
         RoutesPage.IsVisible = page == "routes";
+        if (page == "routes" && RouteTabs.SelectedIndex == 2) RenderAnalysis();
         ConfigurationPage.IsVisible = page == "configuration";
         PlanPage.IsVisible = page == "plan";
         Heading.Text = PageTitle(page);

@@ -9,6 +9,7 @@ public sealed class SelectableRoute(StaticRoute route, bool initialMark, Action<
     private bool isMarked = initialMark;
 
     public StaticRoute Route { get; } = route;
+    public string? Label { get; init; }
 
     public bool IsMarked
     {

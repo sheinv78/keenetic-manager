@@ -168,6 +168,108 @@ public class RouteApplyTests
         }
     }
 
+    [Fact]
+    public async Task Comment_plan_preserves_route_parameters_and_does_not_claim_ownership()
+    {
+        var router = new TestRouter();
+        using var client = new RouterClient(Address, router);
+        var draft = new RouteDraft(Address, Baseline);
+        var row = draft.Report.Routes[1];
+        Assert.False(draft.StageComment(draft.Report.Routes[0], "Overwrite"));
+        foreach (var value in new[] { "", "KM:Google", "x\nsystem configuration save", "foo;bar", "!", new string('a', 97) })
+            Assert.False(draft.StageComment(row, value));
+        Assert.True(draft.StageComment(row, "Example"));
+        Assert.False(draft.Stage([row], null));
+        Assert.True(Assert.Single(draft.Changes).IsCommentOnly);
+        draft.Undo(row.Line);
+        Assert.Empty(draft.Changes);
+        Assert.True(draft.StageComment(row, "Example"));
+        Assert.Empty(router.Commands);
+        var saved = await client.ApplyRoutesAsync(draft, null, default);
+        Assert.Equal(Baseline + " !Example", saved);
+        Assert.Empty(new RouteDraft(Address, saved).ConfiguredServiceNames);
+        Assert.Empty(KeeneticManager.Core.CommentReport.Read(new StringReader(saved), []).Rows);
+    }
+
+    [AvaloniaFact]
+    public async Task Comment_editor_stages_the_selected_route_only_after_explicit_action()
+    {
+        var router = new TestRouter();
+        var window = new MainWindow(Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt"),
+            address => new RouterClient(address, router),
+            downloadService: (name, _) => Task.FromResult(KeeneticManager.Core.ServiceProfile.Parse(name,
+                "route add 9.141.0.0 mask 255.255.0.0 0.0.0.0")));
+        window.Show();
+        try
+        {
+            void Click(string name) => window.FindControl<Button>(name)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            window.FindControl<TextBox>("Address")!.Text = Address.ToString();
+            window.FindControl<TextBox>("Password")!.Text = "example";
+            Click("ConnectButton");
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            while (window.FindControl<ItemsControl>("Routes")!.ItemCount != 2) await Task.Delay(10, timeout.Token);
+            window.FindControl<TabControl>("RouteTabs")!.SelectedIndex = 2;
+            Click("SuggestComments");
+            var rows = window.FindControl<ItemsControl>("AnalysisRows")!;
+            while (rows.ItemCount != 1) await Task.Delay(10, timeout.Token);
+            window.UpdateLayout();
+            rows.GetVisualDescendants().OfType<Button>().Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.False(window.FindControl<Button>("LookupNetwork")!.IsVisible);
+            var input = window.FindControl<TextBox>("CommentInput")!;
+            Assert.Contains("Google", input.Text);
+            input.Text = "Example";
+            Assert.True(window.FindControl<Button>("StageCommentButton")!.IsEnabled);
+            Click("StageCommentButton");
+            Assert.Empty(router.Commands);
+            var item = Assert.IsType<PlanRow>(window.FindControl<ItemsControl>("PlanList")!.Items[0]);
+            Assert.Contains(Other + " !Example", item.Commands);
+            Click("ApplyPlanButton");
+            while (router.Saved == Baseline) await Task.Delay(10, timeout.Token);
+            Assert.Equal(Baseline + " !Example", router.Saved);
+        }
+        finally { window.Close(); }
+    }
+
+    [Fact]
+    public void Snapshot_comparison_resolves_only_declared_interface_references()
+    {
+        const string saved = """
+            interface Bridge0
+                rename Home
+                include Wireless
+            exit
+            interface WifiMaster0/AccessPoint0
+                rename Wireless
+            exit
+            ip dhcp pool Local
+                bind Home
+            exit
+            ip nat Home
+            ip hotspot
+                policy Home permit
+            exit
+            upnp lan Home
+            mws wlan Local
+                bind Home
+            exit
+            hostname Home
+            ip route 192.0.2.0/24 Home auto
+            """;
+        var running = saved.Replace("include Wireless", "include WifiMaster0/AccessPoint0")
+            .Replace("bind Home", "bind Bridge0").Replace("nat Home", "nat Bridge0")
+            .Replace("policy Home", "policy Bridge0").Replace("lan Home", "lan Bridge0");
+        var state = new RouterClient.ConfigurationState(saved);
+        Assert.True(state.Matches(running));
+        Assert.True(new RouterClient.ConfigurationState(running).Matches(saved));
+        Assert.False(state.Matches(running.Replace("bind Bridge0", "bind Bridge1")));
+        Assert.False(state.Matches(running.Replace("rename Home", "rename Other")));
+        Assert.False(state.Matches(running.Replace("hostname Home", "hostname Bridge0")));
+        Assert.False(state.Matches(running.Replace("Home auto", "Bridge0 auto")));
+        Assert.False(state.Matches(running.Replace("permit", "deny")));
+        foreach (var extra in new[] { "\ninterface Bridge1\n    rename Home", "\ninterface Home" })
+            Assert.False(new RouterClient.ConfigurationState(saved + extra).Matches(running + extra));
+    }
+
     private sealed class TestRouter(string? failure = null) : HttpMessageHandler
     {
         public readonly List<string> Commands = [];
@@ -194,6 +296,8 @@ public class RouteApplyTests
             var status = "message";
             switch (command)
             {
+                case "no ip route 9.141.0.0/16 Wireguard2": running = running.Replace("\n" + Other, ""); break;
+                case Other + " !Example": running += "\n" + command; break;
                 case Remove: running = running.Replace(Source + "\n", ""); break;
                 case Add when failure == "second-command": status = "error"; break;
                 case Add:

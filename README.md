@@ -70,13 +70,17 @@ The transfer checks for ranges that include known IPv4 management or VPN endpoin
 
 The [full project roadmap](ROADMAP.md) covers all eleven application sections, the implementation order, hardware checks and release criteria.
 
-### Next task — optimize existing routes
+### Check existing routes
 
-Start with a **Check existing routes** action on the Routes page. Use a local configuration file for the first scenario, then run the same analysis on a router snapshot.
+Open a configuration file or read a router snapshot, then select **Routes → Check existing routes**. The read-only report groups matching IPv4 prefixes. A higher explicit metric within the same table indicates a possible backup. The report does not test failover.
 
-- [ ] Identify exact duplicates and show their source lines. When a network has multiple exits, show the interfaces, metrics and routing policy so the user can recognize a backup route.
-- [ ] Suggest comments for unlabeled routes using RockBlack. Show which services match and how much of the range each covers. For an unknown public network, let the user look up the registered owner of the address block.
-- [ ] Add selected fixes to the change plan with their commands and explanations. Let the user apply comments alone or cancel individual items. Offer duplicate removal only when the intended rule can be preserved.
+- [x] **Adjacent routes** finds networks that form one IPv4 prefix without gaps. Files support preview only. Connect to check active paths and stage one group in a separate plan. Options and comments must match. Service-owned entries and occupied target prefixes are excluded. After approval, the app adds the covering rule first and verifies active paths throughout the range before removing the originals and again before saving. If interrupted, reload the configuration before proceeding because issued commands may remain active.
+- [x] **Nested routes** shows the closest covering prefix in the same table, excluding the default route. When connected, the app reads the active table on demand, compares exits, gateways and metrics, and checks for intermediate prefixes. **Candidates only** keeps matching options and comments without service ownership. Review labels found only on the covering route separately. Select rows and choose **Simulate and add to plan**. Routes with a label only on the covering prefix require separate confirmation. The plan shows the surviving prefixes and compares paths across active IPv4 address intervals. VPN failure is not simulated. Undo a row to recalculate the plan or cancel the entire cleanup before applying. After each removal the app checks the running configuration and active paths. A mismatch stops processing without automatically rolling back earlier commands.
+- [x] Identify exact duplicates and show their source lines. When a network has multiple exits, show the interfaces, metrics and routing policy so the user can recognize a backup route.
+- [x] **Suggest comments from RockBlack** downloads the Google, Telegram and YouTube lists from GitHub. The app compares unlabeled routes locally and shows coverage, address counts and matching prefixes for each service. Services may overlap. Copying a suggestion does not subscribe to a service.
+- [x] Select **Review comment**. If no service matches a public IPv4 range, request RDAP and RIPEstat data explicitly. The button shows the first address of the range, which is sent to both sources. The report shows the lookup time, registered block, BGP prefix and originating autonomous systems. Complete results stay in memory for 30 minutes. Partial registration coverage leaves the suggestion blank.
+- [x] Edit the comment and add it to the plan. Return to the report to add more entries or undo individual items before applying. Writes require one global rule per network via a known interface with no options, `auto` or `auto reject`. Default routes are excluded. Removing and adding the rule back can briefly interrupt traffic.
+- [ ] Offer duplicate removal only when the intended rule can be preserved.
 
 Test with a snapshot that contains an exact duplicate, a backup route and the same prefix in a different routing policy. After a comments-only change, the networks and exits should match the original snapshot, and a second analysis should recognize the saved comments. See the [implementation plan (Russian)](ARCHITECTURE.md) for the full acceptance criteria.
 

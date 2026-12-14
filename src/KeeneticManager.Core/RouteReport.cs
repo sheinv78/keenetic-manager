@@ -61,7 +61,7 @@ public sealed record RouteReport(IReadOnlyList<StaticRoute> Routes, int Skipped)
         return new RouteReport(routes, skipped);
     }
 
-    private static bool TryReadDestination(string destination, string tail, out string network, out string parameters)
+    internal static bool TryReadDestination(string destination, string tail, out string network, out string parameters)
     {
         network = "";
         parameters = tail.Trim();
