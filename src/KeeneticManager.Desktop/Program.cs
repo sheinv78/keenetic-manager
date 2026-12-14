@@ -7,20 +7,20 @@ namespace KeeneticManager.Desktop;
 internal static class Program
 {
     [STAThread]
-    private static void Main(string[] args)
+    private static int Main(string[] args)
     {
-        if (!OperatingSystem.IsWindows()) { Run(args); return; }
+        if (!OperatingSystem.IsWindows() || args.Contains("--check-startup")) return Run(args);
         var directory = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         var id = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(directory)));
         using var activation = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\KeeneticManager-" + id, out bool first);
-        if (!first) { activation.Set(); return; }
+        if (!first) { activation.Set(); return 0; }
         Activation = activation;
-        Run(args);
+        return Run(args);
     }
 
     internal static EventWaitHandle? Activation { get; private set; }
 
-    private static void Run(string[] args) =>
+    private static int Run(string[] args) =>
         AppBuilder.Configure<App>().UsePlatformDetect().StartWithClassicDesktopLifetime(args);
 }
 
@@ -32,6 +32,16 @@ public sealed class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            if (desktop.Args?.Contains("--check-startup") == true)
+            {
+                var isolated = Path.Combine(Path.GetTempPath(), $"KeeneticManager-{Guid.NewGuid():N}", "address.txt");
+                var check = new MainWindow(isolated) { ShowInTaskbar = false, ShowActivated = false, Opacity = 0 };
+                desktop.MainWindow = check;
+                check.Opened += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                    desktop.Shutdown(check.CheckStartup() ? 0 : 1), Avalonia.Threading.DispatcherPriority.Background);
+                base.OnFrameworkInitializationCompleted();
+                return;
+            }
             var window = new MainWindow();
             desktop.MainWindow = window;
             if (desktop.Args?.Contains("--background") == true) window.StartHidden();

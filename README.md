@@ -6,6 +6,12 @@
 
 Keenetic Manager is a Windows and Linux desktop app for managing routes on Keenetic and Netcraze routers. You can inspect a large IPv4 routing table, assign services to a VPN and move routes when you change tunnels. The app builds a plan from a snapshot of your router, shows the commands for each change and asks you to approve them before sending them. The interface is available in English and Russian.
 
+## Windows x64 ZIP
+
+Extract the entire ZIP to a separate folder and run `KeeneticManager.Desktop.exe`. The .NET runtime is included. Saved credentials may reconnect automatically on normal startup. Run `.\KeeneticManager.Desktop.exe --check-startup` to open the pages in both languages with isolated settings and no router connection. Exit code 0 indicates success.
+
+To create a local build, use Windows x64, PowerShell 7.2 or newer and the .NET 10 SDK. Run `pwsh -File packaging/build-windows.ps1` from the repository root. The script creates a ZIP and SHA-256 file under `bin/releases`, checks extracted files and tests startup. It keeps the verified folder next to the first archive. Rebuilding the same version replaces the archive and checksum and leaves the existing folder untouched.
+
 ## Run from source
 
 Install the .NET 10 SDK. From the project directory, run:

@@ -12,8 +12,8 @@ namespace KeeneticManager.Desktop;
 public partial class MainWindow : Window
 {
     private static readonly ResourceManager Strings = new("KeeneticManager.Desktop.Strings", typeof(MainWindow).Assembly);
-    private static readonly string LanguageFile = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KeeneticManager", "language.txt");
+    private string LanguageFile => addressFile == AddressFile
+        ? Path.Combine(Path.GetDirectoryName(AddressFile)!, "language.txt") : addressFile + ".language";
     private static readonly string AddressFile = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KeeneticManager", "router-address.txt");
     private readonly string addressFile;
@@ -53,6 +53,7 @@ public partial class MainWindow : Window
         this.reconnectStore = reconnectStore;
         this.createClient = createClient ?? (address => new RouterClient(address));
         InitializeComponent();
+        Title = $"Keenetic Manager {typeof(MainWindow).Assembly.GetName().Version!.ToString(3)}";
         int selectedLanguage = 0;
         try
         {
@@ -153,6 +154,25 @@ public partial class MainWindow : Window
         InitializeUpdates();
         Translate();
         ShowPage("router");
+    }
+
+    // Проверка распакованной сборки использует отдельное окно без профилей и сохранённых учётных данных.
+    internal bool CheckStartup()
+    {
+        if (addressFile == AddressFile || session != null || Icon == null) return false;
+        foreach (var language in new[] { "ru", "en" })
+        {
+            culture = CultureInfo.GetCultureInfo(language);
+            Translate();
+            if (T("Router") != (language == "ru" ? "Роутер" : "Router")) return false;
+            foreach (var page in new[] { "router", "services", "vpn", "zones", "resolver", "routes", "configuration", "plan", "updates" })
+            {
+                ShowPage(page);
+                UpdateLayout();
+                if (string.IsNullOrWhiteSpace(Heading.Text)) return false;
+            }
+        }
+        return !connected && draft == null && updateRequest == null;
     }
 
     private string T(string key) => Strings.GetString(key, culture) ?? throw new MissingManifestResourceException(key);
