@@ -99,13 +99,19 @@ public partial class MainWindow
 
     private void RenderRouterProfiles()
     {
+        RouterPicker.IsVisible = profiles.Length > 0;
+        ManualRouter.IsVisible = SelectedRouter != null;
         RouterProfiles.PlaceholderText = T("ManualConnection");
-        RouterProfiles.ItemTemplate = new FuncDataTemplate<RouterProfile>((item, _) => new TextBlock
+        RouterProfiles.ItemTemplate = new FuncDataTemplate<RouterProfile>((item, _) =>
         {
-            Text = item == null ? T("ManualConnection") : (item.Primary ? "★ " : "") + item.Name + " · " + T(item.Remote ? "RemoteMode" : "LocalRouter")
+            var title = item == null ? T("ManualConnection") : (item.Primary ? "★ " : "") + item.Name + " · " +
+                T(item.Remote ? "RemoteMode" : "LocalRouter");
+            var label = new TextBlock { Text = title, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis };
+            ToolTip.SetTip(label, title);
+            return label;
         });
         ManualRouter.Content = T("ManualRouter");
-        RouterEditor.Header = T("RouterEditor");
+        RouterEditor.Header = T(SelectedRouter == null ? "CreateRouterProfile" : "RouterEditor");
         RouterName.Watermark = T("RouterName");
         RememberRouter.Content = T("RememberRouter");
         PrimaryRouter.Content = T("PrimaryRouter");

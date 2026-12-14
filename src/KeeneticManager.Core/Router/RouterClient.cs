@@ -50,18 +50,27 @@ public sealed partial class RouterClient : IDisposable
         };
     }
 
-    public async Task<string> ReadStartupConfigurationAsync(
+    public Task<string> ReadStartupConfigurationAsync(
         string username, string password, CancellationToken cancellationToken = default,
         IProgress<int?>? downloadProgress = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(username);
         ArgumentNullException.ThrowIfNull(password);
+        return ReadStartupAsync(username, password, cancellationToken, downloadProgress);
+    }
+
+    public Task<string> RefreshStartupConfigurationAsync(CancellationToken cancellationToken = default,
+        IProgress<int?>? downloadProgress = null) => ReadStartupAsync(null, null, cancellationToken, downloadProgress);
+
+    private async Task<string> ReadStartupAsync(string? username, string? password, CancellationToken cancellationToken,
+        IProgress<int?>? downloadProgress)
+    {
         using var requestTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         requestTimeout.CancelAfter(timeout);
 
         try
         {
-            await AuthenticateAsync(username, password, requestTimeout.Token);
+            if (username != null) await AuthenticateAsync(username, password!, requestTimeout.Token);
             downloadProgress?.Report(null);
             return await DownloadStartupAsync(requestTimeout.Token, downloadProgress);
         }

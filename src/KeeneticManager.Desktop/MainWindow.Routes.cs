@@ -230,6 +230,8 @@ public partial class MainWindow
 
     private void ResetRouteSession()
     {
+        editingConnection = false;
+        sessionUsername = null;
         sessionCachePath = null;
         offlineCachePath = null;
         ExitRouteSelection();
@@ -402,7 +404,10 @@ public partial class MainWindow
         RouterPicker.IsEnabled = RouterEditor.IsEnabled = canConnect && !profileReadError;
         ConnectButton.IsEnabled = RemoteMode.IsEnabled = RemoteHistory.IsEnabled = canConnect;
         FindButton.IsEnabled = canConnect && !IsRemote;
-        DisconnectButton.IsEnabled = replaceable;
+        SwitchRouter.IsEnabled = RefreshRouter.IsEnabled = canConnect;
+        BackToSession.IsEnabled = !profileBusy && connectionCancellation == null && discoveryCancellation == null;
+        DisconnectButton.IsEnabled = canConnect;
+        SessionPlanHint.IsVisible = connected && count > 0;
         RenderCacheButton();
         UpdateRouteButtons();
     }
@@ -495,7 +500,6 @@ public partial class MainWindow
             ResetActiveRoutes();
             if (activeRouter == null && !remoteSession && (importedName == null || ex.Kind == RouterError.AuthenticationFailed)) await ForgetConnectionAsync();
             connectionMessage = planMessage;
-            DisconnectButton.IsVisible = false;
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {

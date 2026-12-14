@@ -102,6 +102,9 @@ public partial class MainWindow : Window
         };
         ExportConfiguration.Click += async (_, _) => await ExportConfigurationAsync();
         ConnectButton.Click += async (_, _) => await ConnectAsync();
+        RefreshRouter.Click += async (_, _) => await RefreshRouterAsync();
+        SwitchRouter.Click += (_, _) => ShowConnectionForm(true);
+        BackToSession.Click += (_, _) => ShowConnectionForm(false);
         PasswordVisibilityButton.Click += (_, _) => SetPasswordVisibility(!Password.RevealPassword);
         CancelButton.Click += (_, _) => connectionCancellation?.Cancel();
         FindButton.Click += async (_, _) => await FindRoutersAsync();
@@ -114,7 +117,7 @@ public partial class MainWindow : Window
                 if (connectionMessage == "SearchComplete")
                 {
                     connectionMessage = null;
-                    RouterStatus.Text = "";
+                    RenderConnection();
                 }
             }
         };
@@ -209,11 +212,6 @@ public partial class MainWindow : Window
         }
         else if (reconnectStore?.Exists == true)
             await ConnectAsync(restore: true);
-        else if (reconnectStore != null && File.Exists(addressFile))
-        {
-            connectionMessage = "SavedAddressOnly";
-            Translate();
-        }
     }
 
     private async Task ForgetConnectionAsync()
@@ -268,6 +266,7 @@ public partial class MainWindow : Window
         RecentRouters.PlaceholderText = T("RecentRouters");
         ForgetRouter.Content = T("ForgetRouter");
         Address.Watermark = IsRemote ? "https://router.example.org:8443" : "http://192.168.1.1";
+        RouterDescription.IsVisible = SelectedRouter != null || IsRemote || reconnectStore != null;
         RouterDescription.Text = T(SelectedRouter != null ? "NamedRouterDescription" : IsRemote ? "RemoteDescription" : "RouterDescription");
         UpdateRemoteSelection();
         AddressLabel.Text = T("Address");
@@ -275,17 +274,14 @@ public partial class MainWindow : Window
         PasswordLabel.Text = T("Password");
         UpdatePasswordHint();
         SetPasswordVisibility(Password.RevealPassword);
-        UpdateConnectLabel();
+        ConnectButton.Content = T("Connect");
         CancelButton.Content = T("Cancel");
         FindButton.Content = T("FindRouters");
+        FindButton.IsVisible = !IsRemote && discoveryCancellation == null;
         CancelSearchButton.Content = T("Cancel");
         CandidatesLabel.Text = T("Candidates");
         DisconnectButton.Content = T("Disconnect");
-        ConnectionState.Text = T(connectionCancellation != null ? "Connecting" : connected ? "Connected" : "Disconnected");
-        if (connected && draft != null && connectionCancellation == null)
-            ConnectionState.Text += "\n" + (activeRouter == null ? "" : activeRouter.Name + "\n") + draft.Address?.Authority;
-        RouterStatus.IsVisible = connectionCancellation == null;
-        RouterStatus.Text = connectionMessage == null ? "" : T(connectionMessage);
+        RenderConnection();
         SnapshotLabel.Text = snapshotMessage == null ? "" : T(snapshotMessage) + " · " + fileName +
             (snapshotTime.HasValue ? " · " + snapshotTime.Value.ToString("g", culture) : "");
         UpdateReadProgress();
@@ -364,7 +360,6 @@ public partial class MainWindow : Window
         activeRouter = null;
         SwitchServiceWorkspace(null);
         connectionMessage = null;
-        DisconnectButton.IsVisible = false;
         configurationVisible = false;
         ConfigurationText.Text = "";
         snapshotTime = DateTimeOffset.Now;
@@ -408,7 +403,13 @@ public partial class MainWindow : Window
             RouteTabs.SelectedIndex = 0;
         if (page != "router")
             SetPasswordVisibility(false);
+        if (page == "router" && currentPage != "router")
+        {
+            RouterPage.ScrollToHome();
+            RenderConnection();
+        }
         currentPage = page;
+        UpdateReadProgress();
         UpdateNotice.IsVisible = page != "updates" && UpdatesCount > 0;
         RouterPage.IsVisible = page == "router";
         UpdatesPage.IsVisible = page == "updates";
@@ -432,12 +433,16 @@ public partial class MainWindow : Window
     private void SetPasswordVisibility(bool visible)
     {
         Password.RevealPassword = visible;
-        PasswordVisibilityButton.Content = T(visible ? "HidePassword" : "ShowPassword");
+        PasswordVisibilityButton.Content = T(visible ? "HideSecret" : "ShowSecret");
+        var action = T(visible ? "HidePassword" : "ShowPassword");
+        Avalonia.Automation.AutomationProperties.SetName(PasswordVisibilityButton, action);
+        ToolTip.SetTip(PasswordVisibilityButton, action);
     }
 
     private void UpdateReadProgress()
     {
         var stage = connectionCancellation != null ? connectionMessage : notice == "Loading" ? "Loading" : null;
+        Footer.IsVisible = currentPage != "router" || stage != null || reconnectStorageError;
         ReadProgress.IsVisible = stage != null;
         ReadProgress.IsIndeterminate = stage != null && !downloadPercent.HasValue;
         ReadProgress.Value = downloadPercent ?? 0;
@@ -479,6 +484,7 @@ public partial class MainWindow : Window
         var profile = SelectedRouter;
         if (profileBusy || HasUnsavedProfile())
         {
+            RouterEditor.IsExpanded = true;
             connectionMessage = "SaveProfileFirst";
             Translate();
             return;
@@ -507,8 +513,6 @@ public partial class MainWindow : Window
         UserName.IsEnabled = false;
         OpenFile.IsEnabled = false;
         FindButton.IsEnabled = false;
-        CancelButton.IsVisible = true;
-        DisconnectButton.IsVisible = false;
         reconnectStorageError = false;
         connectionMessage = restore ? "Reconnecting" : "Connecting";
         Translate();
@@ -551,15 +555,7 @@ public partial class MainWindow : Window
             connected = false;
             var client = createClient(address!);
             session = client;
-            var progress = new Progress<int?>(percent =>
-            {
-                if (connectionCancellation != cancellation || connectionMessage is not ("Connecting" or "Reconnecting" or "Loading"))
-                    return;
-                connectionMessage = "Loading";
-                downloadPercent = percent;
-                UpdateReadProgress();
-            });
-            var configuration = await client.ReadStartupConfigurationAsync(username!, password!, cancellation.Token, progress);
+            var configuration = await client.ReadStartupConfigurationAsync(username!, password!, cancellation.Token, ReadProgressFor(cancellation));
             await RestoreObservationAsync(client, configuration, cancellation.Token);
             ObservationHost.ItemsSource = null;
             ObservationIp.Text = "";
@@ -568,7 +564,6 @@ public partial class MainWindow : Window
             downloadPercent = null;
             UpdateReadProgress();
             var newDraft = await Task.Run(() => new RouteDraft(address!, configuration), cancellation.Token);
-            var loaded = newDraft.Report;
             cancellation.Token.ThrowIfCancellationRequested();
             if (store != null)
             {
@@ -584,33 +579,25 @@ public partial class MainWindow : Window
             }
             cancellation.Token.ThrowIfCancellationRequested();
             activeRouter = profile;
+            sessionUsername = username;
             SwitchServiceWorkspace(profile);
-            configurationText = configuration;
-            configurationVisible = false;
-            ConfigurationText.Text = "";
-            snapshotTime = DateTimeOffset.Now;
-            report = loaded;
-            draft = newDraft;
-            RefreshExitPickers();
-            repeatCount = loaded.Routes.Count(r => r.FirstOccurrence.HasValue);
-            fileName = address!.GetLeftPart(UriPartial.Authority);
-            notice = null;
-            snapshotMessage = "FromRouter";
             connected = true;
-            sessionCachePath = RouteCache.FileFor(addressFile, profile?.Id, address, username!);
-            SaveRouteCache();
-            connectionMessage = "ReadSuccess";
+            editingConnection = false;
+            RouterEditor.IsExpanded = false;
+            sessionCachePath = RouteCache.FileFor(addressFile, profile?.Id, address!, username!);
+            SetRouterSnapshot(newDraft, configuration);
+            connectionMessage = null;
             try
             {
                 if (profile == null && remote)
                 {
-                    var endpoint = address.GetLeftPart(UriPartial.Authority);
+                    var endpoint = address!.GetLeftPart(UriPartial.Authority);
                     SaveRemoteAddresses(remoteAddresses.Prepend(endpoint).Distinct(StringComparer.OrdinalIgnoreCase).Take(10).ToArray());
                     Address.Text = endpoint;
                 }
                 else if (profile == null)
                 {
-                    manualAddress = address.OriginalString.TrimEnd('/');
+                    manualAddress = address!.OriginalString.TrimEnd('/');
                     Directory.CreateDirectory(Path.GetDirectoryName(addressFile)!);
                     File.WriteAllText(addressFile, address.OriginalString.TrimEnd('/'));
                 }
@@ -619,7 +606,6 @@ public partial class MainWindow : Window
             {
                 connectionMessage = remote ? "HistoryError" : "AddressSaveError";
             }
-            RouteTabs.SelectedIndex = 0;
             ShowPage("routes");
         }
         catch (OperationCanceledException)
@@ -672,15 +658,13 @@ public partial class MainWindow : Window
             UserName.IsEnabled = true;
             OpenFile.IsEnabled = true;
             FindButton.IsEnabled = true;
-            CancelButton.IsVisible = false;
-            DisconnectButton.IsVisible = connected;
             Translate();
         }
     }
 
     private async Task DisconnectAsync()
     {
-        if (Observing) return;
+        if (Observing || !DisconnectButton.IsEnabled) return;
         ObservationHost.ItemsSource = null;
         ObservationIp.Text = "";
         observationMessage = null;
@@ -688,8 +672,7 @@ public partial class MainWindow : Window
         connected = false;
         SetPasswordVisibility(false);
         Password.Text = "";
-        DisconnectButton.IsVisible = false;
-        connectionMessage = "Disconnected";
+        connectionMessage = null;
         Translate();
         await EndRouterLoginAsync();
         activeRouter = null;

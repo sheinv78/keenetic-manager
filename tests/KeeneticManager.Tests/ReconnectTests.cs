@@ -149,9 +149,9 @@ public class ReconnectTests
             await WaitAsync(() => second.FindControl<Grid>("RoutesPage")!.IsVisible);
             Assert.True(store.AutoRestore);
             Click(second, "RouterPageButton");
-            Click(second, "ConnectButton");
+            Click(second, "RefreshRouter");
             await WaitAsync(() => second.ConfiguredRouteCount() == 2);
-            Assert.Equal(2, router.Requests.Count(r => r == "POST /auth"));
+            Assert.Single(router.Requests, r => r == "POST /auth");
         }
         finally { second.Close(); File.Delete(path); }
     }
@@ -268,6 +268,7 @@ public class ReconnectTests
             window.Show();
             await WaitAsync(() => window.FindControl<Grid>("RoutesPage")!.IsVisible);
             Click(window, "RouterPageButton");
+            Click(window, "SwitchRouter");
             var mode = window.FindControl<CheckBox>("RemoteMode")!;
             var password = window.FindControl<TextBox>("Password")!;
             var address = window.FindControl<TextBox>("Address")!;
@@ -294,6 +295,7 @@ public class ReconnectTests
                 Assert.Equal(new Uri(endpoint), remotes.Last());
                 Assert.Contains(new Uri(endpoint).Authority, window.FindControl<TextBlock>("ConnectionState")!.Text);
                 Click(window, "RouterPageButton");
+                if (endpoint == first) Click(window, "SwitchRouter");
             }
             Assert.Equal(new[] { second, first }, await File.ReadAllLinesAsync(path + ".remote"));
             Assert.Equal(local, await File.ReadAllTextAsync(path));
@@ -308,6 +310,7 @@ public class ReconnectTests
             Assert.Equal(2, remotes.Count);
             Assert.False(window.FindControl<CheckBox>("RemoteMode")!.IsChecked);
             Click(window, "RouterPageButton");
+            Click(window, "SwitchRouter");
             window.FindControl<CheckBox>("RemoteMode")!.IsChecked = true;
             var history = window.FindControl<ComboBox>("RecentRouters")!;
             Assert.Equal(second, history.SelectedItem);
@@ -338,6 +341,7 @@ public class ReconnectTests
             window.Show();
             await WaitAsync(() => window.FindControl<Grid>("RoutesPage")!.IsVisible);
             Click(window, "RouterPageButton");
+            Click(window, "SwitchRouter");
             window.FindControl<CheckBox>("RemoteMode")!.IsChecked = true;
             window.FindControl<TextBox>("Address")!.Text = remote.Endpoint;
             window.FindControl<TextBox>("UserName")!.Text = "operator";

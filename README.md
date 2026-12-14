@@ -42,8 +42,8 @@ The first installer release is planned for Windows x64 and Debian/Ubuntu x64 aft
 
 ### Router profiles
 
-1. Under **Router**, choose **New / manual**. For a remote device, enable **Connect over the internet**. Enter the address and username.
-2. Expand **Router profile**, enter a unique name and choose **Save profile**. Manual connections remain available.
+1. Open **Router**. If connected, choose **Switch router**. If a saved profile is selected, choose **Other router** for manual entry. For a remote device, enable **Connect over the internet**. Enter the address and username.
+2. Below the connection button, expand **Save as a profile**, enter a unique name and choose **Save profile**. Manual connections remain available.
 3. Enter the password and connect. If you enabled **Save password in the system credential store**, the app saves it after a successful login. Each profile has a separate credential. Changing the address, mode or username, opting out or deleting the profile clears its stored password.
 4. Mark one profile as the default to select it on startup. A star identifies it in the list. Save its password to sign in automatically. Disconnecting pauses automatic login until the next connection. With no default profile, the previous manual local reconnect behavior applies.
 
@@ -57,11 +57,13 @@ The app remembers up to ten successful remote addresses without usernames or pas
 
 ### Local connections
 
-Open **Router**, enter the management address, username and password, then choose **Connect** or press Enter in the password field. **Find router** checks the gateways on active network interfaces and tries local router names. Discovery checks HTTPS using the system certificate store, then tries HTTP if HTTPS is unavailable. It sends credentials only when you connect. HTTP sends traffic unencrypted and is intended for trusted local networks. For a custom management port, enter the full URL manually.
+Open **Router**, enter the management address, username and password, then choose **Connect** or press Enter in the password field. **Find router** next to the address field checks the gateways on active network interfaces and tries local router names. Discovery checks HTTPS using the system certificate store, then tries HTTP if HTTPS is unavailable. It sends credentials only when you connect. HTTP sends traffic unencrypted and is intended for trusted local networks. For a custom management port, enter the full URL manually.
 
-**Show password** reveals your entry until you connect. The status area shows the current step and, when the router reports the configuration size, download progress.
+**Show** next to the password field reveals your entry until you connect. The status area shows the current step and, when the router reports the configuration size, download progress.
 
-For manual local connections without a default profile, closing the window while connected lets the app reconnect once on the next launch and read a fresh snapshot. Pending commands require explicit approval. **Disconnect** or successfully opening a configuration file ends automatic reconnection for that session. If the router is temporarily unreachable, choose **Connect** to retry. The saved password can also be used to refresh the snapshot. It is scoped to the scheme, host, port and username. If the router rejects it, enter the new password.
+After signing in, open **Router** to see the address, username, last read time and route count. **Refresh data** reads the configuration using the current session. If it expires, the sign-in form returns. Apply or undo pending changes before refreshing, switching routers or disconnecting.
+
+For manual local connections without a default profile, closing the window while connected lets the app reconnect once on the next launch and read a fresh snapshot. Pending commands require explicit approval. **Disconnect** or successfully opening a configuration file ends automatic reconnection for that session. If the router is temporarily unreachable, choose **Connect** to retry. The saved password is scoped to the scheme, host, port and username. If the router rejects it, enter the new password.
 
 Windows stores the password in the current user's Credential Manager. On Linux, automatic reconnection requires a Secret Service provider and the `secret-tool` utility (the `libsecret-tools` package on Debian and Ubuntu). Manual sign-in is available when the credential store is unavailable.
 

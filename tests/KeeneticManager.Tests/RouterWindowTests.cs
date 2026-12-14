@@ -6,6 +6,7 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using KeeneticManager.Core.Router;
 using KeeneticManager.Desktop;
 using Xunit;
 
@@ -13,6 +14,81 @@ namespace KeeneticManager.Tests;
 
 public class RouterWindowTests
 {
+    [AvaloniaFact]
+    public async Task Router_summary_uses_the_session_and_refreshes_without_a_saved_password()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"router-{Guid.NewGuid():N}.txt");
+        File.WriteAllText(path + ".language", "ru");
+        var device = new SessionDevice();
+        var window = new MainWindow(path, uri => new RouterClient(uri, device));
+        T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+        void Click(string name) => Find<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        window.Show();
+        try
+        {
+            var form = Find<StackPanel>("RouterLoginForm");
+            var summary = Find<StackPanel>("RouterSummary");
+            var password = Find<TextBox>("Password");
+            var address = Find<TextBox>("Address");
+            address.Text = "http://192.0.2.1";
+            Assert.True(form.IsVisible);
+            Assert.False(summary.IsVisible);
+            Assert.False(Find<Grid>("RouterPicker").IsVisible);
+            Assert.False(Find<Expander>("RouterEditor").IsExpanded);
+            Assert.True(Find<Button>("FindButton").IsVisible);
+            password.Text = "example";
+            Click("ConnectButton");
+            await WaitForCompletion(Find<Button>("ConnectButton"), timeout.Token);
+            Click("RouterPageButton");
+            window.UpdateLayout();
+            Assert.False(form.IsVisible);
+            Assert.True(summary.IsVisible);
+            Assert.False(Find<Expander>("RouterEditor").IsVisible);
+            Assert.Equal("Подключено", Find<TextBlock>("SessionState").Text);
+            Assert.Equal("admin", Find<TextBlock>("SessionUser").Text);
+            Assert.Equal(address.Text, Find<TextBlock>("SessionTitle").Text);
+            Assert.Equal("1", Find<TextBlock>("SessionCount").Text);
+            Assert.False(string.IsNullOrWhiteSpace(Find<TextBlock>("SessionTime").Text));
+            Click("SwitchRouter");
+            Assert.True(form.IsVisible);
+            Assert.Empty(password.Text!);
+            address.Text = "https://other.example.org";
+            password.Text = "unsaved";
+            Click("BackToSession");
+            Assert.True(summary.IsVisible);
+            Assert.Empty(password.Text!);
+            Assert.Equal("http://192.0.2.1", address.Text);
+            Click("RefreshRouter");
+            await WaitForCompletion(Find<Button>("RefreshRouter"), timeout.Token);
+            Assert.True(Find<ScrollViewer>("RouterPage").IsVisible);
+            Assert.Equal("2", Find<TextBlock>("SessionCount").Text);
+            Assert.Equal(["/auth", "/ci/startup-config.txt", "/ci/startup-config.txt"], device.Requests);
+            window.Width = 720;
+            window.Height = 440;
+            window.UpdateLayout();
+            Assert.Equal(0, Find<ScrollViewer>("RouterPage").ScrollBarMaximum.Y);
+            Click("DisconnectButton");
+            Assert.False(summary.IsVisible);
+            Assert.True(form.IsVisible);
+        }
+        finally { window.Close(); File.Delete(path); File.Delete(path + ".language"); }
+    }
+
+    private sealed class SessionDevice : HttpMessageHandler
+    {
+        public List<string> Requests { get; } = [];
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            Assert.Equal("192.0.2.1", request.RequestUri!.Host);
+            Requests.Add(request.RequestUri.AbsolutePath);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(string.Concat(Enumerable.Repeat("ip route default ISP\n", Requests.Count - 1)))
+            });
+        }
+    }
+
     [AvaloniaTheory]
     [InlineData(true)]
     [InlineData(false)]
@@ -96,9 +172,12 @@ public class RouterWindowTests
             window.FindControl<Button>("ShowConfiguration")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.Contains("ip route", window.FindControl<TextBox>("ConfigurationText")!.Text);
 
-            window.FindControl<TextBox>("Password")!.Text = "wrong";
-            connect.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            await WaitForCompletion(connect, timeout.Token);
+            window.FindControl<Button>("RouterPageButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var refresh = window.FindControl<Button>("RefreshRouter")!;
+            refresh.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await WaitForCompletion(refresh, timeout.Token);
+            Assert.True(window.FindControl<StackPanel>("RouterLoginForm")!.IsVisible);
+            Assert.True(window.FindControl<TextBlock>("RouterStatus")!.IsVisible);
             Assert.False(progress.IsVisible);
             Assert.Equal(1, window.ConfiguredRouteCount());
             Assert.Equal(address, await File.ReadAllTextAsync(settings, timeout.Token));

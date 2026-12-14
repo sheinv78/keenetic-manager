@@ -61,6 +61,7 @@ public sealed class RouterProfileTests : IDisposable
         Click("SaveCustomService");
         Assert.Equal("Work", Control<ListBox>("CatalogService").SelectedItem);
         Click("RouterPageButton");
+        Click("SwitchRouter");
         Click("ManualRouter");
         Save("Office", Office, primary: true);
         Assert.Equal("Office", Assert.Single(Read(), p => p.Primary).Name);
@@ -68,6 +69,7 @@ public sealed class RouterProfileTests : IDisposable
         Click("ServicesPageButton");
         Assert.DoesNotContain("Work", Control<ListBox>("CatalogService").Items.Cast<string>());
         Click("RouterPageButton");
+        Click("SwitchRouter");
         Control<ComboBox>("RouterProfiles").SelectedIndex = 0;
         Assert.Equal(Home, Control<TextBox>("Address").Text);
         await Connect();
@@ -83,6 +85,32 @@ public sealed class RouterProfileTests : IDisposable
         Assert.True(Control<CheckBox>("RemoteMode").IsChecked);
         Assert.Empty(requests);
         Assert.Empty(Control<TextBox>("Password").Text!);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Long_profile_keeps_session_identity_and_switch_controls_in_view()
+    {
+        Open();
+        window.Width = 720;
+        window.Height = 440;
+        var name = new string('W', 64);
+        Save(name, Office);
+        await Connect();
+        Click("RouterPageButton");
+        window.UpdateLayout();
+
+        Assert.Equal(name, Control<TextBlock>("SessionTitle").Text);
+        Assert.Equal(0, Control<ScrollViewer>("RouterPage").ScrollBarMaximum.Y);
+        Assert.Contains(Office, Control<TextBlock>("SessionAddress").Text);
+        Assert.Equal("operator", Control<TextBlock>("SessionUser").Text);
+        Click("SwitchRouter");
+        window.UpdateLayout();
+
+        Assert.True(Control<Grid>("RouterPicker").IsVisible);
+        Assert.True(Control<Button>("ManualRouter").IsVisible);
+        Assert.False(Control<Button>("FindButton").IsVisible);
+        Assert.Equal(0, Control<ScrollViewer>("RouterPage").ScrollBarMaximum.X);
         window.Close();
     }
 
@@ -158,6 +186,11 @@ public sealed class RouterProfileTests : IDisposable
         Assert.Single(Control<ListBox>("PlanList").Items);
         Assert.Contains("Home", Control<TextBlock>("PlanTarget").Text);
         Assert.Contains(Home, Control<TextBlock>("PlanTarget").Text);
+        Click("RouterPageButton");
+        Assert.True(Control<TextBlock>("SessionPlanHint").IsVisible);
+        Assert.False(Control<Button>("RefreshRouter").IsEnabled);
+        Assert.False(Control<Button>("SwitchRouter").IsEnabled);
+        Assert.False(Control<Button>("DisconnectButton").IsEnabled);
         Assert.False(Control<Grid>("RouterPicker").IsEnabled);
         Assert.False(Control<Expander>("RouterEditor").IsEnabled);
         Assert.False(Control<Button>("ConnectButton").IsEnabled);

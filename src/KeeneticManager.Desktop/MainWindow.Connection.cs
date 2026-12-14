@@ -1,0 +1,142 @@
+using KeeneticManager.Core.Router;
+
+namespace KeeneticManager.Desktop;
+
+public partial class MainWindow
+{
+    private bool editingConnection;
+    private string? sessionUsername;
+
+    private void ShowConnectionForm(bool edit)
+    {
+        if (!connected || draft?.Address == null || !(edit ? SwitchRouter : BackToSession).IsEnabled) return;
+        editingConnection = edit;
+        connectionMessage = null;
+        RouterEditor.IsExpanded = false;
+        SetPasswordVisibility(false);
+        Password.Text = "";
+        if (!edit)
+        {
+            // Discard unsaved connection inputs without changing the authenticated session.
+            var current = profiles.FirstOrDefault(p => p.Id == activeRouter?.Id);
+            if (current == null || SelectedRouter == current) SelectRouter(current);
+            else RouterProfiles.SelectedItem = current;
+            if (current == null)
+            {
+                RemoteMode.IsChecked = remoteSession;
+                Address.Text = draft.Address.GetLeftPart(UriPartial.Authority);
+                UserName.Text = sessionUsername;
+            }
+        }
+        RouterPage.ScrollToHome();
+        Translate();
+    }
+
+    private void RenderConnection()
+    {
+        var busy = connectionCancellation != null;
+        var endpoint = connected ? draft?.Address : null;
+        var summary = endpoint != null && !editingConnection;
+        RouterSummary.IsVisible = summary;
+        RouterLoginForm.IsVisible = RouterEditor.IsVisible = !summary;
+        BackToSession.IsVisible = !summary && endpoint != null;
+        BackToSession.Content = T("BackToSession");
+        SwitchRouter.Content = T("SwitchRouter");
+        RefreshRouter.Content = T("RefreshRouter");
+        SessionPlanHint.Text = T("ServicePendingPlan");
+        SessionActions.IsVisible = !busy;
+        DisconnectButton.IsVisible = summary && !busy;
+        CancelButton.IsVisible = busy;
+        SessionState.Text = T("Connected");
+        SessionUserLabel.Text = T("SessionUser");
+        SessionTimeLabel.Text = T("SessionTime");
+        SessionCountLabel.Text = T("SessionCount");
+        var address = endpoint?.GetLeftPart(UriPartial.Authority);
+        SessionTitle.Text = activeRouter?.Name ?? address;
+        SessionAddress.Text = (activeRouter == null ? "" : address + " · ") + T(remoteSession ? "RemoteMode" : "LocalNetwork");
+        SessionUser.Text = sessionUsername;
+        SessionTime.Text = snapshotTime?.ToString("G", culture);
+        SessionCount.Text = draft?.Report.Routes.Count.ToString("N0", culture);
+        ConnectionState.Text = busy && !summary ? T("Connecting") : endpoint == null ? T("Disconnected") :
+            T("Connected") + "\n" + (activeRouter == null ? "" : activeRouter.Name + "\n") + endpoint.Authority;
+        RouterStatus.IsVisible = !busy && connectionMessage != null;
+        RouterStatus.Text = connectionMessage == null ? "" : T(connectionMessage);
+    }
+
+    private IProgress<int?> ReadProgressFor(CancellationTokenSource cancellation) => new Progress<int?>(percent =>
+    {
+        if (connectionCancellation != cancellation || connectionMessage is not ("Connecting" or "Reconnecting" or "Loading"))
+            return;
+        connectionMessage = "Loading";
+        downloadPercent = percent;
+        UpdateReadProgress();
+    });
+
+    private void SetRouterSnapshot(RouteDraft snapshot, string configuration)
+    {
+        configurationText = configuration;
+        configurationVisible = false;
+        ConfigurationText.Text = "";
+        snapshotTime = DateTimeOffset.Now;
+        report = snapshot.Report;
+        draft = snapshot;
+        RefreshExitPickers();
+        repeatCount = report.Routes.Count(r => r.FirstOccurrence.HasValue);
+        fileName = snapshot.Address!.GetLeftPart(UriPartial.Authority);
+        notice = null;
+        snapshotMessage = "FromRouter";
+        RouteTabs.SelectedIndex = 0;
+        SaveRouteCache();
+    }
+
+    private async Task RefreshRouterAsync()
+    {
+        if (!RefreshRouter.IsEnabled || !connected || editingConnection || session is not { } client ||
+            draft is not { PlanCount: 0, Address: { } endpoint } original || connectionCancellation != null) return;
+        using var cancellation = new CancellationTokenSource();
+        connectionCancellation = cancellation;
+        connectionMessage = "Loading";
+        Translate();
+        try
+        {
+            var configuration = await client.RefreshStartupConfigurationAsync(cancellation.Token, ReadProgressFor(cancellation));
+            connectionMessage = "ReadingRoutes";
+            downloadPercent = null;
+            UpdateReadProgress();
+            var snapshot = await Task.Run(() => new RouteDraft(endpoint, configuration), cancellation.Token);
+            cancellation.Token.ThrowIfCancellationRequested();
+            connectionMessage = null;
+            if (client != session || draft != original || original.PlanCount != 0) return;
+            ExitRouteSelection();
+            ResetActiveRoutes();
+            ResetRanges();
+            ResetComments();
+            planMessage = lastCommand = null;
+            SetRouterSnapshot(snapshot, configuration);
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { connectionMessage = "Cancelled"; }
+        catch (RouterException ex)
+        {
+            if (ex.Kind is RouterError.AuthenticationFailed or RouterError.AccessDenied)
+            {
+                ResetRouteSession();
+                connected = false;
+                activeRouter = null;
+                connectionMessage = ex.Kind == RouterError.AuthenticationFailed ? "SessionExpired" : "PermissionError";
+            }
+            else connectionMessage = ex.Kind switch
+            {
+                RouterError.Timeout => "TimeoutError",
+                RouterError.Unreachable => "NetworkError",
+                RouterError.CertificateError => remoteSession ? "RemoteCertificate" : "CertificateError",
+                _ => "RouterError"
+            };
+        }
+        finally
+        {
+            connectionCancellation = null;
+            downloadPercent = null;
+            Translate();
+        }
+    }
+}

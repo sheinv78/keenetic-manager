@@ -67,7 +67,6 @@ public partial class MainWindow
             if (args.Property != TextBox.TextProperty) return;
             if (IsRemote || SelectedRouter != null) Password.Text = "";
             UpdateRemoteSelection();
-            UpdateConnectLabel();
         };
         ForgetRouter.Click += (_, _) =>
         {
@@ -102,11 +101,4 @@ public partial class MainWindow
     private bool TryInputAddress(out Uri? address) => IsRemote
         ? TryRemoteAddress(Address.Text, out address)
         : TryAddress(Address.Text?.Trim(), out address);
-
-    private void UpdateConnectLabel()
-    {
-        var refresh = connected && draft?.Address is { } origin && remoteSession == IsRemote && activeRouter?.Id == SelectedRouter?.Id &&
-            TryInputAddress(out var endpoint) && SameRouter(origin, endpoint!);
-        ConnectButton.Content = T(refresh ? "Refresh" : "Connect");
-    }
 }

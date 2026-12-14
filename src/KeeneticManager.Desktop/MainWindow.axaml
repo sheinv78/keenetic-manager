@@ -11,9 +11,8 @@
     <Border Background="#153539" Padding="18,26">
       <ScrollViewer HorizontalScrollBarVisibility="Disabled"><StackPanel Spacing="12">
         <TextBlock Text="Keenetic Manager" FontSize="17" FontWeight="SemiBold" Foreground="#E5EFEB" Margin="0,0,0,18"/>
-        <TextBlock Name="ConnectionState" Foreground="#BBD2CC" TextWrapping="Wrap"/>
-        <Button Name="FindButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                Background="#E5EFEB" Foreground="#153539" FontWeight="SemiBold"/>
+        <TextBlock Name="ConnectionState" Foreground="#BBD2CC" TextTrimming="CharacterEllipsis"
+                   ToolTip.Tip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
         <Separator Margin="0,4"/>
         <Button Name="RouterPageButton" HorizontalAlignment="Stretch"/>
         <Button Name="ServicesPageButton" HorizontalAlignment="Stretch"/>
@@ -34,31 +33,82 @@
         <ComboBox Grid.Column="1" Name="Language" MinWidth="125"/>
       </Grid>
       <ScrollViewer Grid.Row="1" Name="RouterPage" IsVisible="False" HorizontalScrollBarVisibility="Disabled">
-        <Border Background="White" BorderBrush="#CFDBD9" BorderThickness="1" CornerRadius="10" Padding="24" MaxWidth="620" HorizontalAlignment="Left">
-          <StackPanel Spacing="10">
-            <Grid Name="RouterPicker" ColumnDefinitions="*,Auto" ColumnSpacing="8">
-              <ComboBox Name="RouterProfiles" HorizontalAlignment="Stretch"/>
-              <Button Grid.Column="1" Name="ManualRouter"/>
-            </Grid>
-            <CheckBox Name="RemoteMode"/>
-            <Grid Name="RemoteHistory" ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="False">
-              <ComboBox Name="RecentRouters" HorizontalAlignment="Stretch"/>
-              <Button Grid.Column="1" Name="ForgetRouter"/>
-            </Grid>
-            <TextBlock Name="RouterDescription" TextWrapping="Wrap" Foreground="#52666B"/>
-            <TextBlock Name="AddressLabel" Margin="0,8,0,0"/>
-            <TextBox Name="Address" Watermark="http://192.168.1.1"/>
-            <TextBlock Name="TransportHint" Foreground="#8A5317" TextWrapping="Wrap" IsVisible="False"/>
-            <Button Name="CancelSearchButton" IsVisible="False"/>
-            <TextBlock Name="CandidatesLabel" IsVisible="False" TextWrapping="Wrap" Foreground="#52666B"/>
-            <ListBox Name="Candidates" IsVisible="False" MaxHeight="130">
-              <ListBox.ItemTemplate><DataTemplate><StackPanel>
-                <TextBlock Text="{Binding Address}"/>
-                <ItemsControl ItemsSource="{Binding Sources}"/>
-              </StackPanel></DataTemplate></ListBox.ItemTemplate>
-            </ListBox>
-            <TextBlock Name="UserLabel"/>
-            <TextBox Name="UserName" Text="admin"/>
+        <Border Background="White" BorderBrush="#CFDBD9" BorderThickness="1" CornerRadius="10" Padding="24"
+                Width="{Binding Bounds.Width, ElementName=RouterPage}" MaxWidth="540" HorizontalAlignment="Left" VerticalAlignment="Top">
+          <StackPanel Spacing="12">
+            <StackPanel Name="RouterSummary" Spacing="14" IsVisible="False">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <Border Background="#E4F5EF" CornerRadius="12" Padding="10,4" VerticalAlignment="Center" HorizontalAlignment="Left">
+                  <StackPanel Orientation="Horizontal" Spacing="7">
+                    <Ellipse Width="8" Height="8" Fill="#168463"/>
+                    <TextBlock Name="SessionState" Foreground="#00664C" FontWeight="SemiBold"/>
+                  </StackPanel>
+                </Border>
+                <Button Grid.Column="1" Name="SwitchRouter"/>
+              </Grid>
+              <StackPanel Spacing="4">
+                <TextBlock Name="SessionTitle" FontSize="21" FontWeight="SemiBold" Foreground="#172E32" TextTrimming="CharacterEllipsis"
+                           ToolTip.Tip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                <TextBlock Name="SessionAddress" Foreground="#52666B" TextWrapping="Wrap"/>
+              </StackPanel>
+              <Border Background="#E0E8E7" Height="1"/>
+              <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="32" RowSpacing="10">
+                <TextBlock Name="SessionUserLabel" Foreground="#52666B"/>
+                <TextBlock Name="SessionUser" Grid.Column="1" TextWrapping="Wrap"/>
+                <TextBlock Name="SessionTimeLabel" Grid.Row="1" Foreground="#52666B"/>
+                <TextBlock Name="SessionTime" Grid.Row="1" Grid.Column="1" TextWrapping="Wrap"/>
+                <TextBlock Name="SessionCountLabel" Grid.Row="2" Foreground="#52666B"/>
+                <TextBlock Name="SessionCount" Grid.Row="2" Grid.Column="1"/>
+              </Grid>
+              <WrapPanel Name="SessionActions" Margin="0,4,0,0">
+                <Button Name="RefreshRouter" Classes="accent" FontWeight="SemiBold" Padding="16,8" Margin="0,0,8,4"/>
+                <Button Name="DisconnectButton" Padding="12,8" Margin="0,0,0,4"/>
+              </WrapPanel>
+              <TextBlock Name="SessionPlanHint" TextWrapping="Wrap" Foreground="#8A5317" IsVisible="False"/>
+            </StackPanel>
+            <StackPanel Name="RouterLoginForm" Spacing="10">
+              <Button Name="BackToSession" IsVisible="False"/>
+              <Grid Name="RouterPicker" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <ComboBox Name="RouterProfiles" HorizontalAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+                <Button Grid.Column="1" Name="ManualRouter"/>
+              </Grid>
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Name="AddressLabel" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                <CheckBox Name="RemoteMode" Grid.Column="1"/>
+              </Grid>
+              <Grid Name="RemoteHistory" ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="False">
+                <ComboBox Name="RecentRouters" HorizontalAlignment="Stretch"/>
+                <Button Grid.Column="1" Name="ForgetRouter"/>
+              </Grid>
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBox Name="Address" Watermark="http://192.168.1.1"/>
+                <Button Name="FindButton" Grid.Column="1"/>
+                <Button Name="CancelSearchButton" Grid.Column="1" IsVisible="False"/>
+              </Grid>
+              <TextBlock Name="TransportHint" Foreground="#8A5317" FontSize="13" TextWrapping="Wrap" IsVisible="False"/>
+              <TextBlock Name="CandidatesLabel" IsVisible="False" TextWrapping="Wrap" Foreground="#52666B"/>
+              <ListBox Name="Candidates" IsVisible="False" MaxHeight="130">
+                <ListBox.ItemTemplate><DataTemplate><StackPanel>
+                  <TextBlock Text="{Binding Address}"/>
+                  <ItemsControl ItemsSource="{Binding Sources}"/>
+                </StackPanel></DataTemplate></ListBox.ItemTemplate>
+              </ListBox>
+              <TextBlock Name="UserLabel" FontWeight="SemiBold"/>
+              <TextBox Name="UserName" Text="admin"/>
+              <TextBlock Name="PasswordLabel" FontWeight="SemiBold"/>
+              <Grid Name="PasswordInput" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBox Name="Password" PasswordChar="●"/>
+                <Button Grid.Column="1" Name="PasswordVisibilityButton"/>
+              </Grid>
+              <TextBlock Name="RouterDescription" TextWrapping="Wrap" Foreground="#52666B" FontSize="13"/>
+              <WrapPanel Margin="0,4,0,0">
+                <Button Name="ConnectButton" Classes="accent" IsDefault="{Binding IsFocused, ElementName=Password}"
+                        Padding="18,8" FontWeight="SemiBold" Margin="0,0,8,4"/>
+                <Button Name="OpenRouteCache" IsVisible="False" Margin="0,0,0,4"/>
+              </WrapPanel>
+            </StackPanel>
+            <Button Name="CancelButton" IsVisible="False"/>
+            <TextBlock Name="RouterStatus" TextWrapping="Wrap" Foreground="#52666B" AutomationProperties.LiveSetting="Polite"/>
             <Expander Name="RouterEditor" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
               <StackPanel Spacing="6">
                 <TextBox Name="RouterName" MaxLength="64"/>
@@ -71,19 +121,6 @@
                 </WrapPanel>
               </StackPanel>
             </Expander>
-            <TextBlock Name="PasswordLabel"/>
-            <Grid Name="PasswordInput" ColumnDefinitions="*,Auto" ColumnSpacing="8">
-              <TextBox Name="Password" PasswordChar="●"/>
-              <Button Grid.Column="1" Name="PasswordVisibilityButton"/>
-            </Grid>
-            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
-              <Button Name="ConnectButton" Classes="accent" IsDefault="{Binding IsFocused, ElementName=Password}"
-                      Padding="18,8" FontWeight="SemiBold"/>
-              <Button Name="CancelButton" IsVisible="False"/>
-              <Button Name="DisconnectButton" IsVisible="False"/>
-            </StackPanel>
-            <TextBlock Name="RouterStatus" TextWrapping="Wrap" Foreground="#52666B"/>
-            <Button Name="OpenRouteCache" IsVisible="False"/>
           </StackPanel>
         </Border>
       </ScrollViewer>
