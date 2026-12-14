@@ -69,7 +69,11 @@ Under **Services**, expand **Build a service**. Enter a name using letters A–Z
 
 Choose **Check and preview networks**. DNS lookups use the computer’s resolver even for a remote router. The preview lists each address with its domain names and identifies addresses covered by manual entries. Uncheck unwanted addresses, keeping at least one per domain. To remove an address covered by a manual network, edit the network itself. Repeat the preview after editing the inputs.
 
-Choose **Save profile** to store the snapshot locally. To change the router, select an interface and choose **Add routes to plan**. Each route affects all sites sharing the address. Loading a saved profile does not repeat DNS queries. To check for new addresses, load the profile, choose **Use as a template** and preview it under a new name. The original profile and its routes remain in place.
+Choose **Save profile** to store the snapshot locally. To change the router, select an interface and choose **Add routes to plan**. Each route affects all sites sharing the address. Loading a saved profile does not repeat DNS queries. Choose **Use as a template** to create a copy under another name.
+
+**Refresh addresses.** With an empty plan, load a custom profile containing domains and choose **Check addresses using computer DNS**. Review the added (+) and removed (−) networks. Manual networks stay in place. Each domain needs at least one selected IPv4 address. **Update local snapshot** replaces the local profile and remembers excluded addresses. Older snapshots have no exclusion history, so review the checkboxes on the first refresh.
+
+For an existing service, select its interface and choose **Plan route update**. Check the commands and network owners before applying. The comparison covers all routes owned by this service on the selected interface. Update other interfaces separately. Cancelling the plan leaves the new local snapshot available for another attempt without further DNS queries. Replacing a comment may briefly interrupt traffic. The app does not request a reboot.
 
 **Import from a browser.** Under **Build a service**, choose **Import domains from HAR** and open a HAR file up to 32 MiB. The builder groups HTTP, HTTPS, WS and WSS requests by hostname, displays request counts and skips IP literals and single-label names. Check the domains you want and choose **Add selected** to merge them with existing names. The app does not save the archive, paths, query parameters, headers or cookies. DNS lookups run only when you preview networks.
 

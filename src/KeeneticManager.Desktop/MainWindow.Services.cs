@@ -127,6 +127,7 @@ public partial class MainWindow
         LoadService.Click += async (_, _) => await LoadServiceAsync();
         RefreshCatalog.Click += async (_, _) => await LoadServiceAsync(refreshCatalog: true);
         InitializeServiceBuilder();
+        InitializeServiceRefresh();
         SaveCustomService.Click += (_, _) => CreateCustomProfile();
         AdoptService.Click += (_, _) =>
         {
@@ -170,7 +171,7 @@ public partial class MainWindow
         };
     }
 
-    private async Task PrepareServiceRangesAsync(string target, string? disable)
+    private async Task PrepareServiceRangesAsync(string target, string? disable, ServiceProfile? update = null)
     {
         if (!CanEditServices || session == null || draft == null) return;
         using var request = new CancellationTokenSource();
@@ -183,10 +184,13 @@ public partial class MainWindow
             var paths = await session.ReadActiveRoutesAsync(request.Token);
             if (request.IsCancellationRequested || draft != selected || !connected ||
                 !Equals(ServiceExit.SelectedItem, target) || applyCancellation != null) return;
-            var result = disable == null ? selected.StageServiceOptimization(target, paths) :
+            if (update != null && (serviceProfile != update || !IsCurrentProfile(update))) return;
+            var result = update != null ? selected.StageServiceUpdate(update, target, paths) :
+                disable == null ? selected.StageServiceOptimization(target, paths) :
                 selected.StageServiceRemoval(disable, target, paths);
             conflictingNetwork = result.Conflict;
-            serviceMessage = result.Conflict != null ? "RebuildConflict" : result.Added == 0 ? "NoServiceSavings" : null;
+            serviceMessage = result.Conflict != null ? "RebuildConflict" : result.Added == 0 ?
+                update == null ? "NoServiceSavings" : "ServicePresent" : null;
             if (result.Added > 0) OpenDraft();
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
@@ -290,6 +294,7 @@ public partial class MainWindow
         ServiceCounts.Text = string.Format(culture, T("ServiceCounts"), configured, planned);
         DisableService.IsEnabled = CanEditServices && planned > 0;
         StageService.IsEnabled = CanEditServices && serviceProfile != null && ServiceExit.SelectedItem != null;
+        RenderServiceRefresh(configured);
         ServiceStatus.Text = serviceMessage == null ? connected ? "" : T("ServiceNeedsRouter") :
             string.Format(culture, T(serviceMessage), conflictingNetwork);
     }

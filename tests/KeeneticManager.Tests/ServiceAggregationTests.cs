@@ -191,6 +191,133 @@ public class ServiceAggregationTests
         finally { window.Close(); }
     }
 
+    [Fact]
+    public void Update_keeps_other_owners_and_does_not_claim_manual_routes()
+    {
+        var draft = new RouteDraft(Address, Pair.Replace("KM:First", "KM:First+Third") +
+            "\nip route 203.0.113.0/24 VPN !manual");
+        var profile = ServiceProfile.FromNetworks("First", Right + "\n203.0.113.4");
+        var result = draft.StageServiceUpdate(profile, "VPN", [Active(Left), Active(Right), Active("203.0.113.0/24")]);
+        Assert.Equal(2, result.Added);
+        Assert.Contains(draft.Changes, step => step.AddCommand == $"ip route {Left} VPN auto !KM:Third");
+        Assert.Contains(draft.Changes, step => step.AddCommand == $"ip route {Right} VPN auto !KM:First+Second");
+        Assert.Equal(1, draft.PlanCount);
+        draft.Undo(0);
+        Assert.Empty(draft.Changes);
+    }
+
+    [Fact]
+    public void Update_splits_only_changed_ranges_and_preserves_unchanged_aggregates()
+    {
+        var draft = new RouteDraft(Address, Pair);
+        draft.StageServiceOptimization("VPN", [Active(Left), Active(Right)]);
+        var loaded = new RouteDraft(Address, Header + "\n" + draft.Changes.First().AddCommand);
+        Assert.Equal(new ServicePlanResult(0, null),
+            loaded.StageServiceUpdate(ServiceProfile.FromNetworks("First", Left), "VPN", [Active(Parent)]));
+        var updated = ServiceProfile.FromNetworks("First", "198.51.100.8");
+        Assert.Equal(3, loaded.StageServiceUpdate(updated, "VPN", [Active(Parent)]).Added);
+        Assert.Contains(loaded.Changes, step => step.AddCommand == $"ip route {Right} VPN auto !KM:Second");
+        Assert.Contains(loaded.Changes, step => step.AddCommand == "ip route 198.51.100.8/32 VPN !KM:First");
+        Assert.Equal($"no ip route {Parent} VPN", loaded.Changes.Last().RemoveCommand);
+    }
+
+    [Fact]
+    public void Update_rejects_ambiguous_or_missing_paths_and_preserves_existing_draft()
+    {
+        var draft = new RouteDraft(Address, Pair);
+        var updated = ServiceProfile.FromNetworks("First", "198.51.100.8");
+        Assert.NotNull(draft.StageServiceUpdate(updated, "VPN", []).Conflict);
+        Assert.NotNull(draft.StageServiceUpdate(updated, "VPN", [Active(Left), Active(Left)]).Conflict);
+        Assert.NotNull(draft.StageServiceUpdate(updated, "VPN",
+            [Active(Left), Active("198.51.100.0/24") with { Exit = "ISP" }]).Conflict);
+        Assert.Empty(draft.Changes);
+        draft.StageService(updated, "VPN");
+        var prior = Assert.Single(draft.Changes);
+        Assert.NotNull(draft.StageServiceUpdate(updated, "VPN", [Active(Left)]).Conflict);
+        Assert.Same(prior, Assert.Single(draft.Changes));
+    }
+
+    [Fact]
+    public async Task Failed_new_route_verification_keeps_old_route_and_skips_save()
+    {
+        var device = new Device("truncated");
+        using var client = new RouterClient(Address, device);
+        var draft = new RouteDraft(Address, Pair);
+        var updated = ServiceProfile.FromNetworks("First", "198.51.100.8");
+        draft.StageServiceUpdate(updated, "VPN", [Active(Left), Active(Right)]);
+        await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(draft, null, default));
+        Assert.Equal("ip route 198.51.100.8/32 VPN !KM:First", Assert.Single(device.Commands));
+        Assert.Equal(Pair, device.Saved);
+    }
+
+    [AvaloniaFact]
+    public async Task Refresh_previews_local_changes_then_applies_only_confirmed_routes_without_reboot()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt");
+        var directory = Directory.CreateDirectory(path + ".profiles");
+        var file = Path.Combine(directory.FullName, "profile-First.txt");
+        var original = new CustomServiceSnapshot(Left, [new("site.example", ["192.0.2.8"])]).Serialize();
+        File.WriteAllText(file, original);
+        var device = new Device();
+        var window = new MainWindow(path, address => new RouterClient(address, device),
+            resolveDomain: (_, _) => Task.FromResult(new[] { IPAddress.Parse("198.51.100.8") }));
+        window.Show();
+        try
+        {
+            void Click(string name) => window.FindControl<Button>(name)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            window.FindControl<TextBox>("Address")!.Text = Address.ToString();
+            window.FindControl<TextBox>("Password")!.Text = "example";
+            Click("ConnectButton");
+            while (window.FindControl<ItemsControl>("Routes")!.ItemCount != 2) await Task.Delay(10, timeout.Token);
+            Click("ServicesPageButton");
+            window.FindControl<ComboBox>("CatalogService")!.SelectedItem = "First";
+            Click("LoadService");
+            while (!window.FindControl<Button>("RefreshServiceDns")!.IsVisible) await Task.Delay(10, timeout.Token);
+            Click("RefreshServiceDns");
+            while (!window.FindControl<StackPanel>("RefreshPanel")!.IsVisible) await Task.Delay(10, timeout.Token);
+            Assert.Contains("+ 198.51.100.8/32", window.FindControl<TextBlock>("RefreshDiff")!.Text);
+            Assert.Equal(original, File.ReadAllText(file));
+            Click("SaveServiceRefresh");
+            Assert.Contains("198.51.100.8", File.ReadAllText(file));
+            window.FindControl<ComboBox>("ServiceExit")!.SelectedItem = "VPN";
+            Assert.True(window.FindControl<Button>("SyncService")!.IsEnabled);
+            Click("SyncService");
+            var plan = window.FindControl<ItemsControl>("PlanList")!;
+            while (plan.ItemCount == 0) await Task.Delay(10, timeout.Token);
+            Assert.Contains("198.51.100.8/32", Assert.IsType<PlanRow>(plan.Items[0]).Commands);
+            Assert.Empty(device.Commands);
+            Click("ApplyPlanButton");
+            while (window.FindControl<ItemsControl>("Routes")!.ItemCount != 3) await Task.Delay(10, timeout.Token);
+            Assert.Equal(["ip route 198.51.100.8/32 VPN !KM:First", Save], device.Commands);
+            Assert.StartsWith(Pair, device.Saved);
+        }
+        finally
+        {
+            window.Close();
+            File.Delete(file);
+            directory.Delete();
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task Successful_refresh_verifies_new_address_before_removing_previous_one_and_is_repeatable()
+    {
+        var device = new Device();
+        using var client = new RouterClient(Address, device);
+        var draft = new RouteDraft(Address, Pair);
+        var updated = ServiceProfile.FromNetworks("First", "198.51.100.8");
+        Assert.Equal(2, draft.StageServiceUpdate(updated, "VPN", [Active(Left), Active(Right)]).Added);
+        var saved = await client.ApplyRoutesAsync(draft, null, default);
+        Assert.Equal(["ip route 198.51.100.8/32 VPN !KM:First", $"no ip route {Left} VPN", Save], device.Commands);
+        Assert.Contains($"ip route {Right} VPN auto !KM:Second", saved);
+        var loaded = new RouteDraft(Address, saved);
+        Assert.Equal(new ServicePlanResult(0, null),
+            loaded.StageServiceUpdate(updated, "VPN", [Active("198.51.100.8/32"), Active(Right)]));
+        Assert.Empty(loaded.Changes);
+    }
+
     private sealed class Device(string? fault = null) : HttpMessageHandler
     {
         private string running = Pair;

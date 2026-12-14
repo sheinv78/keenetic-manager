@@ -244,6 +244,7 @@ public partial class MainWindow
     private PlanRow FormatServiceRebuild(ServiceRebuild plan)
     {
         var title = string.Format(culture, T("ServiceRebuild"), plan.Target, plan.Before, plan.After);
+        if (plan.UpdatedService != null) title += " · " + T("UpdateService") + " " + plan.UpdatedService;
         if (plan.DisabledService != null) title += " · " + T("DisableService") + " " + ServiceProfile.DisplayLabel(plan.DisabledService);
         var lines = new List<string>();
         foreach (var step in plan.Steps)

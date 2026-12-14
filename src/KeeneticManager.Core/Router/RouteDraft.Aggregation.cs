@@ -4,7 +4,7 @@ namespace KeeneticManager.Core.Router;
 
 public sealed record ServiceRebuild(string Target, string? DisabledService, int Before, int After,
     IReadOnlyList<RouteChange> Steps, IReadOnlyList<ActiveRoute> Active,
-    IReadOnlyDictionary<string, ActiveRoute> ExpectedPaths);
+    IReadOnlyDictionary<string, ActiveRoute> ExpectedPaths, string? UpdatedService = null);
 
 public sealed partial class RouteDraft
 {
@@ -18,7 +18,18 @@ public sealed partial class RouteDraft
     public bool RequiresSplit(string name, string target) => Report.Routes.Any(route =>
         route.Fields.Exit == target && ServiceOwnership.IsSplit(route.Fields.Comment) && Owners(route).Contains(name));
 
-    private ServicePlanResult RebuildServices(string target, IReadOnlyList<ActiveRoute> active, string? disable)
+    public ServicePlanResult StageServiceUpdate(ServiceProfile profile, string target, IReadOnlyList<ActiveRoute> active)
+    {
+        if (profile.IsCatalog || PlanCount != 0 || CountServiceRoutes(profile.Name, target, false) == 0)
+            return new(0, target);
+        foreach (var path in active)
+            if (path.Network != "0.0.0.0/0" && path.Exit != target && profile.Overlaps(IPNetwork.Parse(path.Network)))
+                return new(0, path.Network);
+        return RebuildServices(target, active, profile.Name, profile);
+    }
+
+    private ServicePlanResult RebuildServices(string target, IReadOnlyList<ActiveRoute> active, string? owner,
+        ServiceProfile? update = null)
     {
         if (HasExclusivePlan || !Interfaces.Contains(target) || Report.Skipped != 0 ||
             changes.Values.Any(change => change.Sources == null || !change.IsAddition || change.Target != target))
@@ -27,28 +38,47 @@ public sealed partial class RouteDraft
         var occupied = existingNetworks.Concat(active.Select(path => path.Network)).Select(IPNetwork.Parse).ToHashSet();
         var originals = new Dictionary<string, StaticRoute>();
         var blocks = new Dictionary<IPNetwork, Block>();
+        var desired = update?.Networks.ToHashSet() ?? [];
+        var missing = desired.ToHashSet();
         int before = 0;
         foreach (var entry in ServiceEntries())
         {
             var route = entry.Current;
-            if (route == null || route.Fields.Exit != target || !ServiceOwnership.IsManaged(route.Fields.Comment)) continue;
+            if (route == null || update == null && route.Fields.Exit != target) continue;
             var network = IPNetwork.Parse(route.Network);
+            var overlaps = network.PrefixLength > 0 && update?.Overlaps(network) == true;
+            if (overlaps && (route.Fields.Exit != target || ambiguous.Contains(route.Network) ||
+                route.Fields.Options is not ("" or "auto"))) return new(0, route.Network);
+            if (route.Fields.Exit != target) continue;
+            if (!ServiceOwnership.IsManaged(route.Fields.Comment))
+            {
+                // Ручные маршруты оставляем нетронутыми. Покрытие учитываем только для действующего пути.
+                if (overlaps)
+                {
+                    if (paths[route.Network].Count() != 1 || paths[route.Network].First().Metric == null)
+                        return new(0, route.Network);
+                    missing.RemoveWhere(item => network.PrefixLength <= item.PrefixLength && network.Contains(item.BaseAddress));
+                }
+                continue;
+            }
             var parts = ServiceOwnership.Read(route);
             if (parts.Count == 0) return new(0, route.Network);
-            if (disable != null && !parts.Any(part => part.Owner == disable)) continue;
+            var owned = parts.Any(part => part.Owner == owner);
+            if (owner != null && !owned && !(overlaps && (desired.Contains(network) ||
+                parts.Any(part => desired.Contains(part.Network))))) continue;
             var path = paths[route.Network];
             var existing = entry.Original.Line > 0;
             if (network.PrefixLength == 0 || ambiguous.Contains(route.Network) ||
                 route.Fields.Options is not ("" or "auto") ||
                 (existing ? path.Count() != 1 || path.First().Exit != target || path.First().Metric == null : path.Any()))
             {
-                if (disable != null || !existing) return new(0, route.Network);
+                if (owner != null || !existing) return new(0, route.Network);
                 continue;
             }
             before++;
             if (existing) originals.Add(route.Network, route);
             var actual = path.FirstOrDefault();
-            if (disable == null)
+            if (owner == null)
             {
                 blocks.Add(network, new(route.Fields.Options, parts, actual));
                 occupied.Add(network);
@@ -56,7 +86,21 @@ public sealed partial class RouteDraft
             }
 
             // Возвращаем исходные части оставшихся сервисов, не расширяя их до всей общей сети.
-            var remaining = parts.Where(part => part.Owner != disable).ToArray();
+            var remaining = parts.Where(part => part.Owner != owner).ToArray();
+            if (update != null)
+            {
+                // Сохраняем границы владельцев, даже если несколько адресов объединены в одну сеть.
+                var keep = parts.Select(part => part.Network).Append(network).Distinct()
+                    .Where(desired.Contains).Select(item => new ServiceRange(update.Name, item)).ToArray();
+                foreach (var part in keep) missing.Remove(part.Network);
+                remaining = [.. remaining, .. keep];
+                if (ServiceOwnership.Format(network, remaining) != null)
+                {
+                    var unchanged = parts.ToHashSet().SetEquals(remaining);
+                    blocks.Add(network, new(route.Fields.Options, unchanged ? parts : remaining, actual));
+                    continue;
+                }
+            }
             foreach (var range in remaining.Select(part => part.Network).Distinct())
             {
                 if (remaining.Any(part => part.Network.PrefixLength < range.PrefixLength &&
@@ -73,16 +117,23 @@ public sealed partial class RouteDraft
             }
         }
 
-        if (disable == null)
+        if (owner == null)
         {
             Combine(blocks, occupied);
             if (blocks.Count == before) return new(0, null);
         }
+        if (update != null)
+            foreach (var network in update.Networks.Where(missing.Contains))
+            {
+                if (occupied.Contains(network) || blocks.ContainsKey(network)) return new(0, network.ToString());
+                blocks.Add(network, new("", [new(update.Name, network)], null));
+            }
         var steps = new List<RouteChange>();
         var expectedPaths = new Dictionary<string, ActiveRoute>();
         var versions = changes.Values.SelectMany(change => change.Sources!).Distinct().GroupBy(source => source.Key).ToArray();
         if (versions.Any(group => group.Count() > 1)) return new(0, target);
         var sources = versions.ToDictionary(group => group.Key, group => group.Single().Value);
+        if (update != null) sources[update.Name] = update.Fingerprint;
         int line = nextDraftLine;
         foreach (var (network, block) in blocks)
         {
@@ -92,7 +143,7 @@ public sealed partial class RouteDraft
             var parameters = target + (block.Options == "" ? "" : " " + block.Options) + " !" + label;
             if (originals.Remove(prefix, out var original))
             {
-                if (original.Parameters == parameters || disable == null &&
+                if (original.Parameters == parameters || (owner == null || update != null) &&
                     ServiceOwnership.Read(original).SequenceEqual(block.Parts)) continue;
                 steps.Add(new RouteChange(original, target, serviceParameters: parameters, sources: sources));
             }
@@ -108,8 +159,8 @@ public sealed partial class RouteDraft
         var ordered = steps.OrderByDescending(step => step.IsAddition)
             .Concat(originals.Values.Select(route => new RouteChange(route, null, sources: sources))).ToArray();
         if (ordered.Length == 0) return new(0, null);
-        Rebuild = new(target, disable, before, blocks.Count, Array.AsReadOnly(ordered), Array.AsReadOnly(active.ToArray()),
-            new System.Collections.ObjectModel.ReadOnlyDictionary<string, ActiveRoute>(expectedPaths));
+        Rebuild = new(target, update == null ? owner : null, before, blocks.Count, Array.AsReadOnly(ordered), Array.AsReadOnly(active.ToArray()),
+            new System.Collections.ObjectModel.ReadOnlyDictionary<string, ActiveRoute>(expectedPaths), update?.Name);
         return new(ordered.Length, null);
     }
 

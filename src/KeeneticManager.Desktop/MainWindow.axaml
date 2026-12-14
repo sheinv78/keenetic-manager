@@ -99,7 +99,23 @@
             <ScrollViewer MaxHeight="150" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding IsVisible, ElementName=SavedDomains}">
               <TextBlock Name="SavedDomains" TextWrapping="Wrap" Foreground="#52666B"/>
             </ScrollViewer>
-            <Button Name="CopyServiceInputs" IsVisible="False"/>
+            <WrapPanel>
+              <Button Name="CopyServiceInputs" IsVisible="False" Margin="0,0,8,4"/>
+              <Button Name="RefreshServiceDns" IsVisible="False" Margin="0,0,8,4"/>
+              <Button Name="CancelServiceRefresh" IsVisible="False"/>
+            </WrapPanel>
+            <StackPanel Name="RefreshPanel" IsVisible="False" Spacing="6">
+              <ScrollViewer MaxHeight="200" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Name="ServiceRefreshRows" Spacing="3"/>
+              </ScrollViewer>
+              <ScrollViewer MaxHeight="140" HorizontalScrollBarVisibility="Disabled">
+                <TextBlock Name="RefreshDiff" TextWrapping="Wrap"/>
+              </ScrollViewer>
+              <WrapPanel>
+                <Button Name="SaveServiceRefresh" Classes="accent" Margin="0,0,8,4"/>
+                <Button Name="DiscardServiceRefresh"/>
+              </WrapPanel>
+            </StackPanel>
             <TextBlock Name="ServiceExitTitle" Margin="0,8,0,0"/>
             <ComboBox Name="ServiceExit" MinWidth="155"/>
             <TextBlock Name="ServiceCounts" TextWrapping="Wrap"/>
@@ -109,6 +125,7 @@
             </StackPanel>
             <WrapPanel>
               <Button Name="StageService" Classes="accent" Margin="0,0,8,4"/>
+              <Button Name="SyncService" IsVisible="False" Margin="0,0,8,4"/>
               <Button Name="DisableService" Margin="0,0,10,4"/>
               <Button Name="OptimizeServices" Margin="0,0,0,4"/>
             </WrapPanel>

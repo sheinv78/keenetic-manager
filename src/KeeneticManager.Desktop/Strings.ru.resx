@@ -372,4 +372,11 @@
   <data name="HarCount"><value>Доменов — {0}, пропущено записей — {1}. В сервис попадут только отмеченные имена.</value></data>
   <data name="HarEmpty"><value>В HAR нет запросов с подходящими доменными именами.</value></data>
   <data name="HarError"><value>Не удалось открыть HAR. Проверьте формат и размер файла. Допускается до 32 МиБ.</value></data>
+  <data name="RefreshServiceDns"><value>Проверить адреса через DNS компьютера</value></data>
+  <data name="SaveServiceRefresh"><value>Обновить снимок на компьютере</value></data>
+  <data name="SyncService"><value>Обновить маршруты в плане</value></data>
+  <data name="UpdateService"><value>Обновление сервиса</value></data>
+  <data name="SameNetworks"><value>Состав сетей не изменился.</value></data>
+  <data name="ProfileChanged"><value>Профиль изменился на диске. Загрузите его заново.</value></data>
+  <data name="ProfileRefreshed"><value>Снимок обновлён на компьютере. Для изменения маршрутов выберите интерфейс и подготовьте план.</value></data>
 </root>

@@ -88,17 +88,24 @@ public partial class MainWindow
         PreviewRows.Children.Clear();
         if (previewSnapshot == null) return;
         previewLanguage = culture.Name;
-        foreach (var network in manualProfile?.Networks ?? [])
-            PreviewRows.Children.Add(new TextBlock { Text = $"{network} · {T("ManualNetwork")}" });
-        foreach (var failed in previewSnapshot.Answers.Where(answer => answer.Addresses.Length == 0))
-            PreviewRows.Children.Add(new TextBlock { Text = $"{failed.Domain} · {T("DnsNoAddress")}", TextWrapping = TextWrapping.Wrap });
+        BuildAddressRows(PreviewRows, previewSnapshot, manualProfile, excludedAddresses, UpdateSelectedNetworks);
+    }
 
-        var sources = previewSnapshot.Answers.SelectMany(answer => answer.Addresses.Select(ip => (ip, answer.Domain)));
+    private void BuildAddressRows(StackPanel rows, CustomServiceSnapshot snapshot, ServiceProfile? manual,
+        HashSet<string> excluded, Action selectionChanged)
+    {
+        rows.Children.Clear();
+        foreach (var network in manual?.Networks ?? [])
+            rows.Children.Add(new TextBlock { Text = $"{network} · {T("ManualNetwork")}" });
+        foreach (var failed in snapshot.Answers.Where(answer => answer.Addresses.Length == 0))
+            rows.Children.Add(new TextBlock { Text = $"{failed.Domain} · {T("DnsNoAddress")}", TextWrapping = TextWrapping.Wrap });
+
+        var sources = snapshot.Answers.SelectMany(answer => answer.Addresses.Select(ip => (ip, answer.Domain)));
         foreach (var group in sources.GroupBy(item => item.ip))
         {
             var ip = group.Key;
             var address = IPAddress.Parse(ip);
-            var covered = manualProfile?.Networks.Any(network => network.Contains(address)) == true;
+            var covered = manual?.Networks.Any(network => network.Contains(address)) == true;
             var label = $"{ip}/32 · " + string.Join(", ", group.Select(item => item.Domain));
             if (covered) label += " · " + T("CoveredManually");
             var bytes = address.GetAddressBytes();
@@ -108,28 +115,25 @@ public partial class MainWindow
             var choice = new CheckBox
             {
                 Content = new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap },
-                IsChecked = !excludedAddresses.Contains(ip),
+                IsChecked = !excluded.Contains(ip),
                 IsEnabled = !covered
             };
             choice.IsCheckedChanged += (_, _) =>
             {
-                if (choice.IsChecked == true) excludedAddresses.Remove(ip);
-                else excludedAddresses.Add(ip);
-                UpdateSelectedNetworks();
+                if (choice.IsChecked == true) excluded.Remove(ip);
+                else excluded.Add(ip);
+                selectionChanged();
             };
-            PreviewRows.Children.Add(choice);
+            rows.Children.Add(choice);
         }
     }
 
     private void UpdateSelectedNetworks()
     {
         if (previewSnapshot == null) return;
-        var answers = previewSnapshot.Answers.Select(answer => answer with
-        {
-            Addresses = answer.Addresses.Where(address => !excludedAddresses.Contains(address)).ToArray()
-        }).ToArray();
-        previewProfile = answers.Any(answer => answer.Addresses.Length == 0) ? null :
-            ServiceProfile.FromSavedProfile(CustomName.Text!.Trim(), (previewSnapshot with { Answers = answers }).Serialize());
+        var selected = previewSnapshot.SelectAddresses(excludedAddresses);
+        previewProfile = selected.Answers.Any(answer => answer.Addresses.Length == 0) ? null :
+            ServiceProfile.FromSavedProfile(CustomName.Text!.Trim(), selected.Serialize());
         UpdateBuilderButtons();
     }
 

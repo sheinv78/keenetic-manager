@@ -75,6 +75,92 @@ public class ServiceBuilderTests
             domains, "", (_, _) => throw new Exception("Unexpected query."), default));
     }
 
+    [AvaloniaFact]
+    public async Task Refresh_preserves_exclusions_and_refuses_incomplete_or_stale_snapshots()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt");
+        var directory = Directory.CreateDirectory(path + ".profiles");
+        var file = Path.Combine(directory.FullName, "profile-Work.txt");
+        var original = new CustomServiceSnapshot("", [new("a.example", ["192.0.2.1"]), new("b.example", ["192.0.2.1"])])
+            { ExcludedAddresses = [Extra.ToString()] }.Serialize();
+        File.WriteAllText(file, original);
+        var fail = true;
+        var window = new MainWindow(path, resolveDomain: (name, _) =>
+            Task.FromResult<IPAddress[]>(fail && name == "b.example" ? [] : [Shared, Extra]));
+        window.Show();
+        try
+        {
+            Click(window, "ServicesPageButton");
+            window.FindControl<ComboBox>("CatalogService")!.SelectedItem = "Work";
+            Click(window, "LoadService");
+            await WaitFor(() => window.FindControl<Button>("RefreshServiceDns")!.IsVisible);
+            var panel = window.FindControl<StackPanel>("RefreshPanel")!;
+            var save = window.FindControl<Button>("SaveServiceRefresh")!;
+            Click(window, "RefreshServiceDns");
+            await WaitFor(() => panel.IsVisible);
+            Assert.False(save.IsEnabled);
+            Click(window, "DiscardServiceRefresh");
+            Assert.False(panel.IsVisible);
+            Assert.Equal(original, File.ReadAllText(file));
+            fail = false;
+            Click(window, "RefreshServiceDns");
+            await WaitFor(() => panel.IsVisible);
+            var diff = window.FindControl<TextBlock>("RefreshDiff")!;
+            Assert.Contains("− 192.0.2.1/32", diff.Text);
+            Assert.Contains("+ 192.0.2.8/32", diff.Text);
+            Assert.DoesNotContain(Extra.ToString(), diff.Text);
+            var rows = window.FindControl<StackPanel>("ServiceRefreshRows")!;
+            var excluded = Assert.Single(rows.Children.OfType<CheckBox>(), box => box.IsChecked == false);
+            excluded.IsChecked = true;
+            Assert.Contains(Extra.ToString(), diff.Text);
+            Assert.True(save.IsEnabled);
+            File.WriteAllText(file, "203.0.113.8");
+            Click(window, "SaveServiceRefresh");
+            Assert.Equal("203.0.113.8", File.ReadAllText(file));
+            Assert.True(panel.IsVisible);
+        }
+        finally
+        {
+            window.Close();
+            File.Delete(file);
+            directory.Delete();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task Cancelled_refresh_ignores_a_late_dns_answer()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt");
+        var directory = Directory.CreateDirectory(path + ".profiles");
+        var file = Path.Combine(directory.FullName, "profile-Work.txt");
+        var original = new CustomServiceSnapshot("", [new("site.example", ["192.0.2.1"])]).Serialize();
+        File.WriteAllText(file, original);
+        var pending = new TaskCompletionSource<IPAddress[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var window = new MainWindow(path, resolveDomain: (_, _) => pending.Task);
+        window.Show();
+        try
+        {
+            Click(window, "ServicesPageButton");
+            window.FindControl<ComboBox>("CatalogService")!.SelectedItem = "Work";
+            Click(window, "LoadService");
+            var refresh = window.FindControl<Button>("RefreshServiceDns")!;
+            await WaitFor(() => refresh.IsVisible);
+            Click(window, "RefreshServiceDns");
+            Click(window, "CancelServiceRefresh");
+            pending.SetResult([Extra]);
+            await WaitFor(() => refresh.IsEnabled);
+            Assert.False(window.FindControl<StackPanel>("RefreshPanel")!.IsVisible);
+            Assert.Equal(original, File.ReadAllText(file));
+        }
+        finally
+        {
+            pending.TrySetCanceled();
+            window.Close();
+            File.Delete(file);
+            directory.Delete();
+        }
+    }
+
     private static void Click(MainWindow window, string name) =>
         window.FindControl<Button>(name)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 

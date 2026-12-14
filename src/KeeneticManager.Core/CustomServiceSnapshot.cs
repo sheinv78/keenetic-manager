@@ -10,6 +10,16 @@ public sealed record DomainAnswer(string Domain, string[] Addresses);
 public sealed record CustomServiceSnapshot(string Networks, DomainAnswer[] Answers)
 {
     public const int MaxDomains = 100;
+    public string[] ExcludedAddresses { get; init; } = [];
+
+    public CustomServiceSnapshot SelectAddresses(IReadOnlySet<string> excluded) => this with
+    {
+        Answers = Answers.Select(answer => answer with
+        {
+            Addresses = answer.Addresses.Where(address => !excluded.Contains(address)).ToArray()
+        }).ToArray(),
+        ExcludedAddresses = excluded.Order(StringComparer.Ordinal).ToArray()
+    };
 
     internal static string Normalize(string value)
     {
@@ -65,6 +75,8 @@ public sealed record CustomServiceSnapshot(string Networks, DomainAnswer[] Answe
         {
             var snapshot = JsonSerializer.Deserialize<CustomServiceSnapshot>(text);
             if (snapshot?.Networks == null || snapshot.Answers == null || snapshot.Answers.Length is 0 or > MaxDomains ||
+                snapshot.ExcludedAddresses == null || snapshot.ExcludedAddresses.Any(ip =>
+                    !IPAddress.TryParse(ip, out var address) || !Usable(address) || address.ToString() != ip) ||
                 snapshot.Answers.Any(answer => answer == null || string.IsNullOrWhiteSpace(answer.Domain) ||
                     Normalize(answer.Domain) != answer.Domain || answer.Addresses == null || answer.Addresses.Length == 0 ||
                     answer.Addresses.Any(ip => !IPAddress.TryParse(ip, out var address) || !Usable(address) || address.ToString() != ip)) ||
