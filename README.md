@@ -223,7 +223,7 @@ The [full project roadmap](ROADMAP.md) covers all eleven application sections, t
 
 Open **Routes → Optimize**. The app reads active routes and shows how many rules can be removed in total and per interface. Select **Add to plan** to review the changes. The app writes to the router only after you confirm the plan.
 
-The app combines adjacent networks without gaps and removes redundant nested rules when their settings can be preserved. It compares the winning route before and after the proposed changes on each IPv4 interval between route boundaries. The interface, gateway and metric must match. More specific exceptions and service ranges are preserved. If the live table changes unexpectedly, execution stops. Commands already sent may remain in the running configuration.
+The app combines adjacent networks without gaps and removes redundant nested rules when their settings can be preserved. It compares the winning route before and after the proposed changes on each IPv4 interval between route boundaries. The interface, gateway and metric must match. More specific exceptions and service ranges are preserved. A nested rule without a comment can be removed when the covering rule has the same path. The covering rule keeps its comment. Adjacent rules with different comments stay separate. If the live table changes unexpectedly, execution stops. Commands already sent may remain in the running configuration.
 
 For local files or source lines, select **Detailed checks**. The read-only report groups matching IPv4 prefixes. A higher explicit metric within the same table indicates a possible backup. The report does not test failover.
 

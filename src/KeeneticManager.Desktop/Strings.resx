@@ -309,6 +309,7 @@
   <data name="OptimizationExplanation"><value>This check requires both configured and active routes.</value></data>
   <data name="OptimizationNone"><value>No optimizations to suggest</value></data>
   <data name="OptimizationNoChanges"><value>No routes could be combined or removed while preserving paths and settings.</value></data>
+  <data name="OptimizationCovered"><value>Broader networks already cover these addresses through the same path. Redundant rules can be removed.</value></data>
   <data name="OptimizationPlanHint"><value>Redundant rules can be removed while keeping the current path for every address.</value></data>
   <data name="RouteTable"><value>Table</value></data>
   <data name="MainTable"><value>Main</value></data>

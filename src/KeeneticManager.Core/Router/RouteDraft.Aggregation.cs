@@ -213,7 +213,7 @@ public sealed partial class RouteDraft
                     var ancestor = ServiceOwnership.Network(start & (uint.MaxValue << (32 - depth)), depth);
                     if (blocks.TryGetValue(ancestor, out var enclosing))
                     {
-                        if (TryCombine(ancestor, enclosing, block, service, out var nested))
+                        if (TryCombine(ancestor, enclosing, block, service, out var nested, nestedChild: true))
                         {
                             blocks[ancestor] = nested;
                             blocks.Remove(child);
@@ -226,14 +226,20 @@ public sealed partial class RouteDraft
         }
     }
 
-    private static bool TryCombine(IPNetwork network, Block first, Block second, string? service, out Block combined)
+    private static bool TryCombine(IPNetwork network, Block first, Block second, string? service, out Block combined, bool nestedChild = false)
     {
         combined = first;
         if (service != null && !first.Parts.Any(p => p.Owner == service) && !second.Parts.Any(p => p.Owner == service)) return false;
         if (first.Options != second.Options || first.Path is { } a && second.Path is { } b &&
             (a.Exit != b.Exit || a.Metric != b.Metric || a.Gateway != b.Gateway)) return false;
         if (first.ManualParameters != null || second.ManualParameters != null)
-            return first.ManualParameters == second.ManualParameters;
+        {
+            if (first.ManualParameters == null || second.ManualParameters == null) return false;
+            // A surviving parent keeps its original comment. Never extend it to a sibling
+            // or discard a distinct comment on the child.
+            return first.ManualParameters == second.ManualParameters ||
+                nestedChild && RouteFields.Read(second.ManualParameters).Comment.Length == 0;
+        }
         ServiceRange[] parts = [.. first.Parts, .. second.Parts];
         if (ServiceOwnership.Format(network, parts) == null) return false;
         combined = new(first.Options, parts, first.Path ?? second.Path);

@@ -61,7 +61,23 @@ public class RouteOptimizationTests
         Assert.DoesNotContain(preview.Changes, step => step.Route.Network == "0.0.0.0/32");
     }
 
+    [Fact]
+    public void Unlabeled_children_can_fall_back_to_a_labeled_parent_without_extending_the_label()
+    {
+        var draft = Draft("135.6.0.0/15 VPN auto !Microsoft", "135.6.0.0/16 VPN auto", "135.7.0.0/16 VPN auto",
+            "135.6.1.0/24 VPN auto !Keep", "135.6.1.128/25 ISP auto");
+        var preview = draft.PreviewOptimization(Active(draft));
+        var plan = Assert.IsType<ServiceRebuild>(preview!.Rebuild);
+        Assert.Equal(3, plan.After);
+        Assert.Equal(new[] { "135.6.0.0/16", "135.7.0.0/16" }, plan.Steps.Select(step => step.Route.Network));
+        Assert.All(plan.Steps, step => Assert.Null(step.AddCommand));
+    }
+
     [Theory]
+    [InlineData("192.0.2.0/24 VPN", "192.0.2.0/25 VPN !Keep")]
+    [InlineData("192.0.2.0/24 VPN !Work", "192.0.2.0/25 VPN !Keep")]
+    [InlineData("192.0.2.0/24 VPN !KM:Work", "192.0.2.0/25 VPN")]
+    [InlineData("192.0.2.0/25 VPN !Work", "192.0.2.128/25 VPN")]
     [InlineData("192.0.2.0/25 VPN", "192.0.2.192/26 VPN")]
     [InlineData("192.0.2.0/25 VPN", "192.0.2.128/25 ISP")]
     [InlineData("192.0.2.0/25 VPN", "192.0.2.128/25 VPN auto")]

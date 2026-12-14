@@ -81,6 +81,9 @@ public partial class MainWindow
         }
     }
 
+    private string OptimizationHintFor(ServiceRebuild plan) =>
+        T(plan.Steps.All(step => step.Target == null) ? "OptimizationCovered" : "OptimizationPlanHint");
+
     private void RenderOptimization()
     {
         if (exiting || RouteTabs.SelectedItem != AnalysisTab || currentPage != "routes") return;
@@ -99,8 +102,8 @@ public partial class MainWindow
         OptimizationProgress.IsVisible = optimizationRead != null;
         OptimizationTitle.Text = plan == null ? T(state ?? "OptimizationChecking")
             : string.Format(culture, T("OptimizationCounts"), plan.Before, plan.After);
-        OptimizationHint.Text = T(plan != null ? "OptimizationPlanHint" :
-            state == "OptimizationNone" ? "OptimizationNoChanges" : "OptimizationExplanation");
+        OptimizationHint.Text = plan != null ? OptimizationHintFor(plan) :
+            T(state == "OptimizationNone" ? "OptimizationNoChanges" : "OptimizationExplanation");
         StageOptimization.Content = T("StageAddition");
         StageOptimization.IsVisible = OptimizationExits.IsVisible = plan != null;
         RetryOptimization.Content = T("RetryOptimization");

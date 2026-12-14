@@ -386,7 +386,7 @@ public partial class MainWindow
         PlanSummary.Text = duplicatePreviews.Count > 0 ? T("DuplicatePreviewHint") : count > 0 && planMessage == null ? T(fileCommentPlan == null ? "SaveSummary" : "FileCommentPreview") : result.Length > 0 ? result : T("NoPlan");
         if (draft?.ReturningDns == true && planMessage == null) PlanSummary.Text = T("DnsReturnWarning");
         if (draft?.Rebuild != null && planMessage == null && duplicatePreviews.Count == 0)
-            PlanSummary.Text = T(draft.Rebuild.VerifiedIntervals > 0 ? "OptimizationPlanHint" : "ServiceRebuildHint");
+            PlanSummary.Text = draft.Rebuild.VerifiedIntervals > 0 ? OptimizationHintFor(draft.Rebuild) : T("ServiceRebuildHint");
         if (draft?.Cleanup is { } simulation && planMessage == null)
             PlanSummary.Text += "\n" + string.Format(culture, T("CleanupSummary"), draft.Report.Routes.Count,
                 draft.Report.Routes.Count - simulation.Items.Count, simulation.Intervals);

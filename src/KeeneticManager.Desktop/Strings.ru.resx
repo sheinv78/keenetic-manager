@@ -309,6 +309,7 @@
   <data name="OptimizationExplanation"><value>Для проверки нужны настройки роутера и действующие маршруты.</value></data>
   <data name="OptimizationNone"><value>Нет предложений по оптимизации</value></data>
   <data name="OptimizationNoChanges"><value>Не нашли маршрутов, которые можно сократить без изменения пути или потери настроек.</value></data>
+  <data name="OptimizationCovered"><value>Эти адреса уже входят в более широкие сети с тем же маршрутом. Лишние правила можно убрать.</value></data>
   <data name="OptimizationPlanHint"><value>Можно убрать лишние правила. Для каждого адреса сохранится тот же путь.</value></data>
   <data name="RouteTable"><value>Таблица</value></data>
   <data name="MainTable"><value>Основная</value></data>
