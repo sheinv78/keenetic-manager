@@ -150,7 +150,7 @@ public sealed partial class RouterClient
                     {
                         var network = change.Route.Network;
                         var paths = active.Where(path => path.Network == network).ToArray();
-                        if (paths.Length != 1 || paths[0].Exit != rebuild.Target || paths[0].Metric == null ||
+                        if (paths.Length != 1 || paths[0].Exit != change.Target || paths[0].Metric == null ||
                             rebuild.ExpectedPaths.TryGetValue(network, out var prior) && prior != paths[0])
                             throw Changed();
                         expectedPaths!.Add(paths[0]);

@@ -20,11 +20,6 @@ public partial class MainWindow
             RenderServices();
         };
         SaveServiceRefresh.Click += (_, _) => SaveRefreshedProfile();
-        SyncService.Click += async (_, _) =>
-        {
-            if (SyncService.IsEnabled && serviceProfile is { } profile && ServiceExit.SelectedItem is string target)
-                await PrepareServiceRangesAsync(target, null, profile);
-        };
     }
 
     private void ClearServiceRefresh()
@@ -68,7 +63,7 @@ public partial class MainWindow
     private bool CanRefreshService => !Observing && serviceRead == null && applyCancellation == null &&
         draft is null or { PlanCount: 0 };
 
-    private void RenderServiceRefresh(int configured)
+    private void RenderServiceRefresh()
     {
         if (refreshSource != null && refreshSource != serviceProfile) ClearServiceRefresh();
         var available = serviceProfile?.Snapshot?.Answers.Length > 0;
@@ -78,12 +73,9 @@ public partial class MainWindow
         RefreshServiceDns.Content = T("RefreshServiceDns");
         CancelServiceRefresh.IsVisible = refreshSource != null && refreshedAnswers == null;
         CancelServiceRefresh.Content = T("Cancel");
-        SyncService.IsVisible = (available || serviceProfile?.IsCatalog == true) && configured > 0;
-        SyncService.IsEnabled = CanEditServices && idle && refreshSource == null && configured > 0;
-        SyncService.Content = T("SyncService");
         RefreshPanel.IsVisible = refreshedAnswers != null;
         if (refreshSource == null || refreshedAnswers == null) return;
-        StageService.IsEnabled = DisableService.IsEnabled = OptimizeServices.IsEnabled = false;
+        ServiceDetails.IsExpanded = true;
         SaveServiceRefresh.Content = T("SaveServiceRefresh");
         DiscardServiceRefresh.Content = T("Cancel");
         if (refreshLanguage != culture.Name)

@@ -187,8 +187,8 @@ public class ServiceAggregationTests
             Click("ConnectButton");
             while (window.ConfiguredRouteCount() != 2) await Task.Delay(10, timeout.Token);
             Click("ServicesPageButton");
-            window.FindControl<ComboBox>("ServiceExit")!.SelectedItem = "VPN";
-            Click("OptimizeServices");
+            window.FindControl<ListBox>("CatalogService")!.SelectedItem = "First";
+            Click("RouteViaTunnel");
             var plan = window.FindControl<ItemsControl>("PlanList")!;
             while (plan.ItemCount == 0) await Task.Delay(10, timeout.Token);
             Assert.Contains("!KM2:", Assert.IsType<PlanRow>(plan.Items[0]).Commands);
@@ -295,17 +295,21 @@ public class ServiceAggregationTests
             Assert.Equal(original, File.ReadAllText(file));
             Click("SaveServiceRefresh");
             Assert.Contains("198.51.100.8", File.ReadAllText(file));
-            window.FindControl<ComboBox>("ServiceExit")!.SelectedItem = "VPN";
-            Assert.True(window.FindControl<Button>("SyncService")!.IsEnabled);
-            Click("SyncService");
+            Assert.True(window.FindControl<Button>("RouteViaTunnel")!.IsEnabled);
+            Click("RouteViaTunnel");
             var plan = window.FindControl<ItemsControl>("PlanList")!;
             while (plan.ItemCount == 0) await Task.Delay(10, timeout.Token);
             Assert.Contains("198.51.100.8/32", Assert.IsType<PlanRow>(plan.Items[0]).Commands);
             Assert.Empty(device.Commands);
             Click("ApplyPlanButton");
-            while (window.ConfiguredRouteCount() != 3) await Task.Delay(10, timeout.Token);
-            Assert.Equal(["ip route 198.51.100.8/32 VPN !KM:First", Save], device.Commands);
-            Assert.StartsWith(Pair, device.Saved);
+            while (plan.ItemCount != 0) await Task.Delay(10, timeout.Token);
+            Assert.Equal(2, window.ConfiguredRouteCount());
+            Assert.Contains("ip route 198.51.100.8/32 VPN !KM:First", device.Commands);
+            Assert.Equal(Save, device.Commands.Last());
+            var updated = new RouteDraft(Address, device.Saved);
+            Assert.Equal(2, updated.CountServiceRoutes("First", "VPN", false));
+            Assert.Equal(1, updated.CountServiceRoutes("Second", "VPN", false));
+            Assert.Contains($"ip route {Parent} VPN auto !KM2:", device.Saved);
         }
         finally
         {

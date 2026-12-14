@@ -101,20 +101,8 @@ public sealed partial class RouteDraft
                     continue;
                 }
             }
-            foreach (var range in remaining.Select(part => part.Network).Distinct())
-            {
-                if (remaining.Any(part => part.Network.PrefixLength < range.PrefixLength &&
-                    part.Network.Contains(range.BaseAddress))) continue;
-                if ((!range.Equals(network) && occupied.Contains(range)) || blocks.ContainsKey(range))
-                    return new(0, range.ToString());
-                for (int depth = range.PrefixLength - 1; depth > network.PrefixLength; depth--)
-                {
-                    uint start = ServiceProfile.Start(range) & (uint.MaxValue << (32 - depth));
-                    if (occupied.Contains(ServiceOwnership.Network(start, depth))) return new(0, range.ToString());
-                }
-                var slice = remaining.Where(part => range.Contains(part.Network.BaseAddress)).ToArray();
-                blocks.Add(range, new(route.Fields.Options, slice, actual));
-            }
+            if (RestoreRanges(network, remaining, route.Fields.Options, actual, occupied, blocks) is { } conflict)
+                return new(0, conflict);
         }
 
         if (owner == null)
@@ -128,6 +116,33 @@ public sealed partial class RouteDraft
                 if (occupied.Contains(network) || blocks.ContainsKey(network)) return new(0, network.ToString());
                 blocks.Add(network, new("", [new(update.Name, network)], null));
             }
+        return FinishRebuild(target, active, paths, originals, blocks, before, owner, update);
+    }
+
+    private static string? RestoreRanges(IPNetwork network, IReadOnlyList<ServiceRange> remaining, string options,
+        ActiveRoute? path, HashSet<IPNetwork> occupied, Dictionary<IPNetwork, Block> blocks)
+    {
+        foreach (var range in remaining.Select(part => part.Network).Distinct())
+        {
+            if (remaining.Any(part => part.Network.PrefixLength < range.PrefixLength &&
+                part.Network.Contains(range.BaseAddress))) continue;
+            if ((!range.Equals(network) && occupied.Contains(range)) || blocks.ContainsKey(range))
+                return range.ToString();
+            for (int depth = range.PrefixLength - 1; depth > network.PrefixLength; depth--)
+            {
+                uint start = ServiceProfile.Start(range) & (uint.MaxValue << (32 - depth));
+                if (occupied.Contains(ServiceOwnership.Network(start, depth))) return range.ToString();
+            }
+            var slice = remaining.Where(part => range.Contains(part.Network.BaseAddress)).ToArray();
+            blocks.Add(range, new(options, slice, path));
+        }
+        return null;
+    }
+
+    private ServicePlanResult FinishRebuild(string target, IReadOnlyList<ActiveRoute> active,
+        ILookup<string, ActiveRoute> paths, Dictionary<string, StaticRoute> originals,
+        Dictionary<IPNetwork, Block> blocks, int before, string? owner, ServiceProfile? update)
+    {
         var steps = new List<RouteChange>();
         var expectedPaths = new Dictionary<string, ActiveRoute>();
         var versions = changes.Values.SelectMany(change => change.Sources!).Distinct().GroupBy(source => source.Key).ToArray();
@@ -140,17 +155,19 @@ public sealed partial class RouteDraft
             var prefix = network.ToString();
             var label = ServiceOwnership.Format(network, block.Parts);
             if (label == null) return new(0, prefix);
-            var parameters = target + (block.Options == "" ? "" : " " + block.Options) + " !" + label;
+            // A split can leave another service on its original interface.
+            var exit = block.Path?.Exit ?? target;
+            var parameters = exit + (block.Options == "" ? "" : " " + block.Options) + " !" + label;
             if (originals.Remove(prefix, out var original))
             {
-                if (original.Parameters == parameters || (owner == null || update != null) &&
+                if (original.Parameters == parameters || original.Fields.Exit == exit && (owner == null || update != null) &&
                     ServiceOwnership.Read(original).SequenceEqual(block.Parts)) continue;
-                steps.Add(new RouteChange(original, target, serviceParameters: parameters, sources: sources));
+                steps.Add(new RouteChange(original, exit, serviceParameters: parameters, sources: sources));
             }
             else
             {
                 if (!existingNetworks.Contains(prefix) && !paths.Contains(prefix))
-                    steps.Add(new RouteChange(new StaticRoute(--line, prefix, parameters, null), target, true, parameters, sources));
+                    steps.Add(new RouteChange(new StaticRoute(--line, prefix, parameters, null), exit, true, parameters, sources));
                 else return new(0, prefix);
             }
             if (block.Path != null) expectedPaths.Add(prefix, block.Path with { Network = prefix });
@@ -164,7 +181,7 @@ public sealed partial class RouteDraft
         return new(ordered.Length, null);
     }
 
-    private static void Combine(Dictionary<IPNetwork, Block> blocks, HashSet<IPNetwork> occupied)
+    private static void Combine(Dictionary<IPNetwork, Block> blocks, HashSet<IPNetwork> occupied, string? service = null)
     {
         for (int length = 32; length >= 2; length--)
         {
@@ -176,7 +193,7 @@ public sealed partial class RouteDraft
                 var sibling = ServiceOwnership.Network(start ^ bit, length);
                 var parent = ServiceOwnership.Network(start & ~bit, length - 1);
                 if (!occupied.Contains(parent) && !blocks.ContainsKey(parent) && blocks.TryGetValue(sibling, out var other) &&
-                    TryCombine(parent, block, other, out var pair))
+                    TryCombine(parent, block, other, service, out var pair))
                 {
                     blocks.Remove(child);
                     blocks.Remove(sibling);
@@ -189,7 +206,7 @@ public sealed partial class RouteDraft
                     var ancestor = ServiceOwnership.Network(start & (uint.MaxValue << (32 - depth)), depth);
                     if (blocks.TryGetValue(ancestor, out var enclosing))
                     {
-                        if (TryCombine(ancestor, enclosing, block, out var nested))
+                        if (TryCombine(ancestor, enclosing, block, service, out var nested))
                         {
                             blocks[ancestor] = nested;
                             blocks.Remove(child);
@@ -202,9 +219,10 @@ public sealed partial class RouteDraft
         }
     }
 
-    private static bool TryCombine(IPNetwork network, Block first, Block second, out Block combined)
+    private static bool TryCombine(IPNetwork network, Block first, Block second, string? service, out Block combined)
     {
         combined = first;
+        if (service != null && !first.Parts.Any(p => p.Owner == service) && !second.Parts.Any(p => p.Owner == service)) return false;
         if (first.Options != second.Options || first.Path is { } a && second.Path is { } b &&
             (a.Metric != b.Metric || a.Gateway != b.Gateway)) return false;
         ServiceRange[] parts = [.. first.Parts, .. second.Parts];

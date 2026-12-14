@@ -95,8 +95,7 @@ public class ServiceTests
             Assert.DoesNotContain("LinkedIn", names.Items.Cast<string>());
             Assert.Contains("Microsoft", names.Items.Cast<string>());
             Assert.False(window.FindControl<Expander>("SnapshotLabels")!.IsExpanded);
-            window.FindControl<ComboBox>("ServiceExit")!.SelectedItem = "Wireguard0";
-            Assert.False(window.FindControl<Button>("DisableService")!.IsEnabled);
+            Assert.False(window.FindControl<Button>("RouteDirect")!.IsEnabled);
 
             using var file = new MemoryStream("ip route 203.0.113.0/24 ISP !Work"u8.ToArray());
             await window.ReadConfigurationAsync("other.conf", file);
@@ -114,7 +113,7 @@ public class ServiceTests
     }
 
     [AvaloniaFact]
-    public async Task Custom_profile_survives_restart_and_can_disable_routes_without_a_download()
+    public async Task Direct_routing_loads_a_saved_profile_and_protects_other_services_on_the_same_addresses()
     {
         var path = Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt");
         var first = new MainWindow(path);
@@ -142,13 +141,11 @@ public class ServiceTests
                     await Task.Delay(10, timeout.Token);
                 Click(window, "ServicesPageButton");
                 window.FindControl<ListBox>("CatalogService")!.SelectedItem = "Work";
-                Assert.True(window.FindControl<Button>("LoadService")!.IsEnabled);
-                window.FindControl<ComboBox>("ServiceExit")!.SelectedItem = "Wireguard0";
-                Assert.True(window.FindControl<Button>("DisableService")!.IsEnabled);
-                Click(window, "DisableService");
-                var change = Assert.Single(window.FindControl<ListBox>("PlanList")!.Items.Cast<PlanRow>());
-                Assert.Contains("ip route 192.0.2.0/24 Wireguard0 !KM:Google", change.Commands);
-                Assert.DoesNotContain("!KM:Google+Work", change.Commands);
+                Assert.True(window.FindControl<Button>("RouteDirect")!.IsEnabled);
+                Click(window, "RouteDirect");
+                var status = window.FindControl<TextBlock>("ServiceStatus")!;
+                while (status.Text?.Contains("192.0.2.0/24") != true) await Task.Delay(10, timeout.Token);
+                Assert.Empty(window.FindControl<ListBox>("PlanList")!.Items);
             }
             finally { window.Close(); }
         }
@@ -244,13 +241,18 @@ public class ServiceTests
                 await Task.Delay(10, timeout.Token);
             Click("ServicesPageButton");
             Click("RefreshCatalog");
-            window.FindControl<ComboBox>("ServiceExit")!.SelectedItem = "Wireguard0";
-            Assert.True(window.FindControl<Button>("StageService")!.IsEnabled);
-            Click("StageService");
+            Assert.False(window.FindControl<Expander>("ServiceDetails")!.IsExpanded);
+            Assert.False(window.FindControl<ComboBox>("ServiceTunnel")!.IsVisible);
+            Assert.False(window.FindControl<ComboBox>("ServiceProvider")!.IsVisible);
+            Assert.True(window.FindControl<Button>("RouteViaTunnel")!.IsEnabled);
+            Assert.True(window.FindControl<Button>("RouteDirect")!.IsEnabled);
+            Click("RouteViaTunnel");
             Assert.True(window.FindControl<Grid>("PlanPage")!.IsVisible);
             var plans = window.FindControl<ListBox>("PlanList")!;
-            Assert.Equal(2, plans.ItemCount);
-            Assert.All(plans.Items.Cast<PlanRow>(), p => Assert.Contains("Wireguard0 !KM:Google", p.Commands));
+            var preview = Assert.Single(plans.Items.Cast<PlanRow>());
+            Assert.True(preview.HasDetails);
+            Assert.Contains("Google → Wireguard0", preview.Description);
+            Assert.Equal(2, preview.Commands.Split("Wireguard0 !KM:Google").Length - 1);
         }
         finally { window.Close(); File.Delete(settings); }
     }
@@ -388,8 +390,7 @@ public class ServiceTests
             Click("RefreshCatalog");
             while (!filter.IsEnabled) await Task.Delay(10, timeout.Token);
             Assert.Contains("257", details.Text);
-            window.FindControl<ComboBox>("ServiceExit")!.SelectedItem = "Wireguard0";
-            Click("StageService");
+            Click("RouteViaTunnel");
             Click("ServicesPageButton");
             while (!filter.IsEnabled) await Task.Delay(10, timeout.Token);
             Assert.DoesNotContain("Wireguard0", details.Text);
@@ -438,7 +439,7 @@ public class ServiceTests
             Click("ServicesPageButton");
             Click("RefreshCatalog");
             while (!Find<ComboBox>("CoverageFilter").IsEnabled) await Task.Delay(10, timeout.Token);
-            Find<ComboBox>("ServiceExit").SelectedItem = "Wireguard0";
+            Assert.False(Find<Expander>("ServiceDetails").IsExpanded);
             var page = Find<ScrollViewer>("ServicesPage");
             var catalogPane = Find<Border>("CatalogPane");
             var details = Find<Border>("ServicePane");
@@ -450,7 +451,7 @@ public class ServiceTests
                 Avalonia.Threading.Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
                 Assert.Equal("RB.Site0", tiles.SelectedItem);
-                Assert.Equal("Wireguard0", Find<ComboBox>("ServiceExit").SelectedItem);
+                Assert.Equal("Wireguard0", Find<ComboBox>("ServiceTunnel").SelectedItem);
                 Assert.True(details.Bounds.Right <= page.Bounds.Width);
                 Assert.True(tiles.ContainerFromIndex(1)!.Bounds.Y == tiles.ContainerFromIndex(0)!.Bounds.Y);
                 if (width == 720)
@@ -466,7 +467,7 @@ public class ServiceTests
                     Assert.True(tiles.Bounds.Height >= 800);
                     Assert.Equal(tiles.ContainerFromIndex(0)!.Bounds.Y, tiles.ContainerFromIndex(7)!.Bounds.Y);
                 }
-                foreach (var name in new[] { "CoverageDetails", "ServiceExit", "OptimizeServices" })
+                foreach (var name in new[] { "ServiceCurrent", "RouteViaTunnel", "RouteDirect" })
                 {
                     var control = Find<Control>(name);
                     var bottomRight = control.TranslatePoint(new Point(control.Bounds.Width, control.Bounds.Height), details)!.Value;
@@ -593,6 +594,105 @@ public class ServiceTests
         finally { window.Close(); File.Delete(settings); }
     }
 
+    [Fact]
+    public async Task Switching_one_service_splits_a_shared_route_and_verifies_both_exits_before_save()
+    {
+        const string left = "192.0.2.0/25", right = "192.0.2.128/25";
+        var handler = new ServiceApplyHandler(Baseline + $"\nip route {right} Wireguard0 !KM:Other");
+        using var client = new RouterClient(Address, handler);
+        var profile = ServiceProfile.FromNetworks("Work", left);
+        var draft = new RouteDraft(Address, handler.Saved);
+        Assert.Null(draft.StageServiceDestination(profile, "Wireguard0", await client.ReadActiveRoutesAsync()).Conflict);
+        Assert.Contains("!KM2:", draft.Changes.Single(c => c.IsAddition).AddCommand);
+        Assert.Empty(handler.Commands);
+        var combined = await client.ApplyRoutesAsync(draft, null, default);
+        draft = new RouteDraft(Address, combined);
+        var active = await client.ReadActiveRoutesAsync();
+        Assert.Equal(new ServicePlanResult(0, null), draft.StageServiceDestination(profile, "Wireguard0", active));
+        Assert.Equal(3, draft.StageServiceDestination(profile, "ISP", active).Added);
+        Assert.Equal(1, draft.PlanCount);
+        draft.Undo(0);
+        Assert.Empty(draft.Changes);
+        draft.StageServiceDestination(profile, "ISP", active);
+        var split = await client.ApplyRoutesAsync(draft, null, default);
+        Assert.Contains($"ip route {left} ISP !KM:Work", split);
+        Assert.Contains($"ip route {right} Wireguard0 !KM:Other", split);
+        Assert.DoesNotContain("!KM2:", split);
+        Assert.Contains("ip route default ISP", split);
+        var reopened = new RouteDraft(Address, split);
+        Assert.Equal(new ServicePlanResult(0, null),
+            reopened.StageServiceDestination(profile, "ISP", await client.ReadActiveRoutesAsync()));
+    }
+
+    [Fact]
+    public void Only_exact_legacy_catalog_matches_can_move_and_manual_conflicts_are_atomic()
+    {
+        var google = ServiceProfile.Parse("Google", List);
+        const string existing = "192.0.2.0/24";
+        var config = Baseline + $"\nip route {existing} Wireguard0 auto !Google\nip route 198.51.100.0/24 Wireguard0 !Google";
+        ActiveRoute path = new(existing, "Wireguard0", "0.0.0.0", 10);
+        var draft = new RouteDraft(Address, config);
+        Assert.Equal(2, draft.StageServiceDestination(google, "ISP", [path]).Added);
+        Assert.Contains(draft.Changes, c => c.RemoveCommand == $"no ip route {existing} Wireguard0" &&
+            c.AddCommand == $"ip route {existing} ISP auto !KM:Google");
+        Assert.DoesNotContain(draft.Changes, c => c.Route.Network == "198.51.100.0/24");
+        foreach (var comment in new[] { "Manual", "KM:Google+Work", "KM2:invalid" })
+        {
+            draft = new RouteDraft(Address, config.Replace("!Google", "!" + comment));
+            Assert.Equal(existing, draft.StageServiceDestination(google, "ISP", [path]).Conflict);
+            Assert.Empty(draft.Changes);
+        }
+        draft = new RouteDraft(Address, config);
+        Assert.Equal(existing, draft.StageServiceDestination(google, "ISP", [path, path]).Conflict);
+        Assert.Empty(draft.Changes);
+    }
+
+    [AvaloniaFact]
+    public async Task Direct_uses_the_provider_even_with_a_vpn_default_and_multiple_tunnels_require_a_choice()
+    {
+        var config = "interface Wireguard0\ninterface Wireguard1\ninterface PPPoE0\nip route default Wireguard1" +
+            "\nip route 192.0.2.0/24 Wireguard0 !KM:Work";
+        var path = Path.Combine(Path.GetTempPath(), $"router-{Guid.NewGuid():N}");
+        File.WriteAllText(path + ".language", "ru");
+        var device = new ServiceApplyHandler(config);
+        var window = new MainWindow(path, address => new RouterClient(address, device));
+        T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+        void Click(string name) => Find<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        window.Show();
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            Find<TextBox>("Address").Text = Address.ToString();
+            Find<TextBox>("Password").Text = "example";
+            Click("ConnectButton");
+            while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, timeout.Token);
+            Click("ServicesPageButton");
+            Find<ListBox>("CatalogService").SelectedItem = "Work";
+            var picker = Find<ComboBox>("ServiceTunnel");
+            Assert.True(picker.IsVisible);
+            Assert.Equal(["Wireguard0", "Wireguard1"], picker.Items.Cast<string>());
+            Assert.False(Find<Button>("RouteViaTunnel").IsEnabled);
+            picker.SelectedItem = "Wireguard1";
+            Assert.True(Find<Button>("RouteViaTunnel").IsEnabled);
+            Assert.Equal("Через туннель", Find<Button>("RouteViaTunnel").Content);
+            Assert.Equal("Напрямую", Find<Button>("RouteDirect").Content);
+            Assert.Equal("PPPoE0", Find<TextBlock>("ProviderCaption").Text);
+            Assert.False(Find<Expander>("ServiceDetails").IsExpanded);
+            Click("RouteDirect");
+            var plans = Find<ListBox>("PlanList");
+            while (plans.ItemCount == 0) await Task.Delay(10, timeout.Token);
+            var row = Assert.Single(plans.Items.Cast<PlanRow>());
+            Assert.Contains("Work → PPPoE0", row.Description);
+            Assert.Equal("Что изменится", row.DetailsLabel);
+            Assert.Empty(device.Commands);
+            Click("ApplyPlanButton");
+            while (plans.ItemCount > 0) await Task.Delay(10, timeout.Token);
+            Assert.Contains("ip route default Wireguard1", device.Saved);
+            Assert.Contains("ip route 192.0.2.0/24 PPPoE0 !KM:Work", device.Saved);
+        }
+        finally { window.Close(); File.Delete(path); File.Delete(path + ".language"); }
+    }
+
     private sealed class ServiceApplyHandler(string baseline) : HttpMessageHandler
     {
         public string Saved { get; private set; } = baseline;
@@ -606,6 +706,8 @@ public class ServiceTests
                 return new(HttpStatusCode.OK) { Content = new StringContent(Saved) };
             if (request.RequestUri.AbsolutePath == "/rci/show/running-config")
                 return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { message = running.ToArray() }) };
+            if (request.RequestUri.AbsolutePath == "/rci/show/ip/route")
+                return ActiveResponse(string.Join('\n', running));
             Assert.Equal("/rci/", request.RequestUri.AbsolutePath);
             var body = await request.Content!.ReadFromJsonAsync<Dictionary<string, string>>(token);
             var command = body!["parse"];
@@ -617,12 +719,21 @@ public class ServiceTests
         }
     }
 
+    private static HttpResponseMessage ActiveResponse(string config) => new(HttpStatusCode.OK)
+    {
+        Content = JsonContent.Create(RouteReport.Read(new StringReader(config)).Routes.Select(row => new
+        {
+            destination = row.Network, @interface = row.Fields.Exit, gateway = "0.0.0.0", metric = 10
+        }))
+    };
+
     private sealed class SnapshotHandler(string configuration = Baseline) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             Assert.Equal(HttpMethod.Get, request.Method);
-            Assert.Contains(request.RequestUri!.AbsolutePath, new[] { "/auth", "/ci/startup-config.txt" });
+            if (request.RequestUri!.AbsolutePath == "/rci/show/ip/route") return Task.FromResult(ActiveResponse(configuration));
+            Assert.Contains(request.RequestUri.AbsolutePath, new[] { "/auth", "/ci/startup-config.txt" });
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(configuration) });
         }
     }

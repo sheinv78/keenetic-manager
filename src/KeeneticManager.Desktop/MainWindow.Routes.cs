@@ -12,7 +12,12 @@ public sealed record RouteGroupHeading(string Title, IReadOnlyList<SelectableRou
 {
     public bool CanSelect => Choices.Count > 0;
 }
-public sealed record PlanRow(int Line, string Description, string Commands, string UndoLabel, bool IsDuplicatePreview = false);
+public sealed record PlanRow(int Line, string Description, string Commands, string UndoLabel, bool IsDuplicatePreview = false,
+    string? DetailsLabel = null)
+{
+    public bool HasDetails => DetailsLabel != null;
+    public bool ShowCommands => !HasDetails;
+}
 
 public partial class MainWindow
 {
@@ -42,6 +47,8 @@ public partial class MainWindow
     {
         RefreshExits(TargetExit, ShowAllRouteExits);
         RefreshExits(ServiceExit, ShowAllServiceExits);
+        SetServiceDestinations(ServiceTunnel, draft?.ServiceTunnels);
+        SetServiceDestinations(ServiceProvider, draft?.ServiceProviders);
     }
 
     private TextBlock InterfaceItem(string name)
@@ -73,7 +80,8 @@ public partial class MainWindow
             }
         };
         SelectVisible.Click += (_, _) => MarkRoutes(Routes.Items.OfType<SelectableRoute>());
-        TargetExit.ItemTemplate = ServiceExit.ItemTemplate = ZoneVpn.ItemTemplate = ZoneDirect.ItemTemplate =
+        ServiceTunnel.ItemTemplate = ServiceProvider.ItemTemplate =
+            TargetExit.ItemTemplate = ServiceExit.ItemTemplate = ZoneVpn.ItemTemplate = ZoneDirect.ItemTemplate =
             DnsProvider.ItemTemplate = new FuncDataTemplate<string>((name, _) => name == null ? null : InterfaceItem(name));
         VpnFrom.ItemTemplate = VpnTo.ItemTemplate = new FuncDataTemplate<WireGuardTunnel>((tunnel, _) =>
             tunnel == null ? null : InterfaceItem(tunnel.Name));
@@ -297,7 +305,9 @@ public partial class MainWindow
     private PlanRow FormatServiceRebuild(ServiceRebuild plan)
     {
         var title = string.Format(culture, T("ServiceRebuild"), plan.Target, plan.Before, plan.After);
-        if (plan.UpdatedService != null) title += " · " + T("UpdateService") + " " + plan.UpdatedService;
+        if (plan.UpdatedService != null)
+            title = $"{ServiceProfile.DisplayLabel(plan.UpdatedService)} → {ExitLabel(plan.Target)} · " +
+                string.Format(culture, T("ServicePlanCount"), plan.Steps.Count);
         if (plan.DisabledService != null) title += " · " + T("DisableService") + " " + ServiceProfile.DisplayLabel(plan.DisabledService);
         var lines = new List<string>();
         foreach (var step in plan.Steps)
@@ -309,7 +319,7 @@ public partial class MainWindow
             lines.AddRange(ServiceOwnership.Read(result).Select(part =>
                 $"    {ServiceProfile.DisplayLabel(part.Owner)} · {part.Network}"));
         }
-        return new PlanRow(0, title, string.Join('\n', lines), T("Undo"));
+        return new PlanRow(0, title, string.Join('\n', lines), T("Undo"), DetailsLabel: T("ServicePlanDetails"));
     }
 
     private PlanRow FormatCleanupRow(CleanupItem item)
@@ -332,8 +342,9 @@ public partial class MainWindow
             fileCommentPlan != null ? $"{T("FromFile")} · {fileName}" : "";
         if (draft != null)
         {
-            foreach (var source in draft.Changes.Where(c => c.Sources != null).SelectMany(c => c.Sources!).Distinct())
-                PlanTarget.Text += $"\n{source.Key} · SHA-256 {source.Value[..12]}…";
+            if (draft.Rebuild == null)
+                foreach (var source in draft.Changes.Where(c => c.Sources != null).SelectMany(c => c.Sources!).Distinct())
+                    PlanTarget.Text += $"\n{source.Key} · SHA-256 {source.Value[..12]}…";
             foreach (var probe in draft.Changes.Where(c => c.ProbeHost != null).Select(c => (c.Target, c.ProbeHost)).Distinct())
                 PlanTarget.Text += "\n" + string.Format(culture, T("VpnRecheck"), probe.Target, probe.ProbeHost);
         }
@@ -370,8 +381,8 @@ public partial class MainWindow
             result += $"\n{T("LastCommand")} · {lastCommand}";
         PlanSummary.Text = duplicatePreviews.Count > 0 ? T("DuplicatePreviewHint") : count > 0 && planMessage == null ? T(fileCommentPlan == null ? "SaveSummary" : "FileCommentPreview") : result.Length > 0 ? result : T("NoPlan");
         if (draft?.ReturningDns == true && planMessage == null) PlanSummary.Text = T("DnsReturnWarning");
-        if (draft?.Rebuild != null && planMessage == null)
-            PlanSummary.Text += "\n" + T("ServiceRebuildHint");
+        if (draft?.Rebuild != null && planMessage == null && duplicatePreviews.Count == 0)
+            PlanSummary.Text = T("ServiceRebuildHint");
         if (draft?.Cleanup is { } simulation && planMessage == null)
             PlanSummary.Text += "\n" + string.Format(culture, T("CleanupSummary"), draft.Report.Routes.Count,
                 draft.Report.Routes.Count - simulation.Items.Count, simulation.Intervals);

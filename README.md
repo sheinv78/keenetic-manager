@@ -69,11 +69,11 @@ Windows stores the password in the current user's Credential Manager. On Linux, 
 
 **Configured** shows static IPv4 routes from the saved router configuration or a local file. The table shows the outgoing interface, options and comment separately. In a narrow window, scroll horizontally to see all columns. **Repeats line** shows the line number of the first identical route. Both route tabs default to **By service**. You can search configured routes, group by outgoing interface or comment, and sort by network, prefix length, outgoing interface or source line.
 
-**Active** reads the connected router's current IPv4 table, including the interface, gateway and metric. The group heading shows the route count next to each service name. You can also group by interface or turn grouping off. Search by service, label, network, interface or gateway. Switching tabs preserves your results, grouping and filter. Use the refresh button to read the table again.
+**Active** reads the connected router's current IPv4 table, including the interface, gateway and metric. The group heading shows the route count next to each service name. You can also group by interface or turn grouping off. Search by service, comment, network, interface or gateway. Switching tabs preserves your results, grouping and filter. Use the refresh button to read the table again.
 
-The **Source** column explains each name. **Service link** indicates an explicit assignment. **Label** comes from a saved rule matching the network and exit. Choose **Download RockBlack** to compare routes with the catalog. **RockBlack** indicates full address coverage and **RockBlack · partial** indicates an overlap with only part of the network. Hover over the purpose for details. A network match cannot confirm which service uses the traffic.
+The **Source** column explains each name. **Service link** indicates an explicit assignment. **Comment** comes from a saved rule matching the network and exit. Choose **Download RockBlack** to compare routes with the catalog. **RockBlack** indicates full address coverage and **RockBlack · partial** indicates an overlap with only part of the network. Hover over the purpose for details. A network match cannot confirm which service uses the traffic.
 
-The service and route pickers show VPN tunnels and likely Internet connections by default. Enable **Show all interfaces** on either page to include other interfaces. The app decodes escaped UTF-8 in descriptions and aliases and shows the interface ID alongside the name. Hover over a long label to see it in full. Commands use only the interface ID.
+When editing routes manually or comparing profiles, enable **Show all interfaces** to see the full list. The app decodes escaped UTF-8 in descriptions and aliases and shows the interface ID alongside the name. Hover over a long label to see it in full. Commands use only the interface ID.
 
 Route tables, analysis, change descriptions and the DNS observation device list display UTF-8 text that the router encoded as `\xHH` sequences. Route searches accept both the readable text and the original spelling. The configuration view, exports and commands preserve the original text. Malformed escape sequences remain visible.
 
@@ -81,7 +81,7 @@ Route tables, analysis, change descriptions and the DNS observation device list 
 - To move or delete routes, choose **Select routes** on the **Configured** tab. Select individual rows, a group or the entire filtered result. Stage the deletion or pick the destination interface and stage the move. **Finish selection** clears the checkmarks.
 - Open **Change plan** to review the router address and the commands for each network. You can remove individual items. **Confirm and apply to router** sends the approved commands over RCI in the current session. The app checks the running configuration before saving and reads back the result.
 
-Edits support global routes with one rule per network and an outgoing interface declared in the snapshot. Moving a route preserves supported flags and a simple comment. Deleting a row removes the rule for its entire range, including any services that share it. To remove just one service's assignment, use **Services**.
+Edits support global routes with one rule per network and an outgoing interface declared in the snapshot. Moving a route preserves supported flags and a simple comment. Deleting a row removes the rule for its entire range, including any services that share it.
 
 Open **Configuration** to view or export the snapshot. The raw configuration can contain secrets and is hidden until you choose to show it. Local files can be inspected offline. Nested commands and IPv6 routes appear in the raw configuration.
 
@@ -89,13 +89,17 @@ Open **Configuration** to view or export the snapshot. The raw configuration can
 
 In **Services**, choose **Download RockBlack catalog**, search by service name and select its tile. The app reads the Global directory of one [RockBlack](https://github.com/RockBlack-VPN/ip-address) ZIP snapshot as data. The catalog shows its date and revision, IPv4 network counts and informational domain counts. **Refresh catalog** checks for changes. The accepted snapshot stays available across restarts and failed downloads.
 
-Expand **Route labels in the configuration** to see names from comments and route counts by interface. A plain comment such as `!ChatGPT` does not create a local profile. If a label matches a RockBlack service name, its details show the number of routes with that label. The app checks coverage separately against the catalog networks.
+Choose **Via tunnel** or **Direct**. Direct uses the provider connection even when the default route uses a VPN. If several connections are available, pick one next to the button. A single connection is selected automatically.
+
+Review the plan for the whole service. Expand **View changes** to see the commands. The app writes to the router only after you confirm. Apply or undo this plan before routing another service.
+
+Expand **Route comments** to see names from comments and route counts by interface. A plain comment such as `!ChatGPT` does not create a local profile. If a label matches a RockBlack service name, its details show the number of routes with that label. The app checks coverage separately against the catalog networks.
 
 In wide windows, the selected service stays on the right as you scroll through the catalog. In narrow windows, its settings appear below the tiles. The number of rows and columns adapts to the window size.
 
 Tiles show how many of the service's IPv4 addresses are covered by static routes in the router snapshot or open file. Filter by **Fully routed**, **Partial**, **No routes** or **Unknown** next to the search box. **Unknown** means the network list is unavailable. A tile shows **Linked** if the configuration still contains an explicit service link without a network list.
 
-Select a tile for the address count, matching exits and explicit links. Manual and shared routes count toward coverage. A network match alone does not allow the app to remove the route when disabling a service. The calculation uses the main routing table and excludes the default route and pending changes. It does not test tunnel availability or traffic flow.
+Open **Details** on the selected tile for the address count, matching exits and explicit links. Manual and shared routes count toward coverage. A network match alone does not allow the app to remove the route when switching connections. The calculation uses the main routing table and excludes the default route and pending changes. It does not test tunnel availability or traffic flow.
 
 The **Configured** tab shows service assignments even offline. For unassigned routes, RockBlack shows full and partial matches separately. When the catalog is unavailable or no ranges match, the app uses text comments as labels. A shared route can appear in several groups. Selecting it affects the entire route and adds it to the plan once.
 
@@ -103,11 +107,11 @@ Under **Services**, choose **Create service**. For manual input, expand **Add IP
 
 Choose **Check and preview networks**. DNS lookups use the computer’s resolver even for a remote router. The preview lists each address with its domain names and identifies addresses covered by manual entries. Uncheck unwanted addresses, keeping at least one per domain. To remove an address covered by a manual network, edit the network itself. Repeat the preview after editing the inputs.
 
-Choose **Save profile** to store the snapshot locally. To change the router, select an interface and choose **Add routes to plan**. Each route affects all sites sharing the address. Loading a saved profile does not repeat DNS queries. Choose **Use as a template** to create a copy under another name.
+Choose **Save profile** to store the snapshot locally. To change the router, choose **Via tunnel** or **Direct**. Each route affects all sites sharing the address. Loading a saved profile does not repeat DNS queries. Choose **Use as a template** to create a copy under another name.
 
-**Refresh addresses.** With an empty plan, load a custom profile containing domains and choose **Check addresses using computer DNS**. Review the added (+) and removed (−) networks. Manual networks stay in place. Each domain needs at least one selected IPv4 address. **Update local snapshot** replaces the local profile and remembers excluded addresses. Older snapshots have no exclusion history, so review the checkboxes on the first refresh.
+**Refresh addresses.** With an empty plan, expand **Details**, load a custom profile containing domains and choose **Check addresses using computer DNS**. Review the added (+) and removed (−) networks. Manual networks stay in place. Each domain needs at least one selected IPv4 address. **Update local snapshot** replaces the local profile and remembers excluded addresses. Older snapshots have no exclusion history, so review the checkboxes on the first refresh.
 
-For an existing service, select its interface and choose **Plan route update**. Check the commands and network owners before applying. The comparison covers all routes owned by this service on the selected interface. Update other interfaces separately. Cancelling the plan leaves the new local snapshot available for another attempt without further DNS queries. Replacing a comment may briefly interrupt traffic. The app does not request a reboot.
+To update an existing service, choose its destination again. The app compares the saved routes with the new snapshot. Cancelling the plan keeps the new local snapshot available without further DNS queries.
 
 **Import from a browser.** Under **Create service** → **Import from HAR or DNS log**, choose **Import domains from HAR** and open a HAR file up to 32 MiB. The builder groups HTTP, HTTPS, WS and WSS requests by hostname, displays request counts and skips IP literals and single-label names. Check the domains you want and choose **Add selected** to merge them with existing names. The app does not save the archive, paths, query parameters, headers or cookies. DNS lookups run only when you preview networks.
 
@@ -134,21 +138,15 @@ Table columns are client IP, domain and optional query type, separated by commas
 
 Domains missing from the idle log for that IP appear first. Counts show queries. A match does not establish which app issued a query. Caches or app-specific DNS may hide names. Check the desired domains and choose **Add selected**. Switching clients clears the selection. File import runs locally without router access or DNS lookups. Only selected names enter the form. The log data is cleared after transfer or when leaving Services.
 
-To disable a service, select the same service and interface and choose **Plan to disable**. The app uses the assignments on the router, so you can do this without downloading the list again. The page shows the current and planned route counts. Shared networks retain their other owners. When one service's network sits inside another's, the more specific rule lets you disable the broader range independently.
+The app combines compatible networks automatically and splits them when you switch connections. Older comments such as `!Google` require an exact match for both the catalog name and the network. The app preserves service ranges in `!KM:` and `!KM2:` comments. If two services need the same address on different connections or a change would affect an unrelated manual rule, the app reports a conflict.
 
-To reduce the route count, stage service additions on one interface. Return to **Services**, select that interface and choose **Combine service routes**. Start with an empty plan to combine existing managed routes. Review the before and after counts, commands and per-service ranges. Undo restores the previous plan. Manual routes and catalog matches alone do not establish ownership.
-
-For adjacent and nested networks, a checksummed `!KM2:` comment records the original ranges. The app keeps rules separate if the map would exceed 96 characters. Group routes by service and enter a full IPv4 address to see who owns that part of the network. To disable a service, start with an empty plan. The app restores the remaining ranges from the comment without downloading the catalog again.
-
-The app checks new paths and comments before retiring the original rules. A mismatch stops processing without automatically reverting commands already sent. Read the device configuration again before continuing. Saving, reconnecting and splitting after disabling one service were verified on an Ultra (NC-1812) over PPPoE. Plans apply without rebooting the router. Switching VPNs or replacing a route can briefly interrupt traffic to affected addresses.
-
-Assignments are stored in router comments such as `!KM:Google+Telegram`. To change owners, the plan removes the old rule and adds it back with the updated comment. The route may be briefly absent between those commands. Removing the last owner removes the rule. Manually configured routes that cover the service are preserved when disabling it. For older comments such as `!Google`, load the list and choose **Assign matching routes**, then review the proposed assignments. If several services need the same network, add them before disabling the first.
+Replacing a route can briefly interrupt traffic. If the configuration or active routes differ from the plan, processing stops. Commands already sent may remain in the running configuration. Read the router configuration again before continuing.
 
 ## List updates and background mode
 
 Choose **List updates → Check now** to fetch RockBlack from GitHub without a router connection. The first valid snapshot becomes the baseline. Identical networks and domains advance the revision silently. Open the in-app notification or tray menu to review changed services. Brackets show intersecting routes, interfaces and owners from the current snapshot.
 
-**Accept entire RockBlack revision locally** replaces the whole catalog after you complete or undo any open plan. Separate ZIP files retain the accepted and pending versions across restarts. Missing lists and incomplete downloads prevent replacement. For an enabled service, select its interface in **Services** and choose **Plan route update**. Router changes require separate approval.
+**Accept entire RockBlack revision locally** replaces the whole catalog after you complete or undo any open plan. Separate ZIP files retain the accepted and pending versions across restarts. Missing lists and incomplete downloads prevent replacement. To update the routes, choose **Via tunnel** or **Direct** again in **Services**. Router changes require separate approval.
 
 Custom service checks are opt-in per router profile. They send saved names to the computer’s DNS server and respect excluded addresses. **Review service changes** reuses those answers. Until you save a snapshot, DNS results stay in memory.
 

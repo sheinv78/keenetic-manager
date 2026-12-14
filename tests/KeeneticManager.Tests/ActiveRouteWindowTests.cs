@@ -72,7 +72,7 @@ public class ActiveRouteWindowTests
             Assert.Equal("По сервисам", configuredGroup.SelectedItem);
             Assert.Equal("Строка", Find<ComboBox>("RouteOrder").SelectedItem);
             var configured = Find<ItemsControl>("Routes");
-            Assert.Equal(new[] { "Без привязки · 1", "Подпись · Other · 1", "Подпись · Telegram · 1" },
+            Assert.Equal(new[] { "Other · 1", "Telegram · 1", "Не определено · 1" },
                 configured.Items.OfType<RouteGroupHeading>().Select(item => item.Title));
             configuredGroup.SelectedIndex = 0;
             Find<TabControl>("RouteTabs").SelectedIndex = 1;
@@ -84,7 +84,7 @@ public class ActiveRouteWindowTests
             Assert.Equal("По сервисам", group.SelectedItem);
             Assert.Equal("Порядок ответа роутера", Find<ComboBox>("ActiveOrder").SelectedItem);
             Assert.Equal(new[] { "Telegram · 1", "Не определено · 2", "По умолчанию · 1" }, Headings());
-            Assert.Equal("Подпись", Rows().Single(row => row.Purpose == "Telegram").Source);
+            Assert.Equal("Комментарий", Rows().Single(row => row.Purpose == "Telegram").Source);
             Click("LoadActiveCatalog");
             while (!Rows().Any(row => row.Purpose == "ChatGPT")) await Task.Delay(10, timeout.Token);
             Assert.Equal(new[] { "ChatGPT · 1", "Google · 1", "Telegram · 1", "По умолчанию · 1" }, Headings());

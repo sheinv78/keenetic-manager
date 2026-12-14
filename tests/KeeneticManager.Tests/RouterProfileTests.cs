@@ -154,8 +154,7 @@ public sealed class RouterProfileTests : IDisposable
         Control<TextBox>("CustomName").Text = "Work";
         Control<TextBox>("CustomNetworks").Text = "192.0.2.0/24";
         Click("SaveCustomService");
-        Control<ComboBox>("ServiceExit").SelectedItem = "VPN";
-        Click("StageService");
+        Click("RouteViaTunnel");
         Assert.Single(Control<ListBox>("PlanList").Items);
         Assert.Contains("Home", Control<TextBlock>("PlanTarget").Text);
         Assert.Contains(Home, Control<TextBlock>("PlanTarget").Text);
@@ -218,6 +217,7 @@ public sealed class RouterProfileTests : IDisposable
             var content = request.RequestUri.AbsolutePath switch
             {
                 "/auth" => "",
+                "/rci/show/ip/route" => "[]",
                 "/ci/startup-config.txt" => "interface VPN\nexit\nip route 203.0.113.0/24 VPN",
                 _ => throw new InvalidOperationException()
             };

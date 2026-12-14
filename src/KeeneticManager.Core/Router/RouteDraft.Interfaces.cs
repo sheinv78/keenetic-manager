@@ -12,12 +12,17 @@ public sealed partial class RouteDraft
         public string Label => RouterText.InterfaceLabel(name, string.IsNullOrWhiteSpace(Description) ? Alias : Description);
         public bool IsOutbound => Global || Public && Addressed || IsTunnelOrDialUp(name);
 
-        private static readonly string[] Types =
-            ["Wireguard", "OpenVPN", "PPTP", "L2TP", "SSTP", "IPsec", "IKEv2", "PPPoE", "PPP", "VPN"];
+        private static readonly string[] TunnelTypes =
+            ["Wireguard", "OpenVPN", "PPTP", "L2TP", "SSTP", "IPsec", "IKEv2", "VPN"];
 
-        private static bool IsTunnelOrDialUp(string id) => Types.Any(type =>
-            id.StartsWith(type, StringComparison.OrdinalIgnoreCase) && id[type.Length..].All(char.IsAsciiDigit));
+        private static bool IsTunnelOrDialUp(string id) => IsTunnel(id) || Matches(id, "PPPoE") || Matches(id, "PPP");
+        public static bool IsTunnel(string id) => TunnelTypes.Any(type => Matches(id, type));
+        private static bool Matches(string id, string type) =>
+            id.StartsWith(type, StringComparison.OrdinalIgnoreCase) && id[type.Length..].All(char.IsAsciiDigit);
     }
+
+    public IEnumerable<string> ServiceTunnels => OutboundInterfaces.Where(InterfaceInfo.IsTunnel);
+    public IEnumerable<string> ServiceProviders => OutboundInterfaces.Where(name => !InterfaceInfo.IsTunnel(name));
 
     private static Dictionary<string, InterfaceInfo> ReadInterfaces(string baseline, RouteReport report)
     {

@@ -70,11 +70,7 @@ public partial class MainWindow
     {
         var owners = ServiceAddress() is { } address
             ? ServiceOwnership.OwnersAt(route, address) : RouteDraft.Owners(route);
-        foreach (var owner in owners.Distinct())
-        {
-            var label = ServiceProfile.IsCatalogId(owner) ? ServiceProfile.DisplayLabel(owner) + " · RockBlack" : owner;
-            yield return string.Format(culture, T("OwnerGroup"), label);
-        }
+        foreach (var label in owners.Select(ServiceProfile.DisplayLabel).Distinct()) yield return label;
         if (owners.Length != 0) yield break;
         if (route.Network == "0.0.0.0/0")
         {
@@ -85,7 +81,7 @@ public partial class MainWindow
         {
             var label = route.Fields.DisplayComment;
             yield return !ServiceOwnership.IsManaged(route.Fields.Comment) && !label.All(char.IsAsciiDigit)
-                ? $"{T("ActiveLabel")} · {label}" : T("NoOwner");
+                ? label : T("NoOwner");
             yield break;
         }
         var filter = ServiceAddress();

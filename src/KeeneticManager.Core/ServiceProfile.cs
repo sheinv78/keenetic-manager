@@ -12,7 +12,7 @@ public sealed class ServiceProfile
     public string DisplayName => DisplayLabel(Name);
     public IReadOnlyList<string> Domains { get; private init; } = [];
     public CustomServiceSnapshot? Snapshot { get; private init; }
-    public bool IsCatalog => IsCatalogId(Name);
+    public bool IsCatalog { get; private init; }
 
     // Точка запрещена в пользовательских именах. Экранируем также разделитель владельцев «+».
     internal static string CatalogId(string folder)
@@ -63,8 +63,11 @@ public sealed class ServiceProfile
                 throw new InvalidDataException("Invalid service network.");
             networks.Add(IPNetwork.Parse(row.Network));
         }
-        return Create(name, content, networks, domains);
+        return Create(name, content, networks, domains, isCatalog: true);
     }
+
+    internal static ServiceProfile FromAssignedNetworks(string name, HashSet<IPNetwork> networks) =>
+        Create(name, string.Join('\n', networks.OrderBy(Start).ThenBy(n => n.PrefixLength)), networks);
 
     public static ServiceProfile FromSavedProfile(string name, string content)
     {
@@ -99,7 +102,7 @@ public sealed class ServiceProfile
         return Create(name, content, networks);
     }
 
-    private static ServiceProfile Create(string name, string content, HashSet<IPNetwork> networks, string[]? domains = null)
+    private static ServiceProfile Create(string name, string content, HashSet<IPNetwork> networks, string[]? domains = null, bool isCatalog = false)
     {
         if (networks.Count == 0) throw new InvalidDataException("Empty service profile.");
         var ordered = networks.OrderBy(n => Start(n)).ThenBy(n => n.PrefixLength);
@@ -107,7 +110,7 @@ public sealed class ServiceProfile
         foreach (var network in ordered)
             if (distinct.Count == 0 || !distinct[^1].Contains(network.BaseAddress))
                 distinct.Add(network);
-        return new ServiceProfile(name, content, distinct.AsReadOnly()) { Domains = Array.AsReadOnly(domains ?? []) };
+        return new ServiceProfile(name, content, distinct.AsReadOnly()) { Domains = Array.AsReadOnly(domains ?? []), IsCatalog = isCatalog };
     }
 
     internal static uint Start(IPNetwork network)

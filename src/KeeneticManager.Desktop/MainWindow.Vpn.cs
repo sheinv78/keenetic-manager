@@ -26,7 +26,7 @@ public partial class MainWindow
         ShowPage("services");
         ShowServiceEditor(false);
         CatalogService.SelectedItem = name;
-        ServiceExit.SelectedItem = tunnel.Name;
+        ServiceTunnel.SelectedItem = tunnel.Name;
     }
 
     private void InitializeVpn()
