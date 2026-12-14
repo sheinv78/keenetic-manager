@@ -293,4 +293,21 @@
   <data name="RecentRouters"><value>Recent addresses</value></data>
   <data name="ForgetRouter"><value>Remove from list</value></data>
   <data name="HistoryError"><value>Could not update the remote router list.</value></data>
+  <data name="ManualConnection"><value>Manual connection</value></data>
+  <data name="ManualRouter"><value>New / manual</value></data>
+  <data name="LocalRouter"><value>Local</value></data>
+  <data name="RouterEditor"><value>Router profile</value></data>
+  <data name="RouterName"><value>Name, for example Home</value></data>
+  <data name="RememberRouter"><value>Save password in the system credential store</value></data>
+  <data name="PrimaryRouter"><value>Default router at startup</value></data>
+  <data name="ProfileHint"><value>Enter the address and username above. The password is saved after a successful login. Select both options to connect automatically.</value></data>
+  <data name="SaveRouter"><value>Save profile</value></data>
+  <data name="DeleteRouter"><value>Delete profile</value></data>
+  <data name="ConfirmDeleteRouter"><value>Confirm deletion</value></data>
+  <data name="RouterProfilesError"><value>Could not read or update profiles or passwords. Check storage and restart the app.</value></data>
+  <data name="InvalidRouterProfile"><value>Enter a unique profile name and a username.</value></data>
+  <data name="RouterRemoved"><value>Profile removed. Router settings are unchanged.</value></data>
+  <data name="RouterSaved"><value>Profile saved. Choose Connect to sign in.</value></data>
+  <data name="NamedRouterDescription"><value>Save the profile again after editing the address or username. The sidebar shows the current connection.</value></data>
+  <data name="SaveProfileFirst"><value>Save the profile changes or select manual connection.</value></data>
 </root>

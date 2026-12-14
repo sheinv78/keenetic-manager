@@ -273,7 +273,7 @@ public partial class MainWindow
         int count = draft?.PlanCount ?? 0;
         PlanPageButton.Content = count == 0 ? T("Plan") : $"{T("Plan")} · {count}";
         PlanTarget.IsVisible = draft != null;
-        PlanTarget.Text = draft == null ? "" : $"{T("Router")} · {draft.Address.GetLeftPart(UriPartial.Authority)}";
+        PlanTarget.Text = draft == null ? "" : $"{activeRouter?.Name ?? T("Router")} · {draft.Address.GetLeftPart(UriPartial.Authority)}";
         if (draft != null)
         {
             foreach (var source in draft.Changes.Where(c => c.Sources != null).SelectMany(c => c.Sources!).Distinct())
@@ -314,7 +314,8 @@ public partial class MainWindow
         VpnPageButton.IsEnabled = ServicesPageButton.IsEnabled = RoutesPageButton.IsEnabled = RouterPageButton.IsEnabled = ConfigurationPageButton.IsEnabled = !busy;
         bool replaceable = !busy && !openingFile && (session == null || count == 0);
         OpenFile.IsEnabled = replaceable && connectionCancellation == null;
-        bool canConnect = replaceable && connectionCancellation == null && discoveryCancellation == null;
+        bool canConnect = replaceable && !profileBusy && connectionCancellation == null && discoveryCancellation == null;
+        RouterPicker.IsEnabled = RouterEditor.IsEnabled = canConnect && !profileReadError;
         ConnectButton.IsEnabled = RemoteMode.IsEnabled = RemoteHistory.IsEnabled = canConnect;
         FindButton.IsEnabled = canConnect && !IsRemote;
         DisconnectButton.IsEnabled = replaceable;
@@ -385,7 +386,7 @@ public partial class MainWindow
             draft.Undo(0);
             connected = false;
             ResetActiveRoutes();
-            if (!remoteSession && (importedName == null || ex.Kind == RouterError.AuthenticationFailed)) await ForgetConnectionAsync();
+            if (activeRouter == null && !remoteSession && (importedName == null || ex.Kind == RouterError.AuthenticationFailed)) await ForgetConnectionAsync();
             connectionMessage = planMessage;
             DisconnectButton.IsVisible = false;
         }

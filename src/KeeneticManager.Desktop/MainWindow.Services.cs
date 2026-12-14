@@ -32,7 +32,8 @@ public partial class MainWindow
     private string? conflictingNetwork;
     private readonly Dictionary<string, string> customProfiles = new(StringComparer.OrdinalIgnoreCase);
     private string? customMessage;
-    private string ProfilesDirectory => addressFile + ".profiles";
+    private string ProfilesDirectory => serviceWorkspace is { } id
+        ? Path.Combine(addressFile + ".profiles", id.ToString("N")) : addressFile + ".profiles";
 
     private IEnumerable<string> AllServiceNames => CatalogNames.Concat(customProfiles.Keys.Order())
         .Concat(draft?.ConfiguredServiceNames ?? []).Distinct();

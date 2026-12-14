@@ -32,6 +32,10 @@
       <ScrollViewer Grid.Row="1" Name="RouterPage" IsVisible="False" HorizontalScrollBarVisibility="Disabled">
         <Border Background="White" BorderBrush="#CFDBD9" BorderThickness="1" CornerRadius="10" Padding="24" MaxWidth="620" HorizontalAlignment="Left">
           <StackPanel Spacing="10">
+            <Grid Name="RouterPicker" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <ComboBox Name="RouterProfiles" HorizontalAlignment="Stretch"/>
+              <Button Grid.Column="1" Name="ManualRouter"/>
+            </Grid>
             <CheckBox Name="RemoteMode"/>
             <Grid Name="RemoteHistory" ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="False">
               <ComboBox Name="RecentRouters" HorizontalAlignment="Stretch"/>
@@ -51,6 +55,18 @@
             </ListBox>
             <TextBlock Name="UserLabel"/>
             <TextBox Name="UserName" Text="admin"/>
+            <Expander Name="RouterEditor" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+              <StackPanel Spacing="6">
+                <TextBox Name="RouterName" MaxLength="64"/>
+                <CheckBox Name="RememberRouter"/>
+                <CheckBox Name="PrimaryRouter"/>
+                <TextBlock Name="ProfileHint" TextWrapping="Wrap" Foreground="#52666B"/>
+                <WrapPanel>
+                  <Button Name="SaveRouter" Margin="0,0,8,4"/>
+                  <Button Name="DeleteRouter" Margin="0,0,8,4"/>
+                </WrapPanel>
+              </StackPanel>
+            </Expander>
             <TextBlock Name="PasswordLabel"/>
             <Grid Name="PasswordInput" ColumnDefinitions="*,Auto" ColumnSpacing="8">
               <TextBox Name="Password" PasswordChar="●"/>

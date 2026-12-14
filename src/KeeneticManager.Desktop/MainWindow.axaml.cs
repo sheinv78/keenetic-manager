@@ -139,6 +139,8 @@ public partial class MainWindow : Window
                 Address.Text = savedAddress!.OriginalString.TrimEnd('/');
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        manualAddress = Address.Text!;
+        InitializeRouterProfiles();
         Translate();
         ShowPage("router");
     }
@@ -148,7 +150,14 @@ public partial class MainWindow : Window
     private async void RestoreConnectionOnOpen(object? sender, EventArgs args)
     {
         Opened -= RestoreConnectionOnOpen;
-        if (reconnectStore?.Exists == true)
+        if (profileReadError) return;
+        if (profiles.FirstOrDefault(item => item.Primary) is { } primary)
+        {
+            RouterProfiles.SelectedItem = primary;
+            if (primary.Remember && StoreFor(primary).Exists)
+                await ConnectAsync(restore: true);
+        }
+        else if (reconnectStore?.Exists == true)
             await ConnectAsync(restore: true);
         else if (reconnectStore != null && File.Exists(addressFile))
         {
@@ -203,11 +212,12 @@ public partial class MainWindow : Window
         ExportConfiguration.IsEnabled = configurationText != null;
         ConfigurationHint.Text = T("ConfigurationHint");
         UpdateTransportHint();
+        RenderRouterProfiles();
         RemoteMode.Content = T("RemoteMode");
         RecentRouters.PlaceholderText = T("RecentRouters");
         ForgetRouter.Content = T("ForgetRouter");
         Address.Watermark = IsRemote ? "https://router.example.org:8443" : "http://192.168.1.1";
-        RouterDescription.Text = T(IsRemote ? "RemoteDescription" : "RouterDescription");
+        RouterDescription.Text = T(SelectedRouter != null ? "NamedRouterDescription" : IsRemote ? "RemoteDescription" : "RouterDescription");
         UpdateRemoteSelection();
         AddressLabel.Text = T("Address");
         UserLabel.Text = T("Username");
@@ -222,7 +232,7 @@ public partial class MainWindow : Window
         DisconnectButton.Content = T("Disconnect");
         ConnectionState.Text = T(connectionCancellation != null ? "Connecting" : connected ? "Connected" : "Disconnected");
         if (connected && draft != null && connectionCancellation == null)
-            ConnectionState.Text += "\n" + draft.Address.Authority;
+            ConnectionState.Text += "\n" + (activeRouter == null ? "" : activeRouter.Name + "\n") + draft.Address.Authority;
         RouterStatus.IsVisible = connectionCancellation == null;
         RouterStatus.Text = connectionMessage == null ? "" : T(connectionMessage);
         SnapshotLabel.Text = snapshotMessage == null ? "" : T(snapshotMessage) + " · " + fileName +
@@ -292,7 +302,9 @@ public partial class MainWindow : Window
         configurationText = text;
         ResetRouteSession();
         connected = false;
-        if (!remoteSession) await ForgetConnectionAsync();
+        await EndRouterLoginAsync();
+        activeRouter = null;
+        SwitchServiceWorkspace(null);
         connectionMessage = null;
         DisconnectButton.IsVisible = false;
         configurationVisible = false;
@@ -371,9 +383,11 @@ public partial class MainWindow : Window
 
     private void UpdatePasswordHint()
     {
-        Password.Watermark = !IsRemote && savedLoginIdentity is { } saved && saved.Username == UserName.Text &&
-            TryAddress(Address.Text?.Trim(), out var current) && SameRouter(current!, saved.Address)
-            ? T("UseSavedPassword") : null;
+        var saved = SelectedRouter is { } profile
+            ? profile.Remember && StoreFor(profile).Exists && MatchesInput(profile)
+            : !IsRemote && savedLoginIdentity is { } identity && identity.Username == UserName.Text &&
+              TryAddress(Address.Text?.Trim(), out var current) && SameRouter(current!, identity.Address);
+        Password.Watermark = saved ? T("UseSavedPassword") : null;
     }
 
     private async Task ConnectAsync(bool restore = false)
@@ -383,14 +397,22 @@ public partial class MainWindow : Window
         Uri? address = null;
         var username = UserName.Text;
         var password = Password.Text;
-        bool remote = !restore && IsRemote;
-        if (!restore && !TryInputAddress(out address))
+        var profile = SelectedRouter;
+        if (profileBusy || HasUnsavedProfile())
+        {
+            connectionMessage = "SaveProfileFirst";
+            Translate();
+            return;
+        }
+        bool remote = IsRemote;
+        var store = profile != null ? (profile.Remember ? StoreFor(profile) : null) : remote ? null : reconnectStore;
+        if ((!restore || profile != null) && !TryInputAddress(out address))
         {
             connectionMessage = remote ? "RemoteInvalid" : "InvalidAddress";
             Translate();
             return;
         }
-        bool useSaved = restore || !remote && string.IsNullOrEmpty(password) && reconnectStore?.Exists == true;
+        bool useSaved = restore || string.IsNullOrEmpty(password) && store?.Exists == true;
         if (!restore && (string.IsNullOrWhiteSpace(username) || !useSaved && string.IsNullOrEmpty(password)))
         {
             connectionMessage = "CredentialsRequired";
@@ -416,17 +438,17 @@ public partial class MainWindow : Window
         {
             if (useSaved)
             {
-                var login = await reconnectStore!.LoadAsync(cancellation.Token);
+                var login = await store!.LoadAsync(cancellation.Token);
                 cancellation.Token.ThrowIfCancellationRequested();
                 if (!TryAddress(login.Address, out var savedAddress) || string.IsNullOrWhiteSpace(login.Username) || string.IsNullOrEmpty(login.Password))
                     throw new InvalidDataException("Invalid reconnect profile.");
-                savedLoginIdentity = (savedAddress!, login.Username);
-                if (restore)
+                if (profile == null) savedLoginIdentity = (savedAddress!, login.Username);
+                if (restore && profile == null)
                 {
                     address = savedAddress;
                     Address.Text = address!.OriginalString.TrimEnd('/');
                     UserName.Text = username = login.Username;
-                    if (!reconnectStore.AutoRestore)
+                    if (!store.AutoRestore)
                     {
                         connectionMessage = "SavedLoginReady";
                         return;
@@ -435,6 +457,11 @@ public partial class MainWindow : Window
                 else if (!SameRouter(address!, savedAddress!) || username != login.Username)
                 {
                     connectionMessage = "CredentialsRequired";
+                    return;
+                }
+                if (restore && profile != null && !store.AutoRestore)
+                {
+                    connectionMessage = "SavedLoginReady";
                     return;
                 }
                 password = login.Password;
@@ -460,19 +487,21 @@ public partial class MainWindow : Window
             var newDraft = await Task.Run(() => new RouteDraft(address!, configuration), cancellation.Token);
             var loaded = newDraft.Report;
             cancellation.Token.ThrowIfCancellationRequested();
-            if (!remote && reconnectStore != null)
+            if (store != null)
             {
                 try
                 {
                     if (useSaved)
-                        reconnectStore.SetAutoRestore(true);
+                        store.SetAutoRestore(true);
                     else
-                        await reconnectStore.SaveAsync(new RouterLogin(address!.OriginalString, username!, password!), cancellation.Token);
-                    savedLoginIdentity = (address!, username!);
+                        await store.SaveAsync(new RouterLogin(address!.OriginalString, username!, password!), cancellation.Token);
+                    if (profile == null) savedLoginIdentity = (address!, username!);
                 }
                 catch (Exception ex) when (ReconnectStore.IsStorageError(ex)) { reconnectStorageError = true; }
             }
             cancellation.Token.ThrowIfCancellationRequested();
+            activeRouter = profile;
+            SwitchServiceWorkspace(profile);
             configurationText = configuration;
             configurationVisible = false;
             ConfigurationText.Text = "";
@@ -488,14 +517,15 @@ public partial class MainWindow : Window
             connectionMessage = "ReadSuccess";
             try
             {
-                if (remote)
+                if (profile == null && remote)
                 {
                     var endpoint = address.GetLeftPart(UriPartial.Authority);
                     SaveRemoteAddresses(remoteAddresses.Prepend(endpoint).Distinct(StringComparer.OrdinalIgnoreCase).Take(10).ToArray());
                     Address.Text = endpoint;
                 }
-                else
+                else if (profile == null)
                 {
+                    manualAddress = address.OriginalString.TrimEnd('/');
                     Directory.CreateDirectory(Path.GetDirectoryName(addressFile)!);
                     File.WriteAllText(addressFile, address.OriginalString.TrimEnd('/'));
                 }
@@ -519,7 +549,14 @@ public partial class MainWindow : Window
         {
             connected = false;
             if (useSaved && exception.Kind == RouterError.AuthenticationFailed)
-                await ForgetConnectionAsync();
+            {
+                if (profile == null) await ForgetConnectionAsync();
+                else
+                {
+                    try { await store!.ForgetAsync(); }
+                    catch (Exception ex) when (ReconnectStore.IsStorageError(ex)) { reconnectStorageError = true; }
+                }
+            }
             connectionMessage = exception.Kind switch
             {
                 RouterError.AuthenticationFailed => "AuthError",
@@ -537,7 +574,9 @@ public partial class MainWindow : Window
             {
                 connected = false;
                 ResetRouteSession();
-                try { if (!remote) reconnectStore?.SetAutoRestore(false); }
+                activeRouter = null;
+                SwitchServiceWorkspace(profile);
+                try { store?.SetAutoRestore(false); }
                 catch (Exception ex) when (ReconnectStore.IsStorageError(ex)) { reconnectStorageError = true; }
             }
             connectionCancellation = null;
@@ -563,7 +602,9 @@ public partial class MainWindow : Window
         DisconnectButton.IsVisible = false;
         connectionMessage = "Disconnected";
         Translate();
-        if (!remoteSession) await ForgetConnectionAsync();
+        await EndRouterLoginAsync();
+        activeRouter = null;
+        SwitchServiceWorkspace(SelectedRouter);
         UpdateReadProgress();
     }
 

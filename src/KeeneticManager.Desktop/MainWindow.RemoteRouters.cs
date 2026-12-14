@@ -65,7 +65,7 @@ public partial class MainWindow
         Address.PropertyChanged += (_, args) =>
         {
             if (args.Property != TextBox.TextProperty) return;
-            if (IsRemote) Password.Text = "";
+            if (IsRemote || SelectedRouter != null) Password.Text = "";
             UpdateRemoteSelection();
             UpdateConnectLabel();
         };
@@ -94,7 +94,7 @@ public partial class MainWindow
 
     private void UpdateRemoteSelection()
     {
-        RemoteHistory.IsVisible = IsRemote && remoteAddresses.Length > 0;
+        RemoteHistory.IsVisible = SelectedRouter == null && IsRemote && remoteAddresses.Length > 0;
         RecentRouters.SelectedItem = IsRemote ? remoteAddresses.FirstOrDefault(item => item == Address.Text) : null;
         ForgetRouter.IsEnabled = RecentRouters.SelectedItem != null;
     }
@@ -105,7 +105,7 @@ public partial class MainWindow
 
     private void UpdateConnectLabel()
     {
-        var refresh = connected && draft != null && remoteSession == IsRemote &&
+        var refresh = connected && draft != null && remoteSession == IsRemote && activeRouter?.Id == SelectedRouter?.Id &&
             TryInputAddress(out var endpoint) && SameRouter(draft.Address, endpoint!);
         ConnectButton.Content = T(refresh ? "Refresh" : "Connect");
     }

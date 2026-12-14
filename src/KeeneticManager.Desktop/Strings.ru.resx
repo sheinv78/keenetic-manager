@@ -293,4 +293,21 @@
   <data name="RecentRouters"><value>Недавние адреса</value></data>
   <data name="ForgetRouter"><value>Убрать из списка</value></data>
   <data name="HistoryError"><value>Не удалось обновить список удалённых роутеров.</value></data>
+  <data name="ManualConnection"><value>Ручное подключение</value></data>
+  <data name="ManualRouter"><value>Новый / вручную</value></data>
+  <data name="LocalRouter"><value>Локальный</value></data>
+  <data name="RouterEditor"><value>Профиль роутера</value></data>
+  <data name="RouterName"><value>Название, например Дача</value></data>
+  <data name="RememberRouter"><value>Сохранить пароль в системном хранилище</value></data>
+  <data name="PrimaryRouter"><value>Основной роутер при запуске</value></data>
+  <data name="ProfileHint"><value>Укажите адрес и пользователя выше. Пароль сохраняется после успешного входа. Для автоматического подключения выберите оба флажка.</value></data>
+  <data name="SaveRouter"><value>Сохранить профиль</value></data>
+  <data name="DeleteRouter"><value>Удалить профиль</value></data>
+  <data name="ConfirmDeleteRouter"><value>Подтвердить удаление</value></data>
+  <data name="RouterProfilesError"><value>Не удалось прочитать или обновить профили и пароли. Проверьте хранилище и перезапустите приложение.</value></data>
+  <data name="InvalidRouterProfile"><value>Укажите уникальное название профиля и имя пользователя.</value></data>
+  <data name="RouterRemoved"><value>Профиль удалён. Настройки самого роутера не изменены.</value></data>
+  <data name="RouterSaved"><value>Профиль сохранён. Для входа нажмите «Подключиться».</value></data>
+  <data name="NamedRouterDescription"><value>Для смены адреса или пользователя сохраните профиль заново. Текущее подключение показано слева.</value></data>
+  <data name="SaveProfileFirst"><value>Сохраните изменения профиля или выберите ручное подключение.</value></data>
 </root>

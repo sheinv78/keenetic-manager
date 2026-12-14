@@ -105,6 +105,13 @@ internal sealed class ReconnectStore(string markerPath) : IReconnectStore
         if (Guid.TryParseExact(old, "N", out _)) await DeleteSecretAsync(old!);
     }
 
+    internal async Task ForgetProfileAsync()
+    {
+        if (!Exists) return;
+        loadedId = WithMarker(() => ProfileId(File.ReadAllText(markerPath)));
+        await ForgetAsync();
+    }
+
     public async Task ForgetAsync()
     {
         var id = loadedId;

@@ -20,11 +20,20 @@ The first installer release is planned for Windows x64 and Debian/Ubuntu x64 aft
 
 ## Connect to a router
 
+### Router profiles
+
+1. Under **Router**, choose **New / manual**. For a remote device, enable **Connect over the internet**. Enter the address and username.
+2. Expand **Router profile**, enter a unique name and choose **Save profile**. Manual connections remain available.
+3. Enter the password and connect. If you enabled **Save password in the system credential store**, the app saves it after a successful login. Each profile has a separate credential. Changing the address, mode or username, opting out or deleting the profile clears its stored password.
+4. Mark one profile as the default to select it on startup. A star identifies it in the list. Save its password to sign in automatically. Disconnecting pauses automatic login until the next connection. With no default profile, the previous manual local reconnect behavior applies.
+
+Selecting a profile fills the form. Connecting switches sessions. The sidebar and plan identify the active device. Apply or undo pending changes before switching. Service assignments come from the router. Each profile has its own custom network lists, which survive renaming. Previous lists remain available in manual mode. Removing a profile takes two clicks and leaves router settings and list files intact.
+
 ### Remote connections
 
 Local connections are the default. For a remote router, open **Router**, select **Connect over the internet** and enter the hostname or IP address with an optional port, for example `router.example.org:8443`. Use an existing Keenetic management endpoint that provides access to the router API. The app uses HTTPS with system certificate validation and no HTTP fallback. Paths, query parameters and credentials in the address are rejected.
 
-The app remembers up to ten successful remote addresses without usernames or passwords. Select an address to sign in again or choose **Remove from list**. Enter the remote password each time. The sidebar shows the active router. Switching modes only changes the sign-in form until you connect. Restarting the app returns to the usual local connection.
+The app remembers up to ten successful remote addresses without usernames or passwords. Select an address to sign in again or choose **Remove from list**. Manual remote connections require a password each time. Named profiles can optionally save it. The sidebar shows the active router. Switching modes only changes the sign-in form until you connect. Restarting the app returns to the usual local connection.
 
 ### Local connections
 
@@ -32,7 +41,7 @@ Open **Router**, enter the management address, username and password, then choos
 
 **Show password** reveals your entry until you connect. The status area shows the current step and, when the router reports the configuration size, download progress.
 
-Closing the window while connected lets the app reconnect once on the next launch and read a fresh snapshot. Pending commands require explicit approval. **Disconnect** or successfully opening a configuration file ends automatic reconnection for that session. If the router is temporarily unreachable, choose **Connect** to retry. The saved password can also be used to refresh the snapshot. It is scoped to the scheme, host, port and username. If the router rejects it, enter the new password.
+For manual local connections without a default profile, closing the window while connected lets the app reconnect once on the next launch and read a fresh snapshot. Pending commands require explicit approval. **Disconnect** or successfully opening a configuration file ends automatic reconnection for that session. If the router is temporarily unreachable, choose **Connect** to retry. The saved password can also be used to refresh the snapshot. It is scoped to the scheme, host, port and username. If the router rejects it, enter the new password.
 
 Windows stores the password in the current user's Credential Manager. On Linux, automatic reconnection requires a Secret Service provider and the `secret-tool` utility (the `libsecret-tools` package on Debian and Ubuntu). Manual sign-in is available when the credential store is unavailable.
 
