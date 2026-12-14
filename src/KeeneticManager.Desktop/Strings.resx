@@ -129,9 +129,8 @@
   <data name="ActiveSearchHint"><value>Search by service, comment, network, interface or gateway</value></data>
   <data name="ActivePurpose"><value>Purpose</value></data>
   <data name="ActiveSharedNetworks"><value>Shared networks</value></data>
-  <data name="ActiveOrigin"><value>Source</value></data>
   <data name="ActiveBinding"><value>Service link</value></data>
-  <data name="ActiveLabel"><value>Comment</value></data>
+  <data name="ActiveLabel"><value>The name “{0}” comes from the saved route’s comment.</value></data>
   <data name="ActivePartial"><value>RockBlack · partial</value></data>
   <data name="ActiveDefault"><value>Default route</value></data>
   <data name="ActiveDefaultHint"><value>Used when there is no more specific route to an address.</value></data>

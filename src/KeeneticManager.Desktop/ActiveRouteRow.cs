@@ -4,7 +4,7 @@ using KeeneticManager.Core.Router;
 
 namespace KeeneticManager.Desktop;
 
-public sealed record ActiveRouteRow(ActiveRoute Route, string Purpose, string Source, string Details)
+public sealed record ActiveRouteRow(ActiveRoute Route, string Purpose, string Details)
 {
     public string? ServiceSummary { get; private init; }
     public bool Shared => ServiceSummary != null;
@@ -31,7 +31,6 @@ public sealed record ActiveRouteRow(ActiveRoute Route, string Purpose, string So
             var notes = new List<string>();
             var purpose = "";
             var serviceCount = 0;
-            var source = "—";
             if (route.Network == "0.0.0.0/0")
             {
                 purpose = text("ActiveDefault");
@@ -48,17 +47,16 @@ public sealed record ActiveRouteRow(ActiveRoute Route, string Purpose, string So
                     var names = owners.Select(part => ServiceProfile.DisplayLabel(part.Owner)).Distinct().ToArray();
                     purpose = string.Join(", ", names);
                     serviceCount = names.Length;
-                    source = text("ActiveBinding");
-                    notes.AddRange(owners.Select(part => $"{source} · {ServiceProfile.DisplayLabel(part.Owner)} · {part.Network}"));
+                    notes.AddRange(owners.Select(part => $"{text("ActiveBinding")} · {ServiceProfile.DisplayLabel(part.Owner)} · {part.Network}"));
                 }
                 else if (comment.Length > 0 && !ServiceOwnership.IsManaged(rule.Fields.Comment))
                 {
-                    notes.Add($"{text("Comment")} · {comment}");
                     if (purpose.Length == 0 && !comment.All(char.IsAsciiDigit))
                     {
                         purpose = comment;
-                        source = text("ActiveLabel");
+                        notes.Add(string.Format(text("ActiveLabel"), comment));
                     }
+                    else notes.Add($"{text("Comment")} · {comment}");
                 }
             }
             else if (saved.Length > 1) notes.Add(text("ActiveAmbiguous"));
@@ -74,9 +72,9 @@ public sealed record ActiveRouteRow(ActiveRoute Route, string Purpose, string So
                 if (hits.Partial.Length > 0) notes.Add($"{text("ActivePartial")} · {hits.Partial}");
                 if (purpose.Length == 0 && (hits.Full.Length > 0 || hits.Partial.Length > 0))
                 {
-                    (purpose, serviceCount, source) = hits.FullCount > 0
-                        ? (hits.Full, hits.FullCount, "RockBlack")
-                        : (hits.Partial, hits.PartialCount, text("ActivePartial"));
+                    (purpose, serviceCount) = hits.FullCount > 0
+                        ? (hits.Full, hits.FullCount)
+                        : (hits.Partial, hits.PartialCount);
                 }
             }
             if (purpose.Length == 0)
@@ -84,7 +82,7 @@ public sealed record ActiveRouteRow(ActiveRoute Route, string Purpose, string So
                 purpose = text("ActiveUnknown");
                 notes.Add(text(catalog == null ? "ActiveNoCatalog" : "ActiveNoMatch"));
             }
-            rows[i] = new(route, purpose, source, string.Join(Environment.NewLine, notes))
+            rows[i] = new(route, purpose, string.Join(Environment.NewLine, notes))
             {
                 ServiceSummary = serviceCount > 1 ? $"{text("Services")} · {serviceCount}" : null
             };

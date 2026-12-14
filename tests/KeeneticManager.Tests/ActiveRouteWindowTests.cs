@@ -30,7 +30,8 @@ public class ActiveRouteWindowTests
             new("203.0.113.0/24", "ISP", "192.0.2.1", 5)
         ], report, null, key => key, default);
         Assert.Equal("Google, ChatGPT", rows[0].Purpose);
-        Assert.Equal("ActiveBinding", rows[0].Source);
+        Assert.Contains("ActiveBinding · Google · 192.0.2.0/24", rows[0].Details);
+        Assert.Contains("ActiveBinding · ChatGPT · 192.0.2.0/24", rows[0].Details);
         Assert.Equal("ActiveUnknown", rows[1].Purpose);
         Assert.Equal("ActiveUnknown", rows[2].Purpose);
         Assert.Contains("ActiveAmbiguous", rows[2].Details);
@@ -86,7 +87,12 @@ public class ActiveRouteWindowTests
             Assert.Equal("По сервисам", group.SelectedItem);
             Assert.Equal("Порядок ответа роутера", Find<ComboBox>("ActiveOrder").SelectedItem);
             Assert.Equal(new[] { "Telegram · 1", "Не определено · 2", "По умолчанию · 1" }, Headings());
-            Assert.Equal("Комментарий", Rows().Single(row => row.Purpose == "Telegram").Source);
+            Assert.Equal("Название «Telegram» взято из комментария к сохранённому маршруту.",
+                Rows().Single(row => row.Purpose == "Telegram").Hint);
+            window.UpdateLayout();
+            var activeTable = Find<ScrollViewer>("ActiveTable");
+            Assert.DoesNotContain(activeTable.GetVisualDescendants().OfType<TextBlock>(),
+                cell => cell.IsEffectivelyVisible && cell.Text is "Источник" or "Комментарий");
             Click("LoadActiveCatalog");
             while (!Rows().Any(row => row.Purpose == "ChatGPT")) await Task.Delay(10, timeout.Token);
             Assert.Equal(new[] { "ChatGPT · 1", "Google · 1", "Telegram · 1", "По умолчанию · 1" }, Headings());
@@ -96,9 +102,10 @@ public class ActiveRouteWindowTests
             Assert.Equal("По умолчанию", Rows()[0].Purpose);
             Assert.Equal("Telegram", Rows()[1].Purpose);
             Assert.Equal("ChatGPT", Rows()[2].Purpose);
-            Assert.Equal("RockBlack", Rows()[2].Source);
+            Assert.Contains("RockBlack · ChatGPT", Rows()[2].Hint);
+            Assert.Contains("Комментарий · 4", Rows()[2].Hint);
             Assert.Equal("Google", Rows()[3].Purpose);
-            Assert.Equal("RockBlack · часть", Rows()[3].Source);
+            Assert.Contains("RockBlack · часть · Google", Rows()[3].Hint);
             Assert.DoesNotContain("Google", Rows()[0].Details);
             Find<ComboBox>("ActiveOrder").SelectedIndex = 4;
             Assert.Equal("ChatGPT", Rows()[0].Purpose);

@@ -129,9 +129,8 @@
   <data name="ActiveSearchHint"><value>Поиск по сервису, комментарию, сети, интерфейсу или шлюзу</value></data>
   <data name="ActivePurpose"><value>Назначение</value></data>
   <data name="ActiveSharedNetworks"><value>Общие сети</value></data>
-  <data name="ActiveOrigin"><value>Источник</value></data>
   <data name="ActiveBinding"><value>Привязка</value></data>
-  <data name="ActiveLabel"><value>Комментарий</value></data>
+  <data name="ActiveLabel"><value>Название «{0}» взято из комментария к сохранённому маршруту.</value></data>
   <data name="ActivePartial"><value>RockBlack · часть</value></data>
   <data name="ActiveDefault"><value>По умолчанию</value></data>
   <data name="ActiveDefaultHint"><value>Маршрут для адресов, к которым нет более точного пути.</value></data>

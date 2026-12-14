@@ -763,15 +763,14 @@
               </StackPanel>
               <Border Grid.Row="2" Background="White" BorderBrush="#CFDBD9" BorderThickness="1" CornerRadius="8" ClipToBounds="True">
                 <ScrollViewer Name="ActiveTable" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-                <Grid RowDefinitions="Auto,*" Width="{Binding Bounds.Width, ElementName=ActiveTable}" MinWidth="770">
+                <Grid RowDefinitions="Auto,*" Width="{Binding Bounds.Width, ElementName=ActiveTable}" MinWidth="660">
                   <Border Background="#F8FAFA" Padding="14,10" BorderThickness="0,0,0,1" BorderBrush="#E0E8E7">
-                    <Grid ColumnDefinitions="146,1.1*,122,72,125,1.4*" ColumnSpacing="10">
+                    <Grid ColumnDefinitions="146,1.3*,122,72,1.2*" ColumnSpacing="10">
                       <TextBlock Name="ActiveNetworkTitle" FontWeight="SemiBold"/>
                       <TextBlock Name="ActiveExitTitle" Grid.Column="1"/>
                       <TextBlock Name="ActiveGatewayTitle" Grid.Column="2"/>
                       <TextBlock Name="ActiveMetricTitle" Grid.Column="3" HorizontalAlignment="Right" Margin="0,0,8,0"/>
-                      <TextBlock Name="ActiveOriginTitle" Grid.Column="4"/>
-                      <TextBlock Name="ActivePurposeTitle" Grid.Column="5"/>
+                      <TextBlock Name="ActivePurposeTitle" Grid.Column="4"/>
                     </Grid>
                   </Border>
                   <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
@@ -793,18 +792,16 @@
                           </Border>
                         </DataTemplate>
                         <DataTemplate DataType="{x:Type desktop:ActiveRouteRow}">
-                          <Grid Classes="activeRow" ColumnDefinitions="146,1.1*,122,72,125,1.4*" ColumnSpacing="10" Margin="14,0" MinHeight="34">
+                          <Grid Classes="activeRow" ColumnDefinitions="146,1.3*,122,72,1.2*" ColumnSpacing="10" Margin="14,0" MinHeight="34">
                             <TextBlock Text="{Binding Route.Network}" VerticalAlignment="Center" ToolTip.Tip="{Binding Hint}"/>
                             <TextBlock Grid.Column="1" Text="{Binding Route.DisplayExit}" VerticalAlignment="Center"
                                        TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Route.DisplayExit}"/>
                             <TextBlock Grid.Column="2" Text="{Binding Route.DisplayGateway}" VerticalAlignment="Center"
                                        TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Route.DisplayGateway}"/>
                             <TextBlock Grid.Column="3" Text="{Binding Route.Metric}" HorizontalAlignment="Right" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                            <TextBlock Grid.Column="4" Text="{Binding Source}" FontSize="13" VerticalAlignment="Center"
-                                       Foreground="#52666B" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Hint}"/>
-                            <TextBlock Grid.Column="5" Classes="purpose" Classes.shared="{Binding Shared}" Text="{Binding Purpose}"
+                            <TextBlock Grid.Column="4" Classes="purpose" Classes.shared="{Binding Shared}" Text="{Binding Purpose}"
                                        VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Hint}"/>
-                            <Button Grid.Column="5" Name="ActiveMatches" IsVisible="{Binding Shared}" Click="ShowActiveMatches"
+                            <Button Grid.Column="4" Name="ActiveMatches" IsVisible="{Binding Shared}" Click="ShowActiveMatches"
                                     Padding="8,3" MinHeight="26" Background="#E7F4F0" Foreground="#115B50" CornerRadius="6">
                               <StackPanel Orientation="Horizontal" Spacing="6">
                                 <TextBlock Text="{Binding ServiceSummary}" FontSize="13" FontWeight="SemiBold"/>

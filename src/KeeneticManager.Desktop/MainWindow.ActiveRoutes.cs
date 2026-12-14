@@ -190,7 +190,6 @@ public partial class MainWindow
             (activeLabels == null && labelRead == null || activeCatalog != catalog || activeLanguage != culture.Name))
             DescribeActiveRoutes(activeRows, report);
         ActivePurposeTitle.Text = T("ActivePurpose");
-        ActiveOriginTitle.Text = T("ActiveOrigin");
         ActiveNetworkTitle.Text = T("Network");
         ActiveExitTitle.Text = T("OutboundInterface");
         ActiveGatewayTitle.Text = T("Gateway");
