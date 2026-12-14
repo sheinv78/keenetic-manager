@@ -22,7 +22,7 @@ public sealed partial class RouterClient
         var token = requestTimeout.Token;
         try
         {
-            using var response = await client.GetAsync(new Uri(baseAddress, "/rci/show/ip/route"), token)
+            using var response = await ReadAsync("/rci/show/ip/route", token)
                 .ConfigureAwait(false);
             EnsureSuccess(response);
             await using var stream = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);

@@ -26,6 +26,7 @@
   <data name="SessionTime"><value>Last read</value></data>
   <data name="SessionCount"><value>Routes</value></data>
   <data name="LocalNetwork"><value>Local network</value></data>
+  <data name="PlanLoginMismatch"><value>Sign in to the same router with the same username to keep the pending plan.</value></data>
   <data name="SessionExpired"><value>The session has expired. Connect again.</value></data>
   <data name="ShowSecret"><value>Show</value></data>
   <data name="HideSecret"><value>Hide</value></data>

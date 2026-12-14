@@ -13,12 +13,15 @@ public sealed partial class RouterClient
         try
         {
             // Однократный запрос системного журнала без изменения уровня диагностики.
-            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(baseAddress, "/rci/show"))
+            async Task<HttpResponseMessage> ReadLogAsync()
             {
-                Content = JsonContent.Create(new[] { new { log = new { once = true } } })
-            };
-            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token)
-                .ConfigureAwait(false);
+                using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(baseAddress, "/rci/show"))
+                {
+                    Content = JsonContent.Create(new[] { new { log = new { once = true } } })
+                };
+                return await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+            }
+            using var response = await ReadWithSessionAsync(ReadLogAsync, token).ConfigureAwait(false);
             EnsureSuccess(response);
             if (response.Content.Headers.ContentLength > DnsQueryLog.MaxBytes) throw InvalidLog();
             await using var stream = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);

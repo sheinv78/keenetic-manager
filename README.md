@@ -65,6 +65,8 @@ Open **Router**, enter the management address, username and password, then choos
 
 After signing in, open **Router** to see the address, username, last read time and route count. **Refresh data** reads the configuration using the current session. If it expires, the sign-in form returns. Apply or undo pending changes before refreshing, switching routers or disconnecting.
 
+If a read returns HTTP 401, the app tries to renew the session once and repeat the read. Concurrent requests share the same sign-in attempt. If it fails, open **Router** and sign in again. You can resume an unsubmitted plan on the same router with the same account after the configuration is verified. Configuration commands are never replayed automatically.
+
 For manual local connections without a default profile, closing the window while connected lets the app reconnect once on the next launch and read a fresh snapshot. Pending commands require explicit approval. **Disconnect** or successfully opening a configuration file ends automatic reconnection for that session. If the router is temporarily unreachable, choose **Connect** to retry. The saved password is scoped to the scheme, host, port and username. If the router rejects it, enter the new password.
 
 Windows stores the password in the current user's Credential Manager. On Linux, automatic reconnection requires a Secret Service provider and the `secret-tool` utility (the `libsecret-tools` package on Debian and Ubuntu). Manual sign-in is available when the credential store is unavailable.

@@ -70,21 +70,30 @@ public sealed partial class RouterClient : IDisposable
 
         try
         {
-            if (username != null) await AuthenticateAsync(username, password!, requestTimeout.Token);
+            if (username != null)
+            {
+                ClearSession();
+                await AuthenticateAsync(username, password, requestTimeout.Token);
+            }
             downloadProgress?.Report(null);
-            return await DownloadStartupAsync(requestTimeout.Token, downloadProgress);
+            var configuration = await DownloadStartupAsync(requestTimeout.Token, downloadProgress);
+            if (username != null) sessionEstablished = true;
+            return configuration;
         }
         catch (Exception exception) when (exception is HttpRequestException or IOException or DecoderFallbackException ||
             exception is OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {
             throw TransportError(exception);
         }
+        finally
+        {
+            if (username != null && !sessionEstablished) ClearSession();
+        }
     }
 
     private async Task<string> DownloadStartupAsync(CancellationToken token, IProgress<int?>? downloadProgress = null)
     {
-        using var response = await client.GetAsync(new Uri(baseAddress, "/ci/startup-config.txt"),
-            HttpCompletionOption.ResponseHeadersRead, token);
+        using var response = await ReadAsync("/ci/startup-config.txt", token, HttpCompletionOption.ResponseHeadersRead);
         EnsureSuccess(response);
         var contentType = response.Content.Headers.ContentType?.MediaType;
         if (contentType is not null &&
@@ -135,7 +144,7 @@ public sealed partial class RouterClient : IDisposable
         _ => new(RouterError.Unreachable, "The connection to the router was interrupted.")
     };
 
-    private async Task AuthenticateAsync(string username, string password, CancellationToken cancellationToken)
+    private async Task AuthenticateAsync(string username, string? password, CancellationToken cancellationToken)
     {
         var uri = new Uri(baseAddress, "/auth");
         using var challenge = await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
@@ -156,7 +165,11 @@ public sealed partial class RouterClient : IDisposable
             string.IsNullOrWhiteSpace(realms[0]) || string.IsNullOrWhiteSpace(tokens[0]))
             throw new RouterException(RouterError.UnsupportedProtocol, "The router returned an invalid authentication challenge.");
 
-        var digest = Convert.ToHexStringLower(MD5.HashData(Encoding.UTF8.GetBytes($"{username}:{realms[0]}:{password}")));
+        if (password != null)
+            sessionKey = new SessionKey(username, realms[0], MD5.HashData(Encoding.UTF8.GetBytes($"{username}:{realms[0]}:{password}")));
+        if (sessionKey is not { } key || key.Realm != realms[0] || key.Username != username)
+            throw new RouterException(RouterError.AuthenticationFailed, "The authentication realm changed.");
+        var digest = Convert.ToHexStringLower(key.Digest);
         var responseHash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(tokens[0] + digest)));
         using var response = await client.PostAsJsonAsync(uri,
             new { login = username, password = responseHash }, cancellationToken);
@@ -190,5 +203,9 @@ public sealed partial class RouterClient : IDisposable
         throw new RouterException(kind, "The router rejected the request.");
     }
 
-    public void Dispose() => client.Dispose();
+    public void Dispose()
+    {
+        client.Dispose();
+        ClearSession();
+    }
 }

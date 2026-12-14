@@ -7,6 +7,29 @@ public partial class MainWindow
     private bool editingConnection;
     private string? sessionUsername;
 
+    private RouteDraft? PlanAwaitingLogin => !connected && draft is { PlanCount: > 0 } ? draft : null;
+
+    private void EndExpiredSession(RouterClient client)
+    {
+        if (session != client || exiting || !connected) return;
+        connected = false;
+        client.Dispose();
+        session = null;
+        configurationText = null;
+        if (draft?.PlanCount > 0)
+        {
+            ResetActiveRoutes();
+            planMessage = "ActiveLoginRequired";
+        }
+        else
+        {
+            ResetRouteSession();
+            activeRouter = null;
+        }
+        connectionMessage = "SessionExpired";
+        Translate();
+    }
+
     private void ShowConnectionForm(bool edit)
     {
         if (!connected || draft?.Address == null || !(edit ? SwitchRouter : BackToSession).IsEnabled) return;

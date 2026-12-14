@@ -69,6 +69,7 @@ public sealed partial class RouteDraft
     public Uri? Address { get; }
     public RouteReport Report { get; }
     internal string Baseline { get; }
+    public bool MatchesSnapshot(string configuration) => new RouterClient.ConfigurationState(Baseline).Matches(configuration);
     public IReadOnlyList<string> Interfaces { get; }
     public IReadOnlyList<WireGuardTunnel> Tunnels { get; }
     public bool IsLocalAddress(IPAddress address)

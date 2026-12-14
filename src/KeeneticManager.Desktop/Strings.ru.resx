@@ -26,6 +26,7 @@
   <data name="SessionTime"><value>Данные получены</value></data>
   <data name="SessionCount"><value>Маршрутов</value></data>
   <data name="LocalNetwork"><value>Локальная сеть</value></data>
+  <data name="PlanLoginMismatch"><value>Чтобы сохранить план, войдите на тот же роутер с прежним именем пользователя.</value></data>
   <data name="SessionExpired"><value>Сеанс завершён. Подключитесь снова.</value></data>
   <data name="ShowSecret"><value>Показать</value></data>
   <data name="HideSecret"><value>Скрыть</value></data>

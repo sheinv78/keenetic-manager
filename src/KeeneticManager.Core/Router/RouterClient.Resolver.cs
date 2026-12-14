@@ -84,7 +84,7 @@ public sealed partial class RouterClient
 
     private async Task<ProxyCounters> ReadProxyAsync(IReadOnlyList<EncryptedResolver> resolvers, CancellationToken token)
     {
-        using var response = await client.GetAsync(new Uri(baseAddress, "/rci/show/dns-proxy"), token);
+        using var response = await ReadAsync("/rci/show/dns-proxy", token);
         EnsureSuccess(response);
         using var document = await response.Content.ReadFromJsonAsync<JsonDocument>(token);
         return ProxyCounters.Read(document?.RootElement ?? throw new JsonException(), resolvers);

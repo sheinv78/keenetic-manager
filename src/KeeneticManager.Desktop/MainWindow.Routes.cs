@@ -450,7 +450,7 @@ public partial class MainWindow
         CancelCleanupButton.IsEnabled = !busy;
         PlanList.IsEnabled = !busy;
         PlanPageButton.IsEnabled = !Observing;
-        ApplyPlanButton.IsEnabled = duplicatePreviews.Count == 0 && draft != null && count > 0 && session != null && !busy && !recoveryPending;
+        ApplyPlanButton.IsEnabled = connected && duplicatePreviews.Count == 0 && draft != null && count > 0 && session != null && !busy && !recoveryPending;
         UpdateNotice.IsEnabled = UpdatesPageButton.IsEnabled = ResolverPageButton.IsEnabled = ZonesPageButton.IsEnabled = VpnPageButton.IsEnabled = ServicesPageButton.IsEnabled = RoutesPageButton.IsEnabled = RouterPageButton.IsEnabled = ConfigurationPageButton.IsEnabled = !busy;
         bool replaceable = !busy && !openingFile && (count == 0 || VisiblePlan == null);
         OpenFile.IsEnabled = replaceable && connectionCancellation == null;
@@ -459,7 +459,8 @@ public partial class MainWindow
         RouterEditor.IsEnabled = SaveRouter.IsEnabled || editingProfile && !profileBusy && discoveryCancellation == null;
         RouterPicker.IsEnabled = AddRouter.IsEnabled = SaveRouter.IsEnabled && !editingProfile;
         ManualRouter.IsEnabled = canConnect;
-        ConnectButton.IsEnabled = RemoteMode.IsEnabled = RemoteHistory.IsEnabled = canConnect;
+        RemoteMode.IsEnabled = RemoteHistory.IsEnabled = canConnect;
+        ConnectButton.IsEnabled = canConnect || PlanAwaitingLogin != null && !busy && connectionCancellation == null;
         FindButton.IsEnabled = canConnect && !IsRemote;
         SwitchRouter.IsEnabled = RefreshRouter.IsEnabled = canConnect;
         BackToSession.IsEnabled = !profileBusy && connectionCancellation == null && discoveryCancellation == null;
@@ -471,7 +472,7 @@ public partial class MainWindow
 
     private async Task ApplyPlanAsync()
     {
-        if (Observing || recoveryPending || session == null || draft == null || draft.PlanCount == 0 || duplicatePreviews.Count > 0 || applyCancellation != null)
+        if (!connected || Observing || recoveryPending || session == null || draft == null || draft.PlanCount == 0 || duplicatePreviews.Count > 0 || applyCancellation != null)
             return;
         using var cancellation = new CancellationTokenSource();
         updateRequest?.Cancel();
@@ -522,6 +523,10 @@ public partial class MainWindow
                 vpnMessage = created.Enable ? "WgCreated" : "WgCreatedDown";
                 vpnDetail = created.Name;
             }
+        }
+        catch (RouterException ex) when (ex.Kind == RouterError.AuthenticationFailed && command == null)
+        {
+            EndExpiredSession(session);
         }
         catch (RouterException ex) when (ex.Kind == RouterError.ResolverRestored ||
             command == null && ex.Kind is RouterError.ResolverPreflight or RouterError.ResolverUnsupported)

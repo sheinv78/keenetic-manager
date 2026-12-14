@@ -22,7 +22,7 @@ public sealed partial class RouterClient
         deadline.CancelAfter(timeout);
         try
         {
-            using var response = await client.GetAsync(new Uri(baseAddress, "/rci/show/ip/hotspot"), deadline.Token);
+            using var response = await ReadAsync("/rci/show/ip/hotspot", deadline.Token);
             EnsureSuccess(response);
             using var document = await response.Content.ReadFromJsonAsync<JsonDocument>(deadline.Token);
             if (document?.RootElement.ValueKind != JsonValueKind.Object ||

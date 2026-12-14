@@ -211,7 +211,7 @@ public sealed partial class RouterClient
 
     private async Task<string> ReadRunningAsync(CancellationToken token)
     {
-        using var response = await client.GetAsync(new Uri(baseAddress, "/rci/show/running-config"), token);
+        using var response = await ReadAsync("/rci/show/running-config", token);
         EnsureSuccess(response);
         using var result = await response.Content.ReadFromJsonAsync<JsonDocument>(token);
         if (result?.RootElement.ValueKind != JsonValueKind.Object ||

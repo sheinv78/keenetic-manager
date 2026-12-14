@@ -484,6 +484,7 @@ public partial class MainWindow : Window
     {
         if (Observing || connectionCancellation != null || applyCancellation != null || openingFile || (session != null || fileCommentPlan != null) && VisiblePlan?.PlanCount > 0)
             return;
+        var pending = PlanAwaitingLogin;
         Uri? address = null;
         var username = UserName.Text;
         var password = Password.Text;
@@ -504,6 +505,13 @@ public partial class MainWindow : Window
         if ((!restore || profile != null) && !TryInputAddress(out address))
         {
             connectionMessage = remote ? "RemoteInvalid" : "InvalidAddress";
+            Translate();
+            return;
+        }
+        if (pending != null && (pending.Address != address || sessionUsername != username ||
+            activeRouter?.Id != profile?.Id || remoteSession != remote))
+        {
+            connectionMessage = "PlanLoginMismatch";
             Translate();
             return;
         }
@@ -560,13 +568,17 @@ public partial class MainWindow : Window
                 password = login.Password;
             }
             attempted = true;
-            ResetRouteSession();
+            if (pending == null) ResetRouteSession();
             remoteSession = remote;
             connected = false;
             deletingProfile = null;
             RenderRouterProfiles();
             var client = createClient(address!);
             session = client;
+            client.SessionExpired += () => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                if (applyCancellation == null && connectionCancellation == null) EndExpiredSession(client);
+            });
             var configuration = await client.ReadStartupConfigurationAsync(username!, password!, cancellation.Token, ReadProgressFor(cancellation));
             await RestoreObservationAsync(client, configuration, cancellation.Token);
             ObservationHost.ItemsSource = null;
@@ -575,7 +587,13 @@ public partial class MainWindow : Window
             connectionMessage = "ReadingRoutes";
             downloadPercent = null;
             UpdateReadProgress();
-            var newDraft = await Task.Run(() => new RouteDraft(address!, configuration), cancellation.Token);
+            var newDraft = await Task.Run(() => pending == null ? new RouteDraft(address!, configuration) :
+                pending.MatchesSnapshot(configuration) ? pending : null, cancellation.Token);
+            if (newDraft == null || pending != null && draft != pending)
+            {
+                connectionMessage = "PlanStale";
+                return;
+            }
             cancellation.Token.ThrowIfCancellationRequested();
             if (store != null)
             {
@@ -597,6 +615,7 @@ public partial class MainWindow : Window
             editingConnection = false;
             sessionCachePath = RouteCache.FileFor(addressFile, profile?.Id, address!, username!);
             SetRouterSnapshot(newDraft, configuration);
+            planMessage = null;
             connectionMessage = null;
             try
             {
@@ -617,7 +636,7 @@ public partial class MainWindow : Window
             {
                 connectionMessage = remote ? "HistoryError" : "AddressSaveError";
             }
-            ShowPage("routes");
+            ShowPage(pending == null ? "routes" : "plan");
         }
         catch (OperationCanceledException)
         {
@@ -652,6 +671,11 @@ public partial class MainWindow : Window
         finally
         {
             Password.Text = "";
+            if (attempted && pending != null && !connected)
+            {
+                session?.Dispose();
+                session = null;
+            }
             if (attempted && draft == null)
             {
                 connected = false;
