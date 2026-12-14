@@ -350,47 +350,49 @@
                 <CheckBox Name="Duplicates" Grid.Column="1" VerticalAlignment="Center"/>
               </Grid>
               <Border Grid.Row="3" Background="White" BorderBrush="#CFDBD9" BorderThickness="1" CornerRadius="8" ClipToBounds="True">
-                <Grid RowDefinitions="Auto,*">
-                  <Grid ColumnDefinitions="Auto,54,125,1.3*,1*,1.5*,80" Margin="14,12,14,8">
-                    <Border Name="MarkColumnHeader" Width="32" IsVisible="False"/>
-                    <TextBlock Name="LineTitle" Grid.Column="1"/><TextBlock Name="NetworkTitle" Grid.Column="2"/>
-                    <TextBlock Name="ExitTitle" Grid.Column="3"/><TextBlock Name="ParametersTitle" Grid.Column="4"/>
-                    <TextBlock Name="CommentTitle" Grid.Column="5"/><TextBlock Name="RepeatTitle" Grid.Column="6"/>
+                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                  <Grid RowDefinitions="Auto,*" MinWidth="680">
+                    <Grid ColumnDefinitions="Auto,54,125,1.3*,1*,1.5*,112" Margin="14,12,14,8">
+                      <Border Name="MarkColumnHeader" Width="32" IsVisible="False"/>
+                      <TextBlock Name="LineTitle" Grid.Column="1"/><TextBlock Name="NetworkTitle" Grid.Column="2"/>
+                      <TextBlock Name="ExitTitle" Grid.Column="3"/><TextBlock Name="ParametersTitle" Grid.Column="4"/>
+                      <TextBlock Name="CommentTitle" Grid.Column="5"/><TextBlock Name="RepeatTitle" Grid.Column="6" TextWrapping="Wrap"/>
+                    </Grid>
+                    <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+                      <ItemsControl Name="Routes">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.Resources>
+                          <DataTemplate x:Key="RouteCells">
+                            <Grid ColumnDefinitions="54,125,1.3*,1*,1.5*,112" VerticalAlignment="Center">
+                              <TextBlock Text="{Binding Line}"/><TextBlock Grid.Column="1" Text="{Binding Network}"/>
+                              <TextBlock Grid.Column="2" Text="{Binding Fields.Exit}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Fields.Exit}"/>
+                              <TextBlock Grid.Column="3" Text="{Binding Fields.Options}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Fields.Options}"/>
+                              <TextBlock Grid.Column="4" Text="{Binding Fields.Comment}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Fields.Comment}"/>
+                              <TextBlock Grid.Column="5" Text="{Binding FirstOccurrence}"/>
+                            </Grid>
+                          </DataTemplate>
+                        </ItemsControl.Resources>
+                        <ItemsControl.DataTemplates>
+                          <DataTemplate DataType="{x:Type desktop:RouteGroupHeading}">
+                            <Grid Background="#E7F0ED" ColumnDefinitions="*,Auto" Margin="0,3" MinHeight="30">
+                              <TextBlock Text="{Binding Title}" Margin="14,4" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                              <Button Grid.Column="1" Margin="0,2,14,2" IsVisible="{Binding CanSelect}" Content="{Binding SelectLabel}" Click="MarkRouteGroup"/>
+                            </Grid>
+                          </DataTemplate>
+                          <DataTemplate DataType="{x:Type core:StaticRoute}">
+                            <ContentControl Content="{Binding}" ContentTemplate="{StaticResource RouteCells}" Margin="14,0" MinHeight="30"
+                                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center"/>
+                          </DataTemplate>
+                          <DataTemplate DataType="{x:Type desktop:SelectableRoute}">
+                            <CheckBox Margin="14,0" MinHeight="30" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                      IsChecked="{Binding IsMarked, Mode=TwoWay}" AutomationProperties.Name="{Binding Route.Network}"
+                                      Content="{Binding Route}" ContentTemplate="{StaticResource RouteCells}"/>
+                          </DataTemplate>
+                        </ItemsControl.DataTemplates>
+                      </ItemsControl>
+                    </ScrollViewer>
                   </Grid>
-                  <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
-                    <ItemsControl Name="Routes">
-                      <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                      <ItemsControl.Resources>
-                        <DataTemplate x:Key="RouteCells">
-                          <Grid ColumnDefinitions="54,125,1.3*,1*,1.5*,80" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding Line}"/><TextBlock Grid.Column="1" Text="{Binding Network}"/>
-                            <TextBlock Grid.Column="2" Text="{Binding Fields.Exit}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Fields.Exit}"/>
-                            <TextBlock Grid.Column="3" Text="{Binding Fields.Options}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Fields.Options}"/>
-                            <TextBlock Grid.Column="4" Text="{Binding Fields.Comment}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Fields.Comment}"/>
-                            <TextBlock Grid.Column="5" Text="{Binding FirstOccurrence}"/>
-                          </Grid>
-                        </DataTemplate>
-                      </ItemsControl.Resources>
-                      <ItemsControl.DataTemplates>
-                        <DataTemplate DataType="{x:Type desktop:RouteGroupHeading}">
-                          <Grid Background="#E7F0ED" ColumnDefinitions="*,Auto" Margin="0,3" MinHeight="30">
-                            <TextBlock Text="{Binding Title}" Margin="14,4" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                            <Button Grid.Column="1" Margin="0,2,14,2" IsVisible="{Binding CanSelect}" Content="{Binding SelectLabel}" Click="MarkRouteGroup"/>
-                          </Grid>
-                        </DataTemplate>
-                        <DataTemplate DataType="{x:Type core:StaticRoute}">
-                          <ContentControl Content="{Binding}" ContentTemplate="{StaticResource RouteCells}" Margin="14,0" MinHeight="30"
-                                          HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center"/>
-                        </DataTemplate>
-                        <DataTemplate DataType="{x:Type desktop:SelectableRoute}">
-                          <CheckBox Margin="14,0" MinHeight="30" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                                    IsChecked="{Binding IsMarked, Mode=TwoWay}" AutomationProperties.Name="{Binding Route.Network}"
-                                    Content="{Binding Route}" ContentTemplate="{StaticResource RouteCells}"/>
-                        </DataTemplate>
-                      </ItemsControl.DataTemplates>
-                    </ItemsControl>
-                  </ScrollViewer>
-                </Grid>
+                </ScrollViewer>
               </Border>
               <WrapPanel Grid.Row="4" Margin="0,8,0,0" Name="EditActions">
                 <Button Name="ChooseRoutes" Margin="0,0,8,4"/>

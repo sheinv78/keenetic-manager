@@ -67,7 +67,7 @@ Windows stores the password in the current user's Credential Manager. On Linux, 
 
 ## Inspect and edit routes
 
-**Configured** shows static IPv4 routes from the saved router configuration or a local file. The table shows the outgoing interface, options and comment separately. You can search, group by outgoing interface or comment, and sort by network, prefix length, outgoing interface or source line.
+**Configured** shows static IPv4 routes from the saved router configuration or a local file. The table shows the outgoing interface, options and comment separately. In a narrow window, scroll horizontally to see all columns. **Repeats line** shows the line number of the first identical route. You can search, group by outgoing interface or comment, and sort by network, prefix length, outgoing interface or source line.
 
 **Active** reads the connected router's current IPv4 table, including the interface, gateway and metric. Search by network, interface or gateway, or group by interface. Switching tabs preserves your results and filter. Use the refresh button to read the table again.
 
