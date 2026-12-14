@@ -567,25 +567,31 @@
         <Border Background="White" BorderBrush="#CFDBD9" BorderThickness="1" CornerRadius="10"
                 Padding="24" MaxWidth="680" HorizontalAlignment="Left" VerticalAlignment="Top">
           <StackPanel Spacing="9">
-            <TextBlock Name="VpnIntro" FontWeight="SemiBold" TextWrapping="Wrap"/>
-            <Button Name="ImportWireGuard"/>
-            <CheckBox Name="EnableImported"/>
-            <TextBlock Name="ImportHint" TextWrapping="Wrap"/>
-            <TextBlock Name="VpnFromLabel"/>
-            <ComboBox Name="VpnFrom" MinWidth="200" MaxWidth="320"/>
-            <TextBlock Name="VpnToLabel"/>
-            <ComboBox Name="VpnTo" MinWidth="200" MaxWidth="320"/>
-            <CheckBox Name="VpnManual"/>
-            <TextBlock Name="VpnCounts" TextWrapping="Wrap"/>
-            <ItemsControl Name="VpnServices">
-              <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-              <ItemsControl.ItemTemplate><DataTemplate>
-                <Button Content="{Binding}" Click="OpenTunnelService" Margin="0,0,6,4"/>
-              </DataTemplate></ItemsControl.ItemTemplate>
-            </ItemsControl>
-            <TextBlock Name="VpnHostLabel" TextWrapping="Wrap"/>
-            <TextBox Name="VpnHost" Text="8.8.8.8" Watermark="8.8.8.8"/>
-            <Button Name="VpnStage" Classes="accent"/>
+            <TextBlock Name="VpnIntro" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            <TextBlock Name="VpnSingle" TextWrapping="Wrap" IsVisible="False"/>
+            <StackPanel Name="VpnImport" Spacing="6">
+              <Button Name="ImportWireGuard"/>
+              <CheckBox Name="EnableImported"/>
+            </StackPanel>
+            <StackPanel Name="VpnTransfer" Spacing="9" Margin="0,8,0,0" IsVisible="False">
+              <TextBlock Name="VpnTransferTitle" FontWeight="SemiBold" TextWrapping="Wrap"/>
+              <TextBlock Name="VpnFromLabel"/>
+              <ComboBox Name="VpnFrom" MinWidth="200" MaxWidth="320"/>
+              <TextBlock Name="VpnToLabel"/>
+              <ComboBox Name="VpnTo" MinWidth="200" MaxWidth="320"/>
+              <TextBlock Name="VpnOnlyTarget" TextWrapping="Wrap" IsVisible="False"/>
+              <CheckBox Name="VpnManual"/>
+              <TextBlock Name="VpnCounts" TextWrapping="Wrap"/>
+              <ItemsControl Name="VpnServices">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate><DataTemplate>
+                  <Button Content="{Binding}" Click="OpenTunnelService" Margin="0,0,6,4"/>
+                </DataTemplate></ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Name="VpnHostLabel" TextWrapping="Wrap"/>
+              <TextBox Name="VpnHost" Text="8.8.8.8" Watermark="8.8.8.8"/>
+              <Button Name="VpnStage" Classes="accent"/>
+            </StackPanel>
             <TextBlock Name="VpnStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
           </StackPanel>
         </Border>

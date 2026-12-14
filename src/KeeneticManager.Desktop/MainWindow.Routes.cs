@@ -473,7 +473,12 @@ public partial class MainWindow
             if (approved.Import is { } created)
             {
                 ShowPage("vpn");
-                VpnTo.SelectedItem = newDraft.Tunnels.Single(t => t.Name == created.Name);
+                if (newDraft.Tunnels.Count >= 2)
+                {
+                    var imported = newDraft.Tunnels.Single(t => t.Name == created.Name);
+                    if (VpnFrom.SelectedItem == imported) VpnFrom.SelectedItem = newDraft.Tunnels.First(t => t != imported);
+                    VpnTo.SelectedItem = imported;
+                }
                 vpnMessage = created.Enable ? "WgCreated" : "WgCreatedDown";
                 vpnDetail = created.Name;
             }

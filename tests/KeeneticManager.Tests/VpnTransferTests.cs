@@ -57,6 +57,86 @@ public class VpnTransferTests
     }
 
     [AvaloniaTheory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task Transfer_requires_two_tunnels_and_excludes_the_source_from_destinations(int count)
+    {
+        var settings = Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt");
+        File.WriteAllText(settings + ".language", "ru");
+        var config = count switch
+        {
+            0 => "ip route default ISP",
+            1 => "interface Wireguard1\n    description UnitedKingdomLondonS3\n!\nip route 203.0.113.0/24 Wireguard1",
+            2 => Config,
+            _ => Config + "\ninterface Wireguard2"
+        };
+        var device = new ProbeRouter("success", config);
+        var window = new MainWindow(settings, address => new RouterClient(address, device));
+        T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+        void Click(string name) => Find<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        window.Show();
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            Click("VpnPageButton");
+            Assert.False(Find<StackPanel>("VpnTransfer").IsVisible);
+            Assert.False(Find<StackPanel>("VpnImport").IsVisible);
+            Click("RouterPageButton");
+            Find<TextBox>("Address").Text = Address.ToString();
+            Find<TextBox>("Password").Text = "example";
+            Click("ConnectButton");
+            while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, timeout.Token);
+            Click("VpnPageButton");
+            var from = Find<ComboBox>("VpnFrom");
+            var to = Find<ComboBox>("VpnTo");
+            Assert.True(Find<StackPanel>("VpnImport").IsVisible);
+            Assert.True(Find<Button>("ImportWireGuard").IsEnabled);
+            Assert.Equal(count >= 2, Find<StackPanel>("VpnTransfer").IsVisible);
+            Assert.Equal(count == 1, Find<TextBlock>("VpnSingle").IsVisible);
+            if (count == 1) Assert.Equal("UnitedKingdomLondonS3 (Wireguard1)", Find<TextBlock>("VpnSingle").Text);
+            if (count < 2)
+            {
+                Assert.Null(from.SelectedItem);
+                Assert.Null(to.SelectedItem);
+                Assert.False(Find<Button>("VpnStage").IsEnabled);
+                Assert.False(Find<TextBox>("VpnHost").IsVisible);
+                Assert.False(Find<TextBlock>("VpnStatus").IsVisible);
+            }
+            else if (count == 2)
+            {
+                Assert.Equal("Wireguard0", Assert.IsType<WireGuardTunnel>(from.SelectedItem).Name);
+                Assert.Equal("Wireguard1", Assert.IsType<WireGuardTunnel>(to.SelectedItem).Name);
+                Assert.False(to.IsVisible);
+                Assert.True(Find<TextBlock>("VpnOnlyTarget").IsVisible);
+                Assert.True(Find<TextBox>("VpnHost").IsVisible);
+                from.SelectedIndex = 1;
+                Assert.Equal("Wireguard0", Assert.IsType<WireGuardTunnel>(to.SelectedItem).Name);
+                Assert.Equal("Old tunnel (Wireguard0)", Find<TextBlock>("VpnOnlyTarget").Text);
+                Assert.False(Find<Button>("VpnStage").IsVisible);
+            }
+            else
+            {
+                from.SelectedIndex = 0;
+                Assert.True(to.IsVisible);
+                Assert.False(Find<TextBox>("VpnHost").IsVisible);
+                Assert.Equal(["Wireguard1", "Wireguard2"], to.Items.Cast<WireGuardTunnel>().Select(t => t.Name));
+                to.SelectedIndex = 1;
+                Assert.True(Find<TextBox>("VpnHost").IsVisible);
+                from.SelectedIndex = 1;
+                Assert.Equal("Wireguard2", Assert.IsType<WireGuardTunnel>(to.SelectedItem).Name);
+                from.SelectedIndex = 2;
+                Assert.Null(to.SelectedItem);
+                Assert.DoesNotContain(from.SelectedItem, to.Items);
+            }
+            Assert.Equal(0, device.Probes);
+            Assert.Empty(device.Commands);
+        }
+        finally { window.Close(); File.Delete(settings); File.Delete(settings + ".language"); }
+    }
+
+    [AvaloniaTheory]
     [InlineData("success", 1)]
     [InlineData("google-outside-tunnel", 0)]
     [InlineData("lost-before-apply", 1)]
@@ -78,8 +158,7 @@ public class VpnTransferTests
             Click("ConnectButton");
             while (!window.FindControl<Grid>("RoutesPage")!.IsVisible) await Task.Delay(10, timeout.Token);
             Click("VpnPageButton");
-            window.FindControl<ComboBox>("VpnFrom")!.SelectedIndex = 0;
-            window.FindControl<ComboBox>("VpnTo")!.SelectedIndex = 1;
+            Assert.Equal("Wireguard1", Assert.IsType<WireGuardTunnel>(window.FindControl<ComboBox>("VpnTo")!.SelectedItem).Name);
             Assert.Equal("8.8.8.8", window.FindControl<TextBox>("VpnHost")!.Text);
             if (scenario != "google-outside-tunnel") window.FindControl<TextBox>("VpnHost")!.Text = "10.0.0.2";
             var stage = window.FindControl<Button>("VpnStage")!;
@@ -214,12 +293,12 @@ public class VpnTransferTests
         Assert.Equal(device.Saved, device.Running);
     }
 
-    private sealed class ProbeRouter(string scenario) : HttpMessageHandler
+    private sealed class ProbeRouter(string scenario, string config = Config) : HttpMessageHandler
     {
         public int Probes { get; private set; }
         public List<string> Commands { get; } = [];
-        public string Saved { get; private set; } = Config;
-        private string running = Config;
+        public string Saved { get; private set; } = config;
+        private string running = config;
         public string Running => running;
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)

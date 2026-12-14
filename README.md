@@ -201,15 +201,15 @@ Tested on a simulator. Single-label support for `ru` needs device verification. 
 
 ## Move routes to another WireGuard tunnel
 
-If both tunnels are already configured, open **VPN connections** and select them. To create a tunnel from a client profile, connect to the router and open the same page.
+Open **VPN connections**. With one WireGuard tunnel, the page shows its name and the option to add another tunnel. Route transfer controls appear once the router has at least two WireGuard tunnels.
 
 1. To activate the tunnel immediately, select the option to enable it after setup. By default, the new interface is created disabled.
-2. Choose **Import WireGuard file…** and select a client `.conf` with one IPv4 interface address and one peer. The importer supports IPv4 AllowedIPs, an endpoint address or hostname with a port, MTU, ListenPort, PresharedKey and PersistentKeepalive. Unsupported entries, including IPv6 and scripts, produce a file error.
+2. Choose **Add tunnel from file…** and select a client `.conf` with one IPv4 interface address and one peer. The importer supports IPv4 AllowedIPs, an endpoint address or hostname with a port, MTU, ListenPort, PresharedKey and PersistentKeepalive. Unsupported entries, including IPv6 and scripts, produce a file error.
 3. Review the new interface name, activation setting and commands in **Change plan**. The preview masks the private and preshared keys and displays DNS entries for reference. Choose **Confirm and apply to router** to create the tunnel. Until then you can cancel the import as one item.
 
-After saving, the app reads back the configuration and selects the new tunnel as the transfer destination. If you created it disabled, enable it in the router dashboard before testing connectivity. If the connection drops during import, some commands may already have run. Check the named interface in the router's running configuration before retrying.
+After saving, the app reads back the configuration. If another tunnel already exists, the new one appears in the **To** field. If you created it disabled, enable it in the router dashboard before testing connectivity. If the connection drops during import, some commands may already have run. Check the named interface in the router's running configuration before retrying.
 
-Select the current and destination tunnels. By default, the plan includes static IPv4 routes assigned to services. Select **Include manual routes on the current tunnel** to include manually configured routes through that interface. The default route keeps its existing destination. Select a service name to open its settings.
+Select the source tunnel under **From**. The app automatically selects the only other tunnel. If several destinations are available, select one under **To**. By default, the plan includes static IPv4 routes assigned to services. Select **Include manual routes on the current tunnel** to include manually configured routes through that interface. The default route keeps its existing destination. Select a service name to open its settings.
 
 The suggested ping target is Google’s 8.8.8.8. A check requires your action and a route through the new tunnel. ICMP may be blocked. You can enter another IPv4 address reachable through the new tunnel that answers ping, such as the remote peer's tunnel address. The most specific active route to that host must use the new interface. Choose **Test tunnel and prepare plan**. The router sends a ping through the selected interface. The app checks that the destination peer's AllowedIPs cover the networks to be moved and shows the commands. It repeats the connectivity check after approval, immediately before writing. If this preflight probe fails, you can retry the plan.
 

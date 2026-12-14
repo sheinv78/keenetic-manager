@@ -115,6 +115,7 @@ public class WireGuardImportTests
             while (!window.FindControl<Grid>("RoutesPage")!.IsVisible) await Task.Delay(10, timeout.Token);
             Click("VpnPageButton");
             Assert.True(window.FindControl<Button>("ImportWireGuard")!.IsEnabled);
+            Assert.False(window.FindControl<StackPanel>("VpnTransfer")!.IsVisible);
             using var stream = new MemoryStream(Encoding.UTF8.GetBytes("\uFEFF# Рабочий туннель\n" + Profile));
             await window.StageWireGuardStreamAsync(stream, true);
             Assert.True(window.FindControl<Grid>("PlanPage")!.IsVisible);
@@ -125,6 +126,8 @@ public class WireGuardImportTests
             Assert.Empty(router.Commands);
             Click("ApplyPlanButton");
             while (window.FindControl<Grid>("PlanPage")!.IsVisible) await Task.Delay(10, timeout.Token);
+            Assert.True(window.FindControl<StackPanel>("VpnTransfer")!.IsVisible);
+            Assert.Equal("Wireguard0", Assert.IsType<WireGuardTunnel>(window.FindControl<ComboBox>("VpnFrom")!.SelectedItem).Name);
             Assert.Equal("Wireguard1", Assert.IsType<WireGuardTunnel>(window.FindControl<ComboBox>("VpnTo")!.SelectedItem).Name);
         }
         finally { window.Close(); File.Delete(path); }
