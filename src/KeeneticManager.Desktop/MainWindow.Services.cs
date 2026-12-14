@@ -112,7 +112,6 @@ public partial class MainWindow
             coverageOwners = serviceReport?.Routes.SelectMany(r => r.Fields.ServiceOwners()).ToHashSet() ?? [];
             snapshotServices = serviceReport?.ReadServices() ?? [];
             boundServices = snapshotServices.Where(s => s.HasBinding).Select(s => s.Name).ToHashSet();
-            SnapshotLabels.IsExpanded = false;
         }
         try
         {
@@ -209,7 +208,7 @@ public partial class MainWindow
         // Высота плитки вместе с отступами. В узком окне оставляем место под сведения о сервисе.
         const int rowHeight = 70;
         var available = size.Deflate(CatalogPane.BorderThickness).Deflate(CatalogPane.Padding).Height -
-            CatalogHeader.DesiredSize.Height - SnapshotLabels.DesiredSize.Height;
+            CatalogHeader.DesiredSize.Height;
         var rows = Math.Floor((wide ? available : available - 260) / rowHeight);
         CatalogService.MaxHeight = Math.Max(wide ? 1 : 2, rows) * rowHeight;
     }
@@ -220,7 +219,6 @@ public partial class MainWindow
         CompareCoverage.Click += async (_, _) => await CompareCoverageAsync();
         ServicesPage.SizeChanged += (_, _) => ArrangeServices();
         CatalogHeader.SizeChanged += (_, _) => ArrangeServices();
-        SnapshotLabels.SizeChanged += (_, _) => ArrangeServices();
         CatalogService.SizeChanged += (_, args) =>
         {
             if (CatalogService.ItemsPanelRoot is UniformGrid tiles)
@@ -350,11 +348,6 @@ public partial class MainWindow
     {
         if (!ReferenceEquals(ServiceReport, serviceReport)) RefreshServiceNames();
         RenderCoverage();
-        SnapshotLabels.IsVisible = snapshotServices.Any(s => s.CommentCount > 0);
-        SnapshotLabels.Header = T("SnapshotServicesHeading");
-        SnapshotLabelsHint.Text = T("SnapshotLabelsHint");
-        SnapshotServicesText.Text = string.Join(Environment.NewLine, snapshotServices.Select(s =>
-            string.Format(culture, T("SnapshotServiceRow"), ServiceProfile.DisplayLabel(s.Name), ExitLabel(s.Exit), s.RouteCount)));
         if (currentPage == "services" && coverageReport != ServiceReport) RefreshCoverage();
         if (updatesInitialized)
         {

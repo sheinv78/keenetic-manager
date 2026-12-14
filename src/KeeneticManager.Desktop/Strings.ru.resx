@@ -238,9 +238,6 @@
   <data name="AnalysisConflict"><value>Проверить конфликт</value></data>
   <data name="AnalysisWorking"><value>Проверка маршрутов…</value></data>
   <data name="AnalysisResult"><value>Маршрутов: {0}. Пропущено неподдерживаемых строк: {1}.</value></data>
-  <data name="SnapshotServicesHeading"><value>Комментарии к маршрутам</value></data>
-  <data name="SnapshotLabelsHint"><value>Здесь собраны имена из комментариев к маршрутам. Обычный комментарий не создаёт профиль и не привязывает маршрут к сервису.</value></data>
-  <data name="SnapshotServiceRow"><value>{0} · {1} · маршрутов: {2}</value></data>
   <data name="MatchingComments"><value>Комментарий «{2}» · {1} · маршрутов {0}</value></data>
   <data name="CatalogCoverageHint"><value>Для проверки покрытия нужны сети из каталога RockBlack.</value></data>
   <data name="RouterBinding"><value>Привязка на роутере</value></data>

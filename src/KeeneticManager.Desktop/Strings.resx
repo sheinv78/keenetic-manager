@@ -238,9 +238,6 @@
   <data name="AnalysisConflict"><value>Review conflict</value></data>
   <data name="AnalysisWorking"><value>Checking routes…</value></data>
   <data name="AnalysisResult"><value>Routes: {0}. Skipped unsupported lines: {1}.</value></data>
-  <data name="SnapshotServicesHeading"><value>Route comments</value></data>
-  <data name="SnapshotLabelsHint"><value>These names come from route comments. A plain comment does not create a profile or link a route to a service.</value></data>
-  <data name="SnapshotServiceRow"><value>{0} · {1} · routes: {2}</value></data>
   <data name="MatchingComments"><value>Comment “{2}” · {1} · routes {0}</value></data>
   <data name="CatalogCoverageHint"><value>Checking coverage requires the networks from the RockBlack catalog.</value></data>
   <data name="RouterBinding"><value>Router assignment</value></data>

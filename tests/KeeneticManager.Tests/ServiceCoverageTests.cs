@@ -115,6 +115,20 @@ public class ServiceCoverageTests
         Assert.Equal(0UL, index.Measure(profile).Covered);
     }
 
+    [Fact]
+    public void Snapshot_counts_comments_separately_from_service_bindings_and_skips_numeric_labels()
+    {
+        var snapshot = RouteReport.Read(new StringReader("""
+            ip route 192.0.2.0/24 VPN !Microsoft+LinkedIn
+            ip route 198.51.100.0/24 VPN !KM:Microsoft
+            ip route 203.0.113.0/24 VPN !12
+            """));
+        var services = snapshot.ReadServices();
+        Assert.Equal(2, services.Count);
+        Assert.Contains(new SnapshotService("Microsoft", "VPN", 2, 1), services);
+        Assert.Contains(new SnapshotService("LinkedIn", "VPN", 1, 1), services);
+    }
+
     [AvaloniaFact]
     public async Task Plain_route_labels_do_not_create_profiles_or_duplicate_catalog_tiles()
     {
@@ -129,7 +143,6 @@ public class ServiceCoverageTests
         {
             var tiles = window.FindControl<ListBox>("CatalogService")!;
             var filter = window.FindControl<ComboBox>("CoverageFilter")!;
-            var labels = window.FindControl<Expander>("SnapshotLabels")!;
             var details = window.FindControl<TextBlock>("CoverageDetails")!;
             async Task Load(string config)
             {
@@ -147,18 +160,14 @@ public class ServiceCoverageTests
                 ip route 198.51.100.3 Wireguard1 !Google
                 """);
             Assert.Equal(ServiceProfile.LegacyCatalogNames, tiles.Items.Cast<string>());
-            Assert.False(labels.IsExpanded);
             Assert.False(filter.IsVisible);
             Assert.False(window.FindControl<StackPanel>("ExitPicker")!.IsVisible);
             Assert.False(window.FindControl<Expander>("ComparisonEditor")!.IsVisible);
             Assert.Contains("Wireguard1", details.Text);
             Assert.Contains("RockBlack", details.Text);
             Assert.DoesNotContain("Нет данных", details.Text);
-            labels.IsExpanded = true;
-            var inventory = window.FindControl<TextBlock>("SnapshotServicesText")!;
-            Assert.Contains("ChatGPT", inventory.Text);
-            Assert.DoesNotContain("4 ·", inventory.Text);
-            Assert.DoesNotContain("12 ·", inventory.Text);
+            Assert.DoesNotContain(window.FindControl<Border>("CatalogPane")!.GetVisualDescendants(),
+                control => control is Expander);
             await window.CheckUpdatesAsync(catalogOnly: true);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             while (!filter.IsEnabled) await Task.Delay(10, timeout.Token);
@@ -166,7 +175,6 @@ public class ServiceCoverageTests
             Assert.Contains("«ChatGPT»", details.Text);
             Assert.Contains("без привязки", details.Text);
             await Load("ip route 192.0.2.0/24 VPN !KM:Work");
-            Assert.False(labels.IsExpanded);
             Assert.Contains("Work", tiles.Items.Cast<string>());
             var tile = Assert.IsType<StackPanel>(tiles.ItemTemplate!.Build("Work"));
             Assert.Contains("Привязка в файле", Assert.IsType<string>(ToolTip.GetTip(tile)));

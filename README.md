@@ -97,7 +97,7 @@ Choose **Via tunnel** or **Direct**. Direct uses the provider connection even wh
 
 Review the plan for the whole service. Expand **View changes** to see the commands. The app writes to the router only after you confirm. Apply or undo this plan before routing another service.
 
-Expand **Route comments** to see names from comments and route counts by interface. A plain comment such as `!ChatGPT` does not create a local profile. If a label matches a RockBlack service name, its details show the number of routes with that label. The app checks coverage separately against the catalog networks.
+Find route comments under **Routes → Configured**. A plain comment such as `!ChatGPT` does not create a service profile. The app checks coverage against the catalog networks.
 
 In wide windows, the selected service stays on the right as you scroll through the catalog. In narrow windows, its settings appear below the tiles. The number of rows and columns adapts to the window size.
 

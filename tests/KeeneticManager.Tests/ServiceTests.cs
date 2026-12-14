@@ -86,21 +86,14 @@ public class ServiceTests
             while (!window.FindControl<Grid>("RoutesPage")!.IsVisible)
                 await Task.Delay(10, timeout.Token);
             Click("ServicesPageButton");
-            var inventory = window.FindControl<TextBlock>("SnapshotServicesText")!;
             var names = window.FindControl<ListBox>("CatalogService")!;
-            Assert.Contains("Microsoft · Wireguard0", inventory.Text);
-            Assert.Contains("LinkedIn · Wireguard0", inventory.Text);
-            Assert.DoesNotContain("Telegram", inventory.Text);
-            Assert.EndsWith("2", inventory.Text!.Split(Environment.NewLine).Single(s => s.StartsWith("Microsoft")));
             Assert.DoesNotContain("LinkedIn", names.Items.Cast<string>());
             Assert.Contains("Microsoft", names.Items.Cast<string>());
-            Assert.False(window.FindControl<Expander>("SnapshotLabels")!.IsExpanded);
             Assert.False(window.FindControl<Button>("RouteDirect")!.IsEnabled);
 
             using var file = new MemoryStream("ip route 203.0.113.0/24 ISP !Work"u8.ToArray());
             await window.ReadConfigurationAsync("other.conf", file);
             Click("ServicesPageButton");
-            Assert.Contains("Work · ISP", inventory.Text);
             Assert.DoesNotContain("Microsoft", names.Items.Cast<string>());
             Assert.DoesNotContain("Work", names.Items.Cast<string>());
             Assert.DoesNotContain("LinkedIn", names.Items.Cast<string>());
@@ -424,7 +417,8 @@ public class ServiceTests
         var profiles = Enumerable.Range(0, 142).Select(i => ServiceProfile.Parse($"RB.Site{i}", List)).ToArray();
         var catalog = new RockBlackCatalog(new string('a', 40), DateTimeOffset.UnixEpoch, profiles);
         var window = new MainWindow(path, address => new RouterClient(address,
-            new SnapshotHandler(Baseline + "\nip route 192.0.2.0/24 Wireguard0 !KM:RB.Site0")),
+            new SnapshotHandler(Baseline + "\nip route 192.0.2.0/24 Wireguard0 !KM:RB.Site0" +
+                "\nip route 198.51.100.0/24 Wireguard0 !Notes")),
             downloadCatalog: _ => Task.FromResult(catalog));
         window.Show();
         try
@@ -444,6 +438,8 @@ public class ServiceTests
             var catalogPane = Find<Border>("CatalogPane");
             var details = Find<Border>("ServicePane");
             var tiles = Find<ListBox>("CatalogService");
+            Assert.Equal(142, tiles.ItemCount);
+            Assert.DoesNotContain("Notes", tiles.Items.Cast<string>());
             foreach (var (width, height) in new[] { (2263, 1164), (1100, 700), (720, 440), (1366, 738) })
             {
                 window.Width = width;
@@ -451,6 +447,8 @@ public class ServiceTests
                 Avalonia.Threading.Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
                 Assert.Equal("RB.Site0", tiles.SelectedItem);
+                var tileBottom = tiles.TranslatePoint(new Point(0, tiles.Bounds.Height), catalogPane)!.Value.Y;
+                Assert.InRange(catalogPane.Bounds.Height - tileBottom, catalogPane.Padding.Bottom, catalogPane.Padding.Bottom + 2);
                 Assert.Equal("Wireguard0", Find<ComboBox>("ServiceTunnel").SelectedItem);
                 Assert.True(details.Bounds.Right <= page.Bounds.Width);
                 Assert.True(tiles.ContainerFromIndex(1)!.Bounds.Y == tiles.ContainerFromIndex(0)!.Bounds.Y);
