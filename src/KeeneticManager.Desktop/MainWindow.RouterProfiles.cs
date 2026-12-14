@@ -183,6 +183,7 @@ public partial class MainWindow
     {
         if (serviceWorkspace == profile?.Id) return;
         serviceWorkspace = profile?.Id;
+        ResetWorkspaceUpdates();
         serviceRead?.Cancel();
         serviceProfile = null;
         customMessage = serviceMessage = null;

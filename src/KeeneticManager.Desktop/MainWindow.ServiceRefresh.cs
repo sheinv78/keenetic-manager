@@ -78,7 +78,7 @@ public partial class MainWindow
         RefreshServiceDns.Content = T("RefreshServiceDns");
         CancelServiceRefresh.IsVisible = refreshSource != null && refreshedAnswers == null;
         CancelServiceRefresh.Content = T("Cancel");
-        SyncService.IsVisible = available && configured > 0;
+        SyncService.IsVisible = (available || serviceProfile?.IsCatalog == true) && configured > 0;
         SyncService.IsEnabled = CanEditServices && idle && refreshSource == null && configured > 0;
         SyncService.Content = T("SyncService");
         RefreshPanel.IsVisible = refreshedAnswers != null;
@@ -117,6 +117,7 @@ public partial class MainWindow
 
     private bool IsCurrentProfile(ServiceProfile profile)
     {
+        if (profile.IsCatalog) return catalogProfiles.GetValueOrDefault(profile.Name) == profile;
         try
         {
             if (customProfiles.TryGetValue(profile.Name, out var path) &&
@@ -146,6 +147,8 @@ public partial class MainWindow
             }
             finally { File.Delete(temporary); }
             serviceProfile = refreshSelection;
+            localChanges.Remove(refreshSelection.Name);
+            RenderUpdates();
             serviceMessage = "ProfileRefreshed";
             ClearServiceRefresh();
         }

@@ -9,6 +9,38 @@ public sealed class RockBlackCatalog
     private static readonly HttpClient Client = new() { MaxResponseContentBufferSize = 16 * 1024 * 1024 };
     private const string Url = "https://codeload.github.com/RockBlack-VPN/ip-address/zip/refs/heads/main";
 
+    private byte[]? archiveBytes;
+
+    public static RockBlackCatalog LoadCache(string path)
+    {
+        using var stream = File.OpenRead(path);
+        if (stream.Length > 16 * 1024 * 1024) throw new InvalidDataException("Catalog cache too large.");
+        var bytes = new byte[stream.Length];
+        stream.ReadExactly(bytes);
+        return FromBytes(bytes, default);
+    }
+
+    public void SaveCache(string path)
+    {
+        if (archiveBytes == null) return;
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        var temp = path + "." + Path.GetRandomFileName();
+        try
+        {
+            File.WriteAllBytes(temp, archiveBytes);
+            File.Move(temp, path, true);
+        }
+        finally { File.Delete(temp); }
+    }
+
+    internal static RockBlackCatalog FromBytes(byte[] bytes, CancellationToken token)
+    {
+        using var stream = new MemoryStream(bytes, false);
+        var snapshot = Read(stream, token);
+        snapshot.archiveBytes = bytes;
+        return snapshot;
+    }
+
     public string Revision { get; }
     public DateTimeOffset Date { get; }
     public IReadOnlyList<ServiceProfile> Profiles { get; }
@@ -29,7 +61,7 @@ public sealed class RockBlackCatalog
     public static async Task<RockBlackCatalog> DownloadAsync(CancellationToken token)
     {
         var bytes = await Client.GetByteArrayAsync(Url, token).ConfigureAwait(false);
-        return await Task.Run(() => Read(new MemoryStream(bytes, false), token), token).ConfigureAwait(false);
+        return await Task.Run(() => FromBytes(bytes, token), token).ConfigureAwait(false);
     }
 
     internal static RockBlackCatalog Read(Stream stream, CancellationToken token = default)
@@ -60,6 +92,7 @@ public sealed class RockBlackCatalog
         {
             token.ThrowIfCancellationRequested();
             var names = domains.TryGetValue(folder, out var domainFile) ? ReadDomains(ReadFile(domainFile)) : [];
+            if (domainFile != null && names.Length == 0) throw new InvalidDataException("Empty domain list.");
             var name = ServiceProfile.LegacyCatalogNames.FirstOrDefault(key => key.Equals(folder, StringComparison.OrdinalIgnoreCase)) ?? folder;
             profiles.Add(ServiceProfile.Parse(ServiceProfile.CatalogId(name), ReadFile(file), names));
         }

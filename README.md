@@ -61,7 +61,7 @@ Open **Configuration** to view or export the snapshot. The raw configuration can
 
 ## Route a service through an interface
 
-In **Services**, choose **Download catalog** and search by service name. The app reads the Global directory of one [RockBlack](https://github.com/RockBlack-VPN/ip-address) ZIP snapshot as data. The catalog shows its date and revision, IPv4 network counts and informational domain counts. **Refresh catalog** replaces the in-memory snapshot only after a successful download and validation.
+In **Services**, choose **Download catalog** and search by service name. The app reads the Global directory of one [RockBlack](https://github.com/RockBlack-VPN/ip-address) ZIP snapshot as data. The catalog shows its date and revision, IPv4 network counts and informational domain counts. **Refresh catalog** checks for changes. The accepted snapshot stays available across restarts and failed downloads.
 
 In **Routes**, group **By service** to see assignments from router comments even offline. For unassigned routes, a loaded catalog shows full and partial matches separately. A shared route can appear in several groups. Selecting it affects the entire route and adds it to the plan once.
 
@@ -109,6 +109,18 @@ For adjacent and nested networks, a checksummed `!KM2:` comment records the orig
 The app checks new paths and comments before retiring the original rules. A mismatch stops processing without automatically reverting commands already sent. Read the device configuration again before continuing. Saving, reconnecting and splitting after disabling one service were verified on an Ultra (NC-1812) over PPPoE. Plans apply without rebooting the router. Switching VPNs or replacing a route can briefly interrupt traffic to affected addresses.
 
 Assignments are stored in router comments such as `!KM:Google+Telegram`. To change owners, the plan removes the old rule and adds it back with the updated comment. The route may be briefly absent between those commands. Removing the last owner removes the rule. Manually configured routes that cover the service are preserved when disabling it. For older comments such as `!Google`, load the list and choose **Assign matching routes**, then review the proposed assignments. If several services need the same network, add them before disabling the first.
+
+## List updates and background mode
+
+Choose **List updates → Check now** to fetch RockBlack from GitHub without a router connection. The first valid snapshot becomes the baseline. Identical networks and domains advance the revision silently. Open the in-app notification or tray menu to review changed services. Brackets show intersecting routes, interfaces and owners from the current snapshot.
+
+**Accept entire RockBlack revision locally** replaces the whole catalog after you complete or undo any open plan. Separate ZIP files retain the accepted and pending versions across restarts. Missing lists and incomplete downloads prevent replacement. For an enabled service, select its interface in **Services** and choose **Plan route update**. Router changes require separate approval.
+
+Custom service checks are opt-in per router profile. They send saved names to the computer’s DNS server and respect excluded addresses. **Review service changes** reuses those answers. Until you save a snapshot, DNS results stay in memory.
+
+Closing the window exits by default. In Windows, enable background mode to hide the window in the system tray when minimized or closed. The tray opens the window, plan or changes, checks lists and exits the app. Launching again restores the current window. Login startup is a separate option for the Windows executable. Disabling background mode also turns off login startup. On Linux the scheduler works while the window is open. Minimizing keeps the app on the taskbar and closing exits.
+
+The default background interval is 24 hours. Change it or turn scheduling off. Missed checks after sleep run once. Failures retry after five minutes with increasing delays. Check times are shared across the app. Only the selected profile participates in custom service checks. No router changes are applied automatically.
 
 ## Encrypted DNS
 

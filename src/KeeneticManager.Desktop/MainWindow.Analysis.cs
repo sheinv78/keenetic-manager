@@ -33,7 +33,7 @@ public partial class MainWindow
 
     private async Task ToggleCommentsAsync()
     {
-        if (configurationText is not { } snapshot || commentRead != null) return;
+        if (configurationText is not { } snapshot || commentRead != null || updateRequest != null) return;
         if (comments != null)
         {
             ResetComments();

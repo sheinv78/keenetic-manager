@@ -20,7 +20,7 @@ public sealed partial class RouteDraft
 
     public ServicePlanResult StageServiceUpdate(ServiceProfile profile, string target, IReadOnlyList<ActiveRoute> active)
     {
-        if (profile.IsCatalog || PlanCount != 0 || CountServiceRoutes(profile.Name, target, false) == 0)
+        if (PlanCount != 0 || CountServiceRoutes(profile.Name, target, false) == 0)
             return new(0, target);
         foreach (var path in active)
             if (path.Network != "0.0.0.0/0" && path.Exit != target && profile.Overlaps(IPNetwork.Parse(path.Network)))

@@ -23,6 +23,7 @@
         <Button Name="RoutesPageButton" HorizontalAlignment="Stretch"/>
         <Button Name="ConfigurationPageButton" HorizontalAlignment="Stretch"/>
         <Button Name="PlanPageButton" HorizontalAlignment="Stretch"/>
+        <Button Name="UpdatesPageButton" HorizontalAlignment="Stretch"/>
         <TextBlock Name="RecoveryWarning" TextWrapping="Wrap" Foreground="#FFD393" IsVisible="False"/>
       </StackPanel></ScrollViewer>
     </Border>
@@ -200,6 +201,45 @@
             </Expander>
           </StackPanel>
         </Border>
+      </ScrollViewer>
+      <ScrollViewer Grid.Row="1" Name="UpdatesPage" IsVisible="False" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Spacing="14" MaxWidth="780" HorizontalAlignment="Stretch">
+          <Border Background="White" BorderBrush="#CFDBD9" BorderThickness="1" CornerRadius="10" Padding="20">
+            <StackPanel Spacing="10">
+              <TextBlock Name="UpdatesIntro" Foreground="#52666B" TextWrapping="Wrap"/>
+              <CheckBox Name="BackgroundMode"><TextBlock Name="BackgroundLabel" TextWrapping="Wrap"/></CheckBox>
+              <CheckBox Name="StartAtLogin" IsVisible="False"/>
+              <WrapPanel>
+                <TextBlock Name="FrequencyLabel" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                <ComboBox Name="CheckFrequency" MinWidth="155"/>
+              </WrapPanel>
+              <CheckBox Name="CheckDomains"><TextBlock Name="CheckDomainsLabel" TextWrapping="Wrap"/></CheckBox>
+              <WrapPanel>
+                <Button Name="CheckUpdates" Classes="accent" Margin="0,0,8,4"/>
+                <Button Name="CancelUpdates" IsVisible="False"/>
+              </WrapPanel>
+              <TextBlock Name="UpdateStatus" TextWrapping="Wrap" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
+              <TextBlock Name="UpdateTiming" TextWrapping="Wrap" Foreground="#52666B"/>
+              <TextBlock Name="UpdateWarning" TextWrapping="Wrap" Foreground="#A13A26"/>
+            </StackPanel>
+          </Border>
+          <Border Background="White" BorderBrush="#CFDBD9" BorderThickness="1" CornerRadius="10" Padding="20">
+            <StackPanel Spacing="10">
+              <TextBlock Name="UpdateVersions" TextWrapping="Wrap"/>
+              <ComboBox Name="ChangedServices" HorizontalAlignment="Stretch"/>
+              <TextBlock Name="DifferenceSummary" TextWrapping="Wrap"/>
+              <ScrollViewer MaxHeight="240" HorizontalScrollBarVisibility="Disabled">
+                <TextBlock Name="DifferenceLines" TextWrapping="Wrap"/>
+              </ScrollViewer>
+              <WrapPanel>
+                <Button Name="PreviousChanges" Margin="0,0,8,0"/>
+                <Button Name="NextChanges" Margin="0,0,8,0"/>
+              </WrapPanel>
+              <Button Name="AcceptUpdates"/>
+              <Button Name="ReviewProfileUpdate"/>
+            </StackPanel>
+          </Border>
+        </StackPanel>
       </ScrollViewer>
       <ScrollViewer Grid.Row="1" Name="ResolverPage" IsVisible="False" HorizontalScrollBarVisibility="Disabled">
         <Border Background="White" BorderBrush="#CFDBD9" BorderThickness="1" CornerRadius="10" Padding="24" MaxWidth="700" HorizontalAlignment="Left">
@@ -521,6 +561,7 @@
         </WrapPanel>
       </Grid>
       <StackPanel Grid.Row="2" Margin="0,12,0,0" Spacing="6">
+        <Button Name="UpdateNotice" IsVisible="False" Background="#DBF1EB" AutomationProperties.LiveSetting="Polite"/>
         <TextBlock Name="Footer" TextWrapping="Wrap" Foreground="#52666B"/>
         <ProgressBar Name="ReadProgress" Height="6" IsVisible="False"
                      AutomationProperties.Name="{Binding Text, ElementName=Footer}"/>

@@ -100,6 +100,7 @@ public partial class MainWindow
         if (!restore && (!valid || recoveryPending || draft.PlanCount > 0 || serviceRead != null || previewRequest != null)) return;
         using var request = new CancellationTokenSource();
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        updateRequest?.Cancel();
         observationFinished = finished;
         dnsRead = request;
         ResetDnsData();

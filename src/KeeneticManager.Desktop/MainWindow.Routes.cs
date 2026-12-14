@@ -69,7 +69,7 @@ public partial class MainWindow
     private string PageTitle(string page) => T(page switch
     {
         "router" => "Router", "configuration" => "Configuration", "plan" => "Plan", "services" => "Services",
-        "vpn" => "VpnTitle", "zones" => "Zones", "resolver" => "ResolverTitle", _ => "Heading"
+        "vpn" => "VpnTitle", "zones" => "Zones", "resolver" => "ResolverTitle", "updates" => "Updates", _ => "Heading"
     });
 
     private void TranslateRouteActions()
@@ -319,7 +319,7 @@ public partial class MainWindow
         PlanList.IsEnabled = !busy;
         PlanPageButton.IsEnabled = !Observing;
         ApplyPlanButton.IsEnabled = count > 0 && session != null && !busy && !recoveryPending;
-        ResolverPageButton.IsEnabled = ZonesPageButton.IsEnabled = VpnPageButton.IsEnabled = ServicesPageButton.IsEnabled = RoutesPageButton.IsEnabled = RouterPageButton.IsEnabled = ConfigurationPageButton.IsEnabled = !busy;
+        UpdateNotice.IsEnabled = UpdatesPageButton.IsEnabled = ResolverPageButton.IsEnabled = ZonesPageButton.IsEnabled = VpnPageButton.IsEnabled = ServicesPageButton.IsEnabled = RoutesPageButton.IsEnabled = RouterPageButton.IsEnabled = ConfigurationPageButton.IsEnabled = !busy;
         bool replaceable = !busy && !openingFile && (session == null || count == 0);
         OpenFile.IsEnabled = replaceable && connectionCancellation == null;
         bool canConnect = replaceable && !profileBusy && connectionCancellation == null && discoveryCancellation == null;
@@ -335,6 +335,7 @@ public partial class MainWindow
         if (Observing || recoveryPending || session == null || draft == null || draft.PlanCount == 0 || applyCancellation != null)
             return;
         using var cancellation = new CancellationTokenSource();
+        updateRequest?.Cancel();
         applyCancellation = cancellation;
         planMessage = "Applying";
         lastCommand = null;

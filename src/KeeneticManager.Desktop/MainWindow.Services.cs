@@ -15,8 +15,21 @@ public partial class MainWindow
     private string CatalogInfo => catalog == null ? T("CatalogHint") :
         string.Format(culture, T("CatalogInfo"), catalog.Profiles.Count, catalog.Date.ToString("d", culture), catalog.Revision[..12]);
 
-    private void AcceptCatalog(RockBlackCatalog snapshot)
+    private void AcceptCatalog(RockBlackCatalog snapshot, bool persist = true)
     {
+        try
+        {
+            if (persist)
+            {
+                snapshot.SaveCache(addressFile + ".catalog.zip");
+                ClearCandidate();
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            updateStorageError = true;
+            if (catalog != null) return;
+        }
         if (catalog != null) ResetComments();
         catalog = snapshot;
         catalogProfiles = snapshot.Profiles.ToDictionary(profile => profile.Name);
@@ -125,7 +138,7 @@ public partial class MainWindow
         };
         ServiceExit.SelectionChanged += (_, _) => { serviceMessage = null; RenderServices(); };
         LoadService.Click += async (_, _) => await LoadServiceAsync();
-        RefreshCatalog.Click += async (_, _) => await LoadServiceAsync(refreshCatalog: true);
+        RefreshCatalog.Click += async (_, _) => await CheckUpdatesAsync(catalogOnly: true);
         InitializeServiceBuilder();
         InitializeServiceRefresh();
         SaveCustomService.Click += (_, _) => CreateCustomProfile();
@@ -202,32 +215,23 @@ public partial class MainWindow
         }
     }
 
-    private async Task LoadServiceAsync(bool refreshCatalog = false)
+    private async Task LoadServiceAsync()
     {
         var name = CatalogService.SelectedItem as string ?? "";
-        if (serviceRead != null || !refreshCatalog && !customProfiles.ContainsKey(name)) return;
+        if (serviceRead != null || !customProfiles.TryGetValue(name, out var path)) return;
         using var request = new CancellationTokenSource();
         serviceRead = request;
         serviceMessage = null;
         RenderServices();
         try
         {
-            if (!refreshCatalog && customProfiles.TryGetValue(name, out var path))
-            {
-                var profile = ServiceProfile.FromSavedProfile(name, await File.ReadAllTextAsync(path, request.Token));
-                if (!request.IsCancellationRequested && Equals(CatalogService.SelectedItem, name)) serviceProfile = profile;
-            }
-            else
-            {
-                var snapshot = await downloadCatalog(request.Token);
-                if (!request.IsCancellationRequested) AcceptCatalog(snapshot);
-            }
+            var profile = ServiceProfile.FromSavedProfile(name, await File.ReadAllTextAsync(path, request.Token));
+            if (!request.IsCancellationRequested && Equals(CatalogService.SelectedItem, name)) serviceProfile = profile;
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or UnauthorizedAccessException or OperationCanceledException)
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
         {
-            if (!request.IsCancellationRequested)
-                serviceMessage = !refreshCatalog && customProfiles.ContainsKey(name) ? "ProfileStorageError" : "CatalogUnavailable";
+            if (!request.IsCancellationRequested) serviceMessage = "ProfileStorageError";
         }
         finally
         {
@@ -235,12 +239,18 @@ public partial class MainWindow
             RenderServices();
         }
     }
-
     private bool CanEditServices => !Observing && !recoveryPending && draft is { HasExclusivePlan: false } && connected && session != null && applyCancellation == null &&
         connectionCancellation == null && !openingFile && serviceRead == null;
 
     private void RenderServices()
     {
+        if (updatesInitialized)
+        {
+            CheckUpdates.IsEnabled = CanCheck;
+            if (trayCheck != null) trayCheck.IsEnabled = updateRequest == null;
+            AcceptUpdates.IsEnabled = CanCheck && draft is null or { PlanCount: 0 };
+            ReviewProfileUpdate.IsEnabled = CanCheck && CanRefreshService && refreshSource == null;
+        }
         ServicesPageButton.Content = T("Services");
         CatalogHeading.Text = T("CatalogHeading");
         ServiceExitTitle.Text = T("OutboundInterface");
@@ -248,8 +258,8 @@ public partial class MainWindow
         CatalogSearch.Watermark = T("CatalogSearchHint");
         CatalogSearch.IsVisible = catalog != null;
         CatalogSearch.IsEnabled = CatalogService.IsEnabled = !Observing && serviceRead == null;
-        RefreshCatalog.IsEnabled = !Observing && serviceRead == null && commentRead == null;
-        RefreshCatalog.Content = T(serviceRead != null ? "ServiceLoading" : catalog == null ? "GetCatalog" : "RefreshCatalog");
+        RefreshCatalog.IsEnabled = updateRequest == null && !Observing && serviceRead == null && commentRead == null;
+        RefreshCatalog.Content = T(updateRequest != null || serviceRead != null ? "ServiceLoading" : catalog == null ? "GetCatalog" : "RefreshCatalog");
         LoadService.Content = T("LoadService");
         var name = CatalogService.SelectedItem as string;
         LoadService.IsVisible = name != null && customProfiles.ContainsKey(name);

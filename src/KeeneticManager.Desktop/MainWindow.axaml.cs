@@ -150,6 +150,7 @@ public partial class MainWindow : Window
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         manualAddress = Address.Text!;
         InitializeRouterProfiles();
+        InitializeUpdates();
         Translate();
         ShowPage("router");
     }
@@ -267,6 +268,7 @@ public partial class MainWindow : Window
         RenderVpn();
         RenderZones();
         RenderResolver();
+        RenderUpdates();
         RenderActiveRoutes();
         RefreshRows();
     }
@@ -358,7 +360,10 @@ public partial class MainWindow : Window
         if (page != "router")
             SetPasswordVisibility(false);
         currentPage = page;
+        UpdateNotice.IsVisible = page != "updates" && UpdatesCount > 0;
         RouterPage.IsVisible = page == "router";
+        UpdatesPage.IsVisible = page == "updates";
+        if (page == "updates") RenderUpdates();
         ResolverPage.IsVisible = page == "resolver";
         if (page == "resolver") RenderResolver();
         ZonesPage.IsVisible = page == "zones";
