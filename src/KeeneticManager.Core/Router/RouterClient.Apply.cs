@@ -223,7 +223,7 @@ public sealed partial class RouterClient
 
     private async Task ExecuteAsync(string command, CancellationToken token)
     {
-        using var response = await client.PostAsJsonAsync(new Uri(baseAddress, "/rci/"), new { parse = command }, token);
+        using var response = await SendLiveCommandAsync(command, token);
         EnsureSuccess(response);
         using var result = await response.Content.ReadFromJsonAsync<JsonDocument>(token);
         if (result?.RootElement.ValueKind != JsonValueKind.Object ||

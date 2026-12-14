@@ -9,6 +9,25 @@ namespace KeeneticManager.Tests;
 
 public class RouterClientTests
 {
+    [Theory]
+    [InlineData("system reboot")]
+    [InlineData("system configuration restore")]
+    [InlineData("system configuration save\nsystem reboot")]
+    [InlineData("ip route 192.0.2.0/24 VPN; system reboot")]
+    [InlineData("interface Wireguard0\r\nsystem reboot")]
+    public async Task Rejects_restart_and_chained_commands_before_transmission(string command)
+    {
+        var requests = 0;
+        using var client = new RouterClient(RouterAddress, new FakeHandler((_, _) =>
+        {
+            requests++;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
+        }));
+        var error = await Assert.ThrowsAsync<RouterException>(() => client.SendLiveCommandAsync(command, default));
+        Assert.Equal(RouterError.CommandFailed, error.Kind);
+        Assert.Equal(0, requests);
+    }
+
     private static readonly Uri RouterAddress = new("https://192.0.2.1:8443/");
 
     [Theory]

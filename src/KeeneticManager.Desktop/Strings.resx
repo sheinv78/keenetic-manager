@@ -91,7 +91,7 @@
   <data name="UnsupportedSelection"><value>Check the selection. Each network must identify a single route through a configured interface. Choose a different interface for a move. Unrecognised options require manual review.</value></data>
   <data name="RemoveRoute"><value>Remove the selected route from the running configuration</value></data>
   <data name="AddRoute"><value>Add the route through the selected interface</value></data>
-  <data name="SaveSummary"><value>The app will compare the saved and running configurations with the snapshot, execute the listed route commands, verify the result, run system configuration save and read back the saved configuration.</value></data>
+  <data name="SaveSummary"><value>The plan applies without rebooting the router. The app compares the running and saved configurations with the snapshot, executes the commands, verifies the result and reads back the settings after system configuration save.</value></data>
   <data name="Applying"><value>Applying changes…</value></data>
   <data name="PlanApplied"><value>Changes applied. The saved configuration has been verified and the route table updated.</value></data>
   <data name="PlanStale"><value>The running or saved configuration differs from the snapshot. No commands were sent. Check pending changes and read the router again.</value></data>

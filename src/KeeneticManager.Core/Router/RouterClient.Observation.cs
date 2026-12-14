@@ -59,7 +59,7 @@ public sealed partial class RouterClient
     private async Task ChangeDebugAsync(bool enable, CancellationToken token)
     {
         var command = enable ? "dns-proxy debug" : "no dns-proxy debug";
-        using var response = await client.PostAsJsonAsync(new Uri(baseAddress, "/rci/"), new { parse = command }, token).ConfigureAwait(false);
+        using var response = await SendLiveCommandAsync(command, token).ConfigureAwait(false);
         EnsureSuccess(response);
         // На Ultra ответ содержит только prompt. Подтверждаем результат чтением конфигурации.
         var current = await ReadRunningAsync(token).ConfigureAwait(false);

@@ -154,6 +154,18 @@ public sealed partial class RouterClient : IDisposable
         EnsureSuccess(response);
     }
 
+    // Через CLI допускаем только одиночные команды поддерживаемых операций без перезагрузки роутера.
+    internal Task<HttpResponseMessage> SendLiveCommandAsync(string command, CancellationToken token)
+    {
+        var supported = command is "system configuration save" or "dns-proxy debug" or "no dns-proxy debug" ||
+            command.StartsWith("ip route ", StringComparison.Ordinal) ||
+            command.StartsWith("no ip route ", StringComparison.Ordinal) ||
+            command.StartsWith("interface Wireguard", StringComparison.Ordinal);
+        if (!supported || command.Any(c => char.IsControl(c) || c is ';' or '\u2028' or '\u2029'))
+            throw new RouterException(RouterError.CommandFailed, "Unsupported live configuration command.");
+        return client.PostAsJsonAsync(new Uri(baseAddress, "/rci/"), new { parse = command }, token);
+    }
+
     private static void EnsureSuccess(HttpResponseMessage response)
     {
         if (response.IsSuccessStatusCode)
