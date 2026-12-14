@@ -186,6 +186,7 @@ public partial class MainWindow
         serviceRead?.Cancel();
         serviceProfile = null;
         customMessage = serviceMessage = null;
+        ClearDnsResults();
         InvalidateServicePreview();
         CustomName.Text = CustomNetworks.Text = CustomDomains.Text = CatalogSearch.Text = "";
         ServiceExit.SelectedIndex = -1;

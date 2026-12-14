@@ -323,4 +323,24 @@
   <data name="IncompleteDns"><value>Select at least one IPv4 address per domain. Review the list or retry the lookup.</value></data>
   <data name="PreviewCount"><value>Domains: {0} · Unique networks: {1}</value></data>
   <data name="PrivateAddressHint"><value>Check this local network or router address</value></data>
+  <data name="DnsLogEditor"><value>Find domains in a DNS log</value></data>
+  <data name="DnsLogHint"><value>Open a log recorded while using the app. Optionally compare it with a log from the same idle device. Matches may be background traffic. Use dnsmasq lines or a client IP, domain, type table in UTF-8 up to 8 MiB. Processing stays on this computer.</value></data>
+  <data name="OpenDnsLog"><value>Open log</value></data>
+  <data name="OpenDnsBackground"><value>Compare with idle log</value></data>
+  <data name="ClearDnsLog"><value>Clear</value></data>
+  <data name="DnsClient"><value>Choose a client IP</value></data>
+  <data name="DnsFilter"><value>Filter domains</value></data>
+  <data name="PreviousDns"><value>Previous</value></data>
+  <data name="NextDns"><value>Next</value></data>
+  <data name="DnsSelectionError"><value>Check the names already entered. The combined list can contain up to 100 distinct domains.</value></data>
+  <data name="DnsEmpty"><value>No supported queries found. Check the log format.</value></data>
+  <data name="DnsReadFailed"><value>Could not read the log. Check permissions, size and UTF-8 encoding.</value></data>
+  <data name="DnsReadCount"><value>Queries read: {0}. Lines skipped: {1}.</value></data>
+  <data name="DnsBackgroundCount"><value>Idle queries: {0}. Lines skipped: {1}.</value></data>
+  <data name="DnsMissingClient"><value>The idle log has no entries for this IP. Comparison is unavailable.</value></data>
+  <data name="DnsNoMatch"><value>No matching domains.</value></data>
+  <data name="DnsPage"><value>Domains {0}–{1} of {2} · counts show queries</value></data>
+  <data name="DnsBackground"><value>idle: {0}</value></data>
+  <data name="AddDnsDomains"><value>Add selected ({0})</value></data>
+  <data name="DnsPreviousLog"><value>The previous import is still shown below.</value></data>
 </root>

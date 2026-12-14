@@ -11,7 +11,7 @@ public sealed record CustomServiceSnapshot(string Networks, DomainAnswer[] Answe
 {
     public const int MaxDomains = 100;
 
-    private static string Normalize(string value)
+    internal static string Normalize(string value)
     {
         var text = value.Trim();
         if (text.EndsWith('.')) text = text[..^1];

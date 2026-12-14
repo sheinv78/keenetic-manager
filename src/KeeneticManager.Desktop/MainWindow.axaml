@@ -119,6 +119,30 @@
                 <TextBox Name="CustomName" MaxLength="48"/>
                 <TextBlock Name="CustomDomainsLabel"/>
                 <TextBox Name="CustomDomains" AcceptsReturn="True" MinHeight="66" MaxHeight="150" Watermark="example.org"/>
+                <Expander Name="DnsLogEditor" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                  <StackPanel Spacing="6">
+                    <TextBlock Name="DnsLogHint" TextWrapping="Wrap" Foreground="#52666B"/>
+                    <WrapPanel>
+                      <Button Name="OpenDnsLog" Margin="0,0,8,4"/>
+                      <Button Name="OpenDnsBackground" Margin="0,0,8,4"/>
+                      <Button Name="ClearDnsLog"/>
+                    </WrapPanel>
+                    <TextBlock Name="DnsLogStatus" TextWrapping="Wrap"/>
+                    <StackPanel Name="DnsLogResults" Spacing="6" IsVisible="False">
+                      <ComboBox Name="DnsClient" HorizontalAlignment="Stretch"/>
+                      <TextBox Name="DnsFilter"/>
+                      <TextBlock Name="DnsLogSummary" TextWrapping="Wrap"/>
+                      <ScrollViewer Name="DnsScroll" MaxHeight="220" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Name="DnsRows"/>
+                      </ScrollViewer>
+                      <WrapPanel>
+                        <Button Name="PreviousDns" Margin="0,0,8,4"/>
+                        <Button Name="NextDns" Margin="0,0,8,4"/>
+                        <Button Name="AddDnsDomains" Classes="accent"/>
+                      </WrapPanel>
+                    </StackPanel>
+                  </StackPanel>
+                </Expander>
                 <TextBlock Name="CustomNetworksLabel"/>
                 <TextBox Name="CustomNetworks" AcceptsReturn="True" MinHeight="90" MaxHeight="180"/>
                 <TextBlock Name="ResolutionHint" TextWrapping="Wrap" Foreground="#52666B"/>

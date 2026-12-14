@@ -323,4 +323,24 @@
   <data name="IncompleteDns"><value>Для каждого домена нужен хотя бы один выбранный IPv4-адрес. Проверьте список или повторите запрос.</value></data>
   <data name="PreviewCount"><value>Доменов — {0}, сетей после удаления повторов — {1}</value></data>
   <data name="PrivateAddressHint"><value>Проверьте адрес локальной сети или роутера</value></data>
+  <data name="DnsLogEditor"><value>Найти домены в журнале DNS</value></data>
+  <data name="DnsLogHint"><value>Откройте журнал за время работы приложения. Для сравнения добавьте журнал того же устройства в покое. Совпадения могут быть фоновыми. Поддерживаются строки dnsmasq и таблицы «IP клиента, домен, тип» в UTF-8 до 8 МиБ. Журнал обрабатывается на компьютере.</value></data>
+  <data name="OpenDnsLog"><value>Открыть журнал</value></data>
+  <data name="OpenDnsBackground"><value>Сравнить с фоном</value></data>
+  <data name="ClearDnsLog"><value>Очистить</value></data>
+  <data name="DnsClient"><value>Выберите IP устройства</value></data>
+  <data name="DnsFilter"><value>Поиск по домену</value></data>
+  <data name="PreviousDns"><value>Назад</value></data>
+  <data name="NextDns"><value>Далее</value></data>
+  <data name="DnsSelectionError"><value>Проверьте уже введённые имена. Вместе с выбранными должно быть не более 100 разных доменов.</value></data>
+  <data name="DnsEmpty"><value>Запросы не найдены. Проверьте формат журнала.</value></data>
+  <data name="DnsReadFailed"><value>Не удалось прочитать журнал. Проверьте доступ, размер и кодировку UTF-8.</value></data>
+  <data name="DnsReadCount"><value>Распознано запросов — {0}, пропущено строк — {1}.</value></data>
+  <data name="DnsBackgroundCount"><value>В фоновом журнале запросов — {0}, пропущено строк — {1}.</value></data>
+  <data name="DnsMissingClient"><value>Для этого IP нет фоновой записи. Сравнение недоступно.</value></data>
+  <data name="DnsNoMatch"><value>Нет подходящих доменов.</value></data>
+  <data name="DnsPage"><value>Домены {0}–{1} из {2} · рядом указано число запросов</value></data>
+  <data name="DnsBackground"><value>в фоне — {0}</value></data>
+  <data name="AddDnsDomains"><value>Добавить выбранные ({0})</value></data>
+  <data name="DnsPreviousLog"><value>Ниже остались данные предыдущего импорта.</value></data>
 </root>

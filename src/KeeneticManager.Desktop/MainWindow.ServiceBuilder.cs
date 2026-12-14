@@ -22,6 +22,7 @@ public partial class MainWindow
             {
                 if (args.Property == TextBox.TextProperty) InvalidateServicePreview();
             };
+        InitializeDnsLog();
         PreviewService.Click += async (_, _) => await PreviewServiceAsync();
         CancelPreview.Click += (_, _) => previewRequest?.Cancel();
         CopyServiceInputs.Click += (_, _) =>
@@ -147,6 +148,7 @@ public partial class MainWindow
     private void RenderServiceBuilder()
     {
         if (previewSnapshot != null && previewLanguage != culture.Name) BuildPreviewRows();
+        RenderDnsLog();
         CustomDomainsLabel.Text = T("ServiceDomains");
         CustomNetworksLabel.Text = T("ServiceNetworks");
         ResolutionHint.Text = T("ResolutionHint");

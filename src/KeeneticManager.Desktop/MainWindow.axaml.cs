@@ -121,6 +121,7 @@ public partial class MainWindow : Window
             groupingRead?.Cancel();
             serviceRead?.Cancel();
             previewRequest?.Cancel();
+            ClearDnsResults();
             rangeRead?.Cancel();
             registryRead?.Cancel();
             commentRead?.Cancel();
@@ -332,6 +333,7 @@ public partial class MainWindow : Window
         {
             serviceRead?.Cancel();
             previewRequest?.Cancel();
+            ClearDnsResults();
         }
         if (page != "routes")
         {

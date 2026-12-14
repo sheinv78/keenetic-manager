@@ -99,6 +99,7 @@ public partial class MainWindow
             serviceProfile = profile;
             customMessage = null;
             CustomName.Text = CustomNetworks.Text = CustomDomains.Text = "";
+            ClearDnsResults();
             CustomServiceEditor.IsExpanded = false;
         }
         catch (InvalidDataException) { customMessage = "ProfileInvalid"; }
