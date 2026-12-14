@@ -2,7 +2,7 @@
 
 **English** · [Русский](ROADMAP.ru.md)
 
-**DNS log test, 14 December 2026.** On an Ultra (NC-1812) running `5.02.C.1.0-1`, the app read 4,000 entries via RCI and compared two snapshots successfully. With DNS debugging off, the proxy received 31 additional queries without new system log entries. No domain and client IP pairs were found in the existing entries. Hardware verification of query parsing still requires a log containing such pairs.
+**DNS log test, 14 December 2026.** On an Ultra (NC-1812) running `5.02.C.1.0-1`, the app read 4,000 entries via RCI and compared two snapshots successfully. With DNS debugging off, the proxy received 31 additional queries without new system log entries. No domain and client IP pairs were found in the existing entries. A separate 3.2-second test with debugging enabled produced 193 entries. Of three ndnproxy pairs, the app accepted one client query and excluded two loopback queries. Both debug commands returned HTTP 200 with only `parse.prompt` and no `status`. The running configuration confirmed each state change. After disabling debugging, both running and startup configurations matched their original states. Verify recovery after a lost connection before automating this workflow.
 
 **Shared route test, 14 December 2026.** On an Ultra (NC-1812) over PPPoE, two temporary /30 ranges were saved as one /29 with a KM2 comment. Both assignments survived reconnection. Disabling the first service left only the second /30. After cleanup, the running and startup configurations and the active table matched the original state. Applying and verifying each plan took 5.6 to 7.6 seconds. Reboot and VPN failure were not tested.
 
