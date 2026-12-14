@@ -11,6 +11,7 @@ public partial class MainWindow
 {
     private const int DnsPageSize = 40;
     private DnsQueryLog? dnsLog, dnsBackground;
+    private HarDomains? har;
     private RouterDnsSnapshot? routerBaseline;
     private CancellationTokenSource? dnsRead;
     private string? dnsMessage;
@@ -21,6 +22,7 @@ public partial class MainWindow
     private void InitializeDnsLog()
     {
         InitializeObservation();
+        OpenHar.Click += async (_, _) => await ImportHarAsync();
         ReadRouterDns.Click += async (_, _) => await ReadRouterDnsAsync(false);
         CompareRouterDns.Click += async (_, _) => await ReadRouterDnsAsync(true);
         OpenDnsLog.Click += async (_, _) => await ImportDnsLogAsync(false);
@@ -57,12 +59,59 @@ public partial class MainWindow
     private void ResetDnsData()
     {
         routerBaseline = null;
-        if (dnsLog == null && dnsMessage == null && dnsRead == null) return;
+        if (har == null && dnsLog == null && dnsMessage == null && dnsRead == null) return;
+        har = null;
         dnsLog = dnsBackground = null;
         dnsMessage = null;
         DnsClient.ItemsSource = null;
         DnsFilter.Text = "";
         SelectDnsClient();
+    }
+
+    internal async Task ImportHarAsync(Stream? input = null)
+    {
+        if (dnsRead != null) return;
+        using var request = new CancellationTokenSource();
+        dnsRead = request;
+        dnsMessage = null;
+        RenderDnsLog();
+        try
+        {
+            HarDomains result;
+            if (input == null)
+            {
+                var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+                {
+                    Title = T("OpenHar"),
+                    FileTypeFilter = [new FilePickerFileType("HAR") { Patterns = ["*.har", "*.json"] }]
+                });
+                if (files.Count == 0) return;
+                using var file = files[0];
+                request.Token.ThrowIfCancellationRequested();
+                await using var stream = await file.OpenReadAsync();
+                result = await HarDomains.ReadAsync(stream, request.Token);
+            }
+            else result = await HarDomains.ReadAsync(input, request.Token);
+            request.Token.ThrowIfCancellationRequested();
+            if (result.Domains.Count == 0) dnsMessage = "HarEmpty";
+            else
+            {
+                ResetDnsData();
+                har = result;
+                observations = result.Domains;
+            }
+            DnsLogEditor.IsExpanded = true;
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            if (!request.IsCancellationRequested)
+            {
+                dnsMessage = "HarError";
+                DnsLogEditor.IsExpanded = true;
+            }
+        }
+        finally { dnsRead = null; RenderDnsLog(); }
     }
 
     internal async Task ImportDnsLogAsync(bool background, Stream? input = null)
@@ -188,7 +237,10 @@ public partial class MainWindow
     private void RenderDnsLog()
     {
         RenderObservation();
-        DnsLogEditor.Header = T("DnsLogEditor");
+        OpenHar.Content = T("OpenHar");
+        OpenHar.IsEnabled = dnsRead == null;
+        DnsSources.IsVisible = DnsClient.IsVisible = har == null;
+        DnsLogEditor.Header = T(har == null ? "DnsLogEditor" : "HarDomains");
         RouterDnsHint.Text = T(connected ? "RouterDnsHint" : "RouterDnsConnect");
         ReadRouterDns.Content = T("ReadRouterDns");
         CompareRouterDns.Content = T("CompareRouterDns");
@@ -200,16 +252,17 @@ public partial class MainWindow
         ClearDnsLog.Content = T("ClearDnsLog");
         OpenDnsLog.IsEnabled = dnsRead == null;
         OpenDnsBackground.IsEnabled = dnsRead == null && dnsLog != null;
-        ClearDnsLog.IsEnabled = !Observing && (dnsRead != null || dnsLog != null || dnsMessage != null);
-        DnsLogResults.IsVisible = dnsLog != null;
+        ClearDnsLog.IsEnabled = !Observing && (dnsRead != null || dnsLog != null || dnsMessage != null || har != null);
+        DnsLogResults.IsVisible = dnsLog != null || har != null;
         DnsLogResults.IsEnabled = dnsRead == null;
         DnsClient.PlaceholderText = T("DnsClient");
         DnsFilter.Watermark = T("DnsFilter");
         PreviousDns.Content = T("PreviousDns");
         NextDns.Content = T("NextDns");
         DnsLogStatus.Text = dnsRead != null ? T("Loading") : dnsMessage != null ? T(dnsMessage) :
+            har != null ? string.Format(culture, T("HarCount"), har.Domains.Count, har.Skipped) :
             dnsLog == null ? "" : string.Format(culture, T("DnsReadCount"), dnsLog.Accepted, dnsLog.Skipped);
-        if (dnsMessage != null && dnsMessage != "DnsSelectionError" && dnsLog != null && dnsRead == null)
+        if (dnsMessage != null && dnsMessage != "DnsSelectionError" && (dnsLog != null || har != null) && dnsRead == null)
             DnsLogStatus.Text += "\n" + T("DnsPreviousLog");
         if (dnsBackground != null && dnsRead == null)
         {
@@ -229,7 +282,7 @@ public partial class MainWindow
         PreviousDns.IsVisible = NextDns.IsVisible = rows.Length > DnsPageSize;
         PreviousDns.IsEnabled = dnsPage > 0;
         NextDns.IsEnabled = start + DnsPageSize < rows.Length;
-        DnsLogSummary.Text = DnsClient.SelectedItem == null ? T("DnsClient") : rows.Length == 0 ? T("DnsNoMatch") :
+        DnsLogSummary.Text = har == null && DnsClient.SelectedItem == null ? T("DnsClient") : rows.Length == 0 ? T("DnsNoMatch") :
             string.Format(culture, T("DnsPage"), start + 1, Math.Min(rows.Length, start + DnsPageSize), rows.Length);
         DnsRows.Children.Clear();
         DnsScroll.Offset = default;

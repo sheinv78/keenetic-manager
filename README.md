@@ -71,6 +71,8 @@ Choose **Check and preview networks**. DNS lookups use the computer’s resolver
 
 Choose **Save profile** to store the snapshot locally. To change the router, select an interface and choose **Add routes to plan**. Each route affects all sites sharing the address. Loading a saved profile does not repeat DNS queries. To check for new addresses, load the profile, choose **Use as a template** and preview it under a new name. The original profile and its routes remain in place.
 
+**Import from a browser.** Under **Build a service**, choose **Import domains from HAR** and open a HAR file up to 32 MiB. The builder groups HTTP, HTTPS, WS and WSS requests by hostname, displays request counts and skips IP literals and single-label names. Check the domains you want and choose **Add selected** to merge them with existing names. The app does not save the archive, paths, query parameters, headers or cookies. DNS lookups run only when you preview networks.
+
 **Observe a device.** Connect with an empty plan. Under **Services** → **Build a service** → **Find domains in a DNS log**, choose **List devices** and select an active client or enter its IP. Choose **Start observation**, wait for the countdown, open the app on that client and choose **Stop observation**. The timer stops collection after 10 seconds. Select the relevant domains and add them to the service.
 
 DNS debugging affects the entire router. Queries from other devices may remain in its system log. The builder displays only results for the selected IP. If debugging was already on, the app leaves it on. Otherwise it enables debugging temporarily without saving the configuration and verifies that debugging is off after stopping, including when closing the window.

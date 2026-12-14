@@ -367,4 +367,9 @@
   <data name="ObservationPending"><value>Could not confirm DNS debugging is off. Restore connectivity and reconnect to this router. Debugging may still be active.</value></data>
   <data name="ObservationRestored"><value>Restoration verified. DNS debugging is off.</value></data>
   <data name="HostsUnavailable"><value>No active devices available. Enter the IP manually.</value></data>
+  <data name="OpenHar"><value>Import domains from HAR</value></data>
+  <data name="HarDomains"><value>Select domains from HAR</value></data>
+  <data name="HarCount"><value>Domains: {0}. Skipped entries: {1}. Only selected names will be added.</value></data>
+  <data name="HarEmpty"><value>No supported request hostnames in this HAR.</value></data>
+  <data name="HarError"><value>Cannot read the HAR. Check the format and file size. The limit is 32 MiB.</value></data>
 </root>

@@ -120,8 +120,10 @@
                 <TextBox Name="CustomName" MaxLength="48"/>
                 <TextBlock Name="CustomDomainsLabel"/>
                 <TextBox Name="CustomDomains" AcceptsReturn="True" MinHeight="66" MaxHeight="150" Watermark="example.org"/>
+                <Button Name="OpenHar"/>
                 <Expander Name="DnsLogEditor" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                   <StackPanel Spacing="6">
+                    <StackPanel Name="DnsSources" Spacing="6">
                     <TextBlock Name="ObservationHint" TextWrapping="Wrap" Foreground="#8A5317"/>
                     <WrapPanel>
                       <Button Name="LoadHosts" Margin="0,0,8,4"/>
@@ -143,8 +145,9 @@
                     <WrapPanel>
                       <Button Name="OpenDnsLog" Margin="0,0,8,4"/>
                       <Button Name="OpenDnsBackground" Margin="0,0,8,4"/>
-                      <Button Name="ClearDnsLog"/>
                     </WrapPanel>
+                    </StackPanel>
+                    <Button Name="ClearDnsLog"/>
                     <TextBlock Name="DnsLogStatus" TextWrapping="Wrap"/>
                     <StackPanel Name="DnsLogResults" Spacing="6" IsVisible="False">
                       <ComboBox Name="DnsClient" HorizontalAlignment="Stretch"/>
