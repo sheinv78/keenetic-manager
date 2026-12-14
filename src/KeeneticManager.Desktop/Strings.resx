@@ -343,4 +343,12 @@
   <data name="DnsBackground"><value>idle: {0}</value></data>
   <data name="AddDnsDomains"><value>Add selected ({0})</value></data>
   <data name="DnsPreviousLog"><value>The previous import is still shown below.</value></data>
+  <data name="RouterDnsHint"><value>Read the system log before launching the app, then open it on the target device and compare new queries. Only DNS records with a client IP are used. Logging settings are unchanged.</value></data>
+  <data name="RouterDnsConnect"><value>Connect to a router to read its system log, or open a file.</value></data>
+  <data name="ReadRouterDns"><value>Read from router</value></data>
+  <data name="CompareRouterDns"><value>Compare new queries</value></data>
+  <data name="RouterDnsNoNew"><value>No new DNS queries with client IPs. You can compare again.</value></data>
+  <data name="RouterDnsEmpty"><value>No recognizable DNS queries with client IPs were found. This router may not log them. Check new queries or open a file.</value></data>
+  <data name="RouterDnsRotated"><value>The start of the interval is no longer in the log. Read the log again before comparing.</value></data>
+  <data name="RouterDnsUnsupported"><value>The router did not return a supported log or the response exceeded 8 MiB. You can open a file instead.</value></data>
 </root>

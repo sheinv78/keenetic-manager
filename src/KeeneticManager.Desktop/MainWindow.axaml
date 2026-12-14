@@ -121,6 +121,11 @@
                 <TextBox Name="CustomDomains" AcceptsReturn="True" MinHeight="66" MaxHeight="150" Watermark="example.org"/>
                 <Expander Name="DnsLogEditor" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                   <StackPanel Spacing="6">
+                    <TextBlock Name="RouterDnsHint" TextWrapping="Wrap" Foreground="#52666B"/>
+                    <WrapPanel>
+                      <Button Name="ReadRouterDns" Margin="0,0,8,4"/>
+                      <Button Name="CompareRouterDns" Margin="0,0,8,4"/>
+                    </WrapPanel>
                     <TextBlock Name="DnsLogHint" TextWrapping="Wrap" Foreground="#52666B"/>
                     <WrapPanel>
                       <Button Name="OpenDnsLog" Margin="0,0,8,4"/>

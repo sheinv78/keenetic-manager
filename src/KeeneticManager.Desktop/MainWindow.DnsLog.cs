@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using KeeneticManager.Core;
+using KeeneticManager.Core.Router;
 
 namespace KeeneticManager.Desktop;
 
@@ -10,6 +11,7 @@ public partial class MainWindow
 {
     private const int DnsPageSize = 40;
     private DnsQueryLog? dnsLog, dnsBackground;
+    private RouterDnsSnapshot? routerBaseline;
     private CancellationTokenSource? dnsRead;
     private string? dnsMessage;
     private readonly HashSet<string> selectedDomains = new(StringComparer.Ordinal);
@@ -18,6 +20,8 @@ public partial class MainWindow
 
     private void InitializeDnsLog()
     {
+        ReadRouterDns.Click += async (_, _) => await ReadRouterDnsAsync(false);
+        CompareRouterDns.Click += async (_, _) => await ReadRouterDnsAsync(true);
         OpenDnsLog.Click += async (_, _) => await ImportDnsLogAsync(false);
         OpenDnsBackground.Click += async (_, _) => await ImportDnsLogAsync(true);
         ClearDnsLog.Click += (_, _) => ClearDnsResults();
@@ -45,6 +49,12 @@ public partial class MainWindow
     private void ClearDnsResults()
     {
         dnsRead?.Cancel();
+        ResetDnsData();
+    }
+
+    private void ResetDnsData()
+    {
+        routerBaseline = null;
         if (dnsLog == null && dnsMessage == null && dnsRead == null) return;
         dnsLog = dnsBackground = null;
         dnsMessage = null;
@@ -84,22 +94,78 @@ public partial class MainWindow
                 dnsMessage = "DnsEmpty";
                 return;
             }
-            if (background) dnsBackground = log;
-            else
+            routerBaseline = null;
+            if (background)
             {
-                dnsLog = log;
-                dnsBackground = null;
-                var clients = log.Clients.ToArray();
-                DnsClient.ItemsSource = clients;
-                DnsClient.SelectedIndex = clients.Length == 1 ? 0 : -1;
-                DnsFilter.Text = "";
+                dnsBackground = log;
+                SelectDnsClient();
             }
-            SelectDnsClient();
+            else SetActivity(log, null);
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or DecoderFallbackException)
         {
             if (!request.IsCancellationRequested) dnsMessage = "DnsReadFailed";
+        }
+        finally
+        {
+            dnsRead = null;
+            RenderDnsLog();
+        }
+    }
+
+    private void SetActivity(DnsQueryLog log, DnsQueryLog? background)
+    {
+        var previous = background == null ? null : DnsClient.SelectedItem as string;
+        dnsLog = log;
+        dnsBackground = background;
+        var clients = log.Clients.ToArray();
+        DnsClient.ItemsSource = clients;
+        DnsClient.SelectedIndex = clients.Length == 1 ? 0 : Array.IndexOf(clients, previous);
+        DnsFilter.Text = "";
+        SelectDnsClient();
+    }
+
+    private async Task ReadRouterDnsAsync(bool compare)
+    {
+        var device = session;
+        var baseline = compare ? routerBaseline : null;
+        if (!connected || device == null || dnsRead != null || compare && baseline == null) return;
+        using var request = new CancellationTokenSource();
+        dnsRead = request;
+        dnsMessage = null;
+        RenderDnsLog();
+        try
+        {
+            var snapshot = await device.ReadDnsLogAsync(baseline, request.Token);
+            if (request.IsCancellationRequested || session != device || currentPage != "services") return;
+            if (snapshot.Queries.Accepted == 0)
+            {
+                if (compare) dnsMessage = "RouterDnsNoNew";
+                else
+                {
+                    ResetDnsData();
+                    dnsMessage = "RouterDnsEmpty";
+                    routerBaseline = snapshot;
+                }
+                return;
+            }
+            SetActivity(snapshot.Queries, baseline?.Queries);
+            routerBaseline = compare ? null : snapshot;
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch (RouterException ex)
+        {
+            if (request.IsCancellationRequested) return;
+            if (ex.Kind == RouterError.StateMismatch) routerBaseline = null;
+            dnsMessage = ex.Kind switch
+            {
+                RouterError.StateMismatch => "RouterDnsRotated",
+                RouterError.AuthenticationFailed or RouterError.AccessDenied => "PermissionError",
+                RouterError.UnsupportedProtocol or RouterError.InvalidResponse => "RouterDnsUnsupported",
+                RouterError.Timeout => "TimeoutError",
+                _ => "NetworkError"
+            };
         }
         finally
         {
@@ -120,6 +186,11 @@ public partial class MainWindow
     private void RenderDnsLog()
     {
         DnsLogEditor.Header = T("DnsLogEditor");
+        RouterDnsHint.Text = T(connected ? "RouterDnsHint" : "RouterDnsConnect");
+        ReadRouterDns.Content = T("ReadRouterDns");
+        CompareRouterDns.Content = T("CompareRouterDns");
+        ReadRouterDns.IsEnabled = connected && session != null && dnsRead == null;
+        CompareRouterDns.IsEnabled = ReadRouterDns.IsEnabled && routerBaseline != null;
         DnsLogHint.Text = T("DnsLogHint");
         OpenDnsLog.Content = T("OpenDnsLog");
         OpenDnsBackground.Content = T("OpenDnsBackground");
@@ -135,7 +206,7 @@ public partial class MainWindow
         NextDns.Content = T("NextDns");
         DnsLogStatus.Text = dnsRead != null ? T("Loading") : dnsMessage != null ? T(dnsMessage) :
             dnsLog == null ? "" : string.Format(culture, T("DnsReadCount"), dnsLog.Accepted, dnsLog.Skipped);
-        if (dnsMessage is "DnsReadFailed" or "DnsEmpty" && dnsLog != null && dnsRead == null)
+        if (dnsMessage != null && dnsMessage != "DnsSelectionError" && dnsLog != null && dnsRead == null)
             DnsLogStatus.Text += "\n" + T("DnsPreviousLog");
         if (dnsBackground != null && dnsRead == null)
         {

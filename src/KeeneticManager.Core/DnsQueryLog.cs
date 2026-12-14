@@ -6,7 +6,7 @@ namespace KeeneticManager.Core;
 
 public sealed record DnsObservation(string Domain, int Queries, int BackgroundQueries);
 
-public sealed class DnsQueryLog
+public sealed partial class DnsQueryLog
 {
     public const int MaxBytes = 8 * 1024 * 1024;
     private readonly Dictionary<string, Dictionary<string, int>> clients = [];
@@ -34,7 +34,7 @@ public sealed class DnsQueryLog
         }, token);
     }
 
-    private bool Add(string line)
+    private bool Add(string line, bool router = false)
     {
         string client, name, type;
         int marker = line.IndexOf("query[", StringComparison.Ordinal);
@@ -55,8 +55,14 @@ public sealed class DnsQueryLog
             name = parts[1];
             type = parts.Length == 3 ? parts[2] : "A";
         }
-        if (type is not ("A" or "AAAA" or "HTTPS" or "1" or "28" or "65") ||
-            !IPAddress.TryParse(client, out var address) ||
+        if (type is not ("A" or "AAAA" or "HTTPS" or "1" or "28" or "65")) return false;
+        return AddQuery(client, name, router);
+    }
+
+    private bool AddQuery(string client, string name, bool router)
+    {
+        if (!IPAddress.TryParse(client, out var address) ||
+            router && (IPAddress.IsLoopback(address) || address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any)) ||
             address.AddressFamily == AddressFamily.InterNetwork && address.ToString() != client ||
             client.Contains('%')) return false;
         try { name = CustomServiceSnapshot.Normalize(name); }

@@ -343,4 +343,12 @@
   <data name="DnsBackground"><value>в фоне — {0}</value></data>
   <data name="AddDnsDomains"><value>Добавить выбранные ({0})</value></data>
   <data name="DnsPreviousLog"><value>Ниже остались данные предыдущего импорта.</value></data>
+  <data name="RouterDnsHint"><value>Прочитайте системный журнал до запуска приложения, затем откройте приложение на нужном устройстве и сравните новые запросы. Видны только записи DNS с IP клиента. Настройки журналирования не меняются.</value></data>
+  <data name="RouterDnsConnect"><value>Для чтения системного журнала подключитесь к роутеру. Также можно открыть файл.</value></data>
+  <data name="ReadRouterDns"><value>Прочитать с роутера</value></data>
+  <data name="CompareRouterDns"><value>Сравнить новые запросы</value></data>
+  <data name="RouterDnsNoNew"><value>Новых запросов DNS с IP клиента нет. Можно повторить сравнение.</value></data>
+  <data name="RouterDnsEmpty"><value>В журнале нет распознанных запросов DNS с IP клиента. Возможно, роутер их не записывает. Можно проверить новые запросы или открыть файл.</value></data>
+  <data name="RouterDnsRotated"><value>Начало интервала больше не найдено в журнале. Прочитайте журнал заново перед сравнением.</value></data>
+  <data name="RouterDnsUnsupported"><value>Роутер не отдал журнал в поддерживаемом формате или ответ больше 8 МиБ. Можно открыть файл.</value></data>
 </root>

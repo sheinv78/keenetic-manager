@@ -71,7 +71,11 @@ Choose **Check and preview networks**. DNS lookups use the computer’s resolver
 
 Choose **Save profile** to store the snapshot locally. To change the router, select an interface and choose **Add routes to plan**. Each route affects all sites sharing the address. Loading a saved profile does not repeat DNS queries. To check for new addresses, load the profile, choose **Use as a template** and preview it under a new name. The original profile and its routes remain in place.
 
-**Find domains used by an app.** Record DNS queries while using the app. Optionally record another log for the same device with the app closed. In **Build a service**, expand **Find domains in a DNS log**, choose **Open log** and select the client IP. Use **Compare with idle log** to open the second file.
+**Find domains using the connected router.** Under **Build a service**, expand **Find domains in a DNS log** and choose **Read from router**. Select a client IP to review existing entries. To compare activity, take the first snapshot before launching the app. Launch it on the device and choose **Compare new queries**. Only later queries are shown, using the earlier snapshot as background. Start again if the initial log entry has been rotated out.
+
+Each click reads a single system log snapshot using RCI. The app does not change diagnostic settings or write the log to disk. It recognizes paired ndnproxy domain and source messages with the same query ID and second, and dnsmasq queries. If the router does not record these messages, results may be empty. Tested on a simulator. Firmware compatibility remains to be verified on hardware.
+
+**Import a log file.** Record DNS queries while using the app. Optionally record another log for the same device with the app closed. In **Build a service**, expand **Find domains in a DNS log**, choose **Open log** and select the client IP. Use **Compare with idle log** to open the second file.
 
 Use UTF-8 files up to 8 MiB. The reader accepts dnsmasq query lines and simple unquoted tables, for example
 
@@ -82,7 +86,7 @@ dnsmasq[123]: query[A] api.example.org from 192.0.2.7
 
 Table columns are client IP, domain and optional query type, separated by commas, semicolons or tabs. Accepted types are A, AAAA and HTTPS or codes 1, 28 and 65. The builder uses the names and still resolves IPv4 addresses only.
 
-Domains missing from the idle log for that IP appear first. Counts show queries. A match does not establish which app issued a query. Caches or app-specific DNS may hide names. Check the desired domains and choose **Add selected**. Switching clients clears the selection. Import runs locally without router access or DNS lookups. Only selected names enter the form. The log data is cleared after transfer or when leaving Services.
+Domains missing from the idle log for that IP appear first. Counts show queries. A match does not establish which app issued a query. Caches or app-specific DNS may hide names. Check the desired domains and choose **Add selected**. Switching clients clears the selection. File import runs locally without router access or DNS lookups. Only selected names enter the form. The log data is cleared after transfer or when leaving Services.
 
 To disable a service, select the same service and interface and choose **Plan to disable**. The app uses the assignments on the router, so you can do this without downloading the list again. The page shows the current and planned route counts. Shared networks retain their other owners. When one service's network sits inside another's, the more specific rule lets you disable the broader range independently.
 
