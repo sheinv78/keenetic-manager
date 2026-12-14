@@ -399,4 +399,26 @@
   <data name="ZoneExisting"><value>An overlapping zone, a matching group name or an unknown DNS route was found. Review the existing rules.</value></data>
   <data name="ZonePreflight"><value>DNS answers or sample paths changed. No writes performed. Undo this item and prepare a new plan.</value></data>
   <data name="ZoneRestored"><value>Zone or path verification failed. Original configuration verified. Nothing saved.</value></data>
+  <data name="ResolverTitle"><value>Encrypted DNS</value></data>
+  <data name="ResolverIntro"><value>Test an A query for example.org from this computer and verify the certificate. Enter an HTTPS URL without credentials or query parameters, or the DoT IPv4 address and server name.</value></data>
+  <data name="ResolverPort"><value>Port</value></data>
+  <data name="ResolverName"><value>Certificate server name (SNI)</value></data>
+  <data name="ResolverWarning"><value>Add the first encrypted server. The router may stop using plain DNS. Automatic fallback is not guaranteed. Isolation across all policies is not verified. The app checks for an answer through the router DNS proxy before saving. The endpoint is stored in the configuration. Avoid URLs containing secrets.</value></data>
+  <data name="ResolverTest"><value>Test from computer</value></data>
+  <data name="ResolverStage"><value>Check diagnostics and prepare plan</value></data>
+  <data name="ResolverChecked"><value>Verified on this computer only</value></data>
+  <data name="ResolverMs"><value>ms</value></data>
+  <data name="ResolverLocal"><value>To configure the router, connect locally using its private IPv4 address.</value></data>
+  <data name="ResolverEmpty"><value>Complete or undo the current plan first.</value></data>
+  <data name="ResolverInvalid"><value>Check the address, port and server name. DoH needs a complete HTTPS URL with a path.</value></data>
+  <data name="ResolverTimeout"><value>The server timed out.</value></data>
+  <data name="ResolverTls"><value>TLS failed. Check the certificate chain and server name.</value></data>
+  <data name="ResolverHttp"><value>HTTP error or redirect.</value></data>
+  <data name="ResolverMime"><value>Expected application/dns-message.</value></data>
+  <data name="ResolverAnswer"><value>No valid A record for the test name.</value></data>
+  <data name="ResolverNetwork"><value>Could not connect or read the response.</value></data>
+  <data name="ResolverUnsupported"><value>No writes. Check the server address, DNS proxy diagnostics and whether encrypted servers are already configured.</value></data>
+  <data name="ResolverPreflight"><value>The repeated computer check failed. Settings unchanged.</value></data>
+  <data name="ResolverRestored"><value>Verified on this computer only. The router did not confirm the new server. Original configuration verified, nothing saved.</value></data>
+  <data name="ResolverPrevious"><value>Current DNS proxy servers</value></data>
 </root>

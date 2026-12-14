@@ -69,7 +69,7 @@ public partial class MainWindow
     private string PageTitle(string page) => T(page switch
     {
         "router" => "Router", "configuration" => "Configuration", "plan" => "Plan", "services" => "Services",
-        "vpn" => "VpnTitle", "zones" => "Zones", _ => "Heading"
+        "vpn" => "VpnTitle", "zones" => "Zones", "resolver" => "ResolverTitle", _ => "Heading"
     });
 
     private void TranslateRouteActions()
@@ -282,7 +282,11 @@ public partial class MainWindow
             foreach (var probe in draft.Changes.Where(c => c.ProbeHost != null).Select(c => (c.Target, c.ProbeHost)).Distinct())
                 PlanTarget.Text += "\n" + string.Format(culture, T("VpnRecheck"), probe.Target, probe.ProbeHost);
         }
-        PlanList.ItemsSource = draft?.Zone is { } zone ? new[] { FormatZone(zone) } :
+        PlanList.ItemsSource = draft?.Resolver is { } resolver ? new[] { new PlanRow(0,
+            $"{T("ResolverTitle")} · {resolver.Protocol} · {resolver.Label}",
+            T("ResolverPrevious") + " · " + string.Join(", ", draft.PreviousResolvers) + "\n" +
+            resolver.AddCommand + "\n" + T("ResolverWarning"), T("Undo")) } :
+            draft?.Zone is { } zone ? new[] { FormatZone(zone) } :
             draft?.Rebuild is { } rebuild ? new[] { FormatServiceRebuild(rebuild) } :
             draft?.Cleanup is { } cleanup ? cleanup.Items.Select(FormatCleanupRow).ToArray() :
             draft?.Merge is { } merge ? new[] { FormatMergeRow(merge, draft.MergeSteps) } :
@@ -315,7 +319,7 @@ public partial class MainWindow
         PlanList.IsEnabled = !busy;
         PlanPageButton.IsEnabled = !Observing;
         ApplyPlanButton.IsEnabled = count > 0 && session != null && !busy && !recoveryPending;
-        ZonesPageButton.IsEnabled = VpnPageButton.IsEnabled = ServicesPageButton.IsEnabled = RoutesPageButton.IsEnabled = RouterPageButton.IsEnabled = ConfigurationPageButton.IsEnabled = !busy;
+        ResolverPageButton.IsEnabled = ZonesPageButton.IsEnabled = VpnPageButton.IsEnabled = ServicesPageButton.IsEnabled = RoutesPageButton.IsEnabled = RouterPageButton.IsEnabled = ConfigurationPageButton.IsEnabled = !busy;
         bool replaceable = !busy && !openingFile && (session == null || count == 0);
         OpenFile.IsEnabled = replaceable && connectionCancellation == null;
         bool canConnect = replaceable && !profileBusy && connectionCancellation == null && discoveryCancellation == null;
@@ -374,6 +378,11 @@ public partial class MainWindow
                 vpnMessage = created.Enable ? "WgCreated" : "WgCreatedDown";
                 vpnDetail = created.Name;
             }
+        }
+        catch (RouterException ex) when (ex.Kind == RouterError.ResolverRestored ||
+            command == null && ex.Kind is RouterError.ResolverPreflight or RouterError.ResolverUnsupported)
+        {
+            planMessage = ex.Kind.ToString();
         }
         catch (RouterException ex) when (ex.Kind == RouterError.ZonePreflight)
         {

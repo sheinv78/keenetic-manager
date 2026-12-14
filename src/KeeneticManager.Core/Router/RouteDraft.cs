@@ -75,8 +75,8 @@ public sealed partial class RouteDraft
     public RouteMerge? Merge { get; private set; }
     public RouteCleanup? Cleanup { get; private set; }
     public bool IsTunnelTransfer => changes.Values.FirstOrDefault()?.ProbeHost != null;
-    public bool HasExclusivePlan => Zone != null || IsTunnelTransfer || Rebuild != null || Import != null || Merge != null || Cleanup != null;
-    public int PlanCount => Rebuild != null ? 1 : changes.Count + (Zone == null && Import == null && Merge == null ? 0 : 1);
+    public bool HasExclusivePlan => Resolver != null || Zone != null || IsTunnelTransfer || Rebuild != null || Import != null || Merge != null || Cleanup != null;
+    public int PlanCount => Rebuild != null ? 1 : changes.Count + (Resolver == null && Zone == null && Import == null && Merge == null ? 0 : 1);
 
     public bool StageCleanup(IReadOnlyCollection<int> lines, IReadOnlyList<ActiveRoute> active, bool includeParentLabels = false)
     {
@@ -128,7 +128,7 @@ public sealed partial class RouteDraft
             if (line == 0) Rebuild = null;
             return;
         }
-        if (line == 0) { Zone = null; Import = null; Merge = null; }
+        if (line == 0) { PreviousResolvers = []; Resolver = null; Zone = null; Import = null; Merge = null; }
         else if (Cleanup != null && changes.ContainsKey(line))
         {
             var remaining = changes.Keys.Where(key => key != line).ToArray();

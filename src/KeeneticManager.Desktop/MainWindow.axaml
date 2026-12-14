@@ -19,6 +19,7 @@
         <Button Name="ServicesPageButton" HorizontalAlignment="Stretch"/>
         <Button Name="VpnPageButton" HorizontalAlignment="Stretch"/>
         <Button Name="ZonesPageButton" HorizontalAlignment="Stretch"/>
+        <Button Name="ResolverPageButton" HorizontalAlignment="Stretch"/>
         <Button Name="RoutesPageButton" HorizontalAlignment="Stretch"/>
         <Button Name="ConfigurationPageButton" HorizontalAlignment="Stretch"/>
         <Button Name="PlanPageButton" HorizontalAlignment="Stretch"/>
@@ -197,6 +198,39 @@
                 <TextBlock Name="CustomStatus" TextWrapping="Wrap"/>
               </StackPanel>
             </Expander>
+          </StackPanel>
+        </Border>
+      </ScrollViewer>
+      <ScrollViewer Grid.Row="1" Name="ResolverPage" IsVisible="False" HorizontalScrollBarVisibility="Disabled">
+        <Border Background="White" BorderBrush="#CFDBD9" BorderThickness="1" CornerRadius="10" Padding="24" MaxWidth="700" HorizontalAlignment="Left">
+          <StackPanel Spacing="10">
+            <TextBlock Name="ResolverIntro" TextWrapping="Wrap"/>
+            <ComboBox Name="ResolverKind" MinWidth="220" SelectedIndex="0">
+              <ComboBoxItem Content="DNS over HTTPS (DoH)"/>
+              <ComboBoxItem Content="DNS over TLS (DoT)"/>
+            </ComboBox>
+            <StackPanel Name="ResolverHttps" Spacing="5">
+              <TextBlock Text="HTTPS URL"/>
+              <TextBox Name="ResolverUrl" Watermark="https://dns.example/dns-query" MaxLength="512"/>
+            </StackPanel>
+            <StackPanel Name="ResolverDot" Spacing="5" IsVisible="False">
+              <Grid ColumnDefinitions="*,100" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="5">
+                <TextBlock Text="IPv4"/>
+                <TextBlock Grid.Column="1" Name="ResolverPortLabel"/>
+                <TextBox Grid.Row="1" Name="ResolverIp" Watermark="192.0.2.1" MaxLength="15"/>
+                <TextBox Grid.Column="1" Grid.Row="1" Name="ResolverPort" Text="853" MaxLength="5"/>
+              </Grid>
+              <TextBlock Name="ResolverNameLabel"/>
+              <TextBox Name="ResolverName" Watermark="dns.example" MaxLength="253"/>
+            </StackPanel>
+            <WrapPanel>
+              <Button Name="ResolverTest" Classes="accent" Margin="0,0,8,4"/>
+              <Button Name="ResolverCancel" IsVisible="False"/>
+            </WrapPanel>
+            <TextBlock Name="ResolverStatus" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+            <TextBlock Name="ResolverWarning" TextWrapping="Wrap" Foreground="#52666B"/>
+            <Button Name="ResolverStage"/>
+            <TextBlock Name="ResolverDetails" TextWrapping="Wrap"/>
           </StackPanel>
         </Border>
       </ScrollViewer>

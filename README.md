@@ -110,6 +110,16 @@ The app checks new paths and comments before retiring the original rules. A mism
 
 Assignments are stored in router comments such as `!KM:Google+Telegram`. To change owners, the plan removes the old rule and adds it back with the updated comment. The route may be briefly absent between those commands. Removing the last owner removes the rule. Manually configured routes that cover the service are preserved when disabling it. For older comments such as `!Google`, load the list and choose **Assign matching routes**, then review the proposed assignments. If several services need the same network, add them before disabling the first.
 
+## Encrypted DNS
+
+Open **Encrypted DNS** to test a server without connecting to a router. For DoH enter an HTTPS URL with a path, without credentials or a query string. For DoT enter an IPv4 address, port (normally 853) and TLS server name. Avoid URLs containing secrets. Choose **Test from computer** to validate TLS and request an A record for `example.org`. DoH also checks the HTTP status and media type and rejects redirects.
+
+To add the first encrypted server, connect locally using a private router IPv4 address with the required [Keenetic component](https://support.keenetic.com/starter/kn-1121/en/25049-dot-and-doh-proxy-servers-for-dns-requests-encryption.html) already installed. The app does not install components or reboot the router. After a successful test, choose **Check diagnostics and prepare plan**. Review the current proxy servers and proposed command. The router may stop using plain DNS servers. Their settings are preserved but automatic fallback is not guaranteed.
+
+After approval, the app repeats the computer test and checks the configuration and current servers. It adds the new server temporarily and queries the router DNS proxy over TCP port 53. Saving requires clear attribution to the new server using proxy diagnostics. A cached answer, concurrent traffic or an unconfirmed upstream triggers an attempt to remove the change if the configuration still matches. After a connection loss inspect both running and saved settings.
+
+Computer checks were tested with local TLS servers, configuration and recovery on a simulator. Device compatibility needs separate verification. This workflow does not guarantee strict isolation across policies, cold starts or protection for clients using their own DNS. Missing diagnostics block changes.
+
 ## Domain zones
 
 If the only active default exit already uses WireGuard covering all IPv4 addresses, open **Domain zones** to add an ISP exception such as `.ru`. Choose the current VPN and the ISP interface. Clients on the default policy must use [router DNS](https://support.keenetic.com/skipper/kn-1910/en/51150-dns-based-routes.html). The suffix includes deep subdomains. External resources use their own domain names.

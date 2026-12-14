@@ -83,6 +83,7 @@ public partial class MainWindow : Window
         SuggestComments.Click += async (_, _) => await ToggleCommentsAsync();
         InitializeServices();
         InitializeZones();
+        InitializeResolver();
         MatchChoice.SelectionChanged += (_, _) =>
         {
             if (MatchChoice.SelectedItem is string label) CommentInput.Text = label;
@@ -126,6 +127,7 @@ public partial class MainWindow : Window
             rangeRead?.Cancel();
             registryRead?.Cancel();
             commentRead?.Cancel();
+            resolverRead?.Cancel();
             zoneRead?.Cancel();
             vpnProbe?.Cancel();
             discoveryCancellation?.Cancel();
@@ -264,6 +266,7 @@ public partial class MainWindow : Window
         RenderServices();
         RenderVpn();
         RenderZones();
+        RenderResolver();
         RenderActiveRoutes();
         RefreshRows();
     }
@@ -345,6 +348,7 @@ public partial class MainWindow : Window
             CloseCommentEditor();
             commentRead?.Cancel();
         }
+        if (page != "resolver") resolverRead?.Cancel();
         if (page != "zones") zoneRead?.Cancel();
         if (page != "vpn") vpnProbe?.Cancel();
         if (currentPage == "routes" && page != "routes")
@@ -355,6 +359,8 @@ public partial class MainWindow : Window
             SetPasswordVisibility(false);
         currentPage = page;
         RouterPage.IsVisible = page == "router";
+        ResolverPage.IsVisible = page == "resolver";
+        if (page == "resolver") RenderResolver();
         ZonesPage.IsVisible = page == "zones";
         if (page == "zones") RenderZones();
         VpnPage.IsVisible = page == "vpn";

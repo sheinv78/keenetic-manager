@@ -155,9 +155,10 @@ public sealed partial class RouterClient : IDisposable
     }
 
     // Через CLI допускаем только одиночные команды поддерживаемых операций без перезагрузки роутера.
-    internal Task<HttpResponseMessage> SendLiveCommandAsync(string command, CancellationToken token)
+    internal Task<HttpResponseMessage> SendLiveCommandAsync(string command, CancellationToken token, EncryptedResolver? resolver = null)
     {
-        var supported = command is "system configuration save" or "dns-proxy debug" or "no dns-proxy debug" ||
+        var supported = resolver != null ? command == resolver.AddCommand || command == resolver.RemoveCommand :
+            command is "system configuration save" or "dns-proxy debug" or "no dns-proxy debug" ||
             IsZoneCommand(command) || command.StartsWith("ip route ", StringComparison.Ordinal) ||
             command.StartsWith("no ip route ", StringComparison.Ordinal) ||
             command.StartsWith("interface Wireguard", StringComparison.Ordinal);

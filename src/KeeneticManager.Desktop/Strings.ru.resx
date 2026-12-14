@@ -399,4 +399,26 @@
   <data name="ZoneExisting"><value>Зона пересекается с другой, имя группы занято или обнаружен неизвестный DNS-маршрут. Проверьте существующие правила.</value></data>
   <data name="ZonePreflight"><value>Изменились ответы DNS или пути контрольных адресов. Записи не было. Отмените пункт и подготовьте план заново.</value></data>
   <data name="ZoneRestored"><value>Роутер не подтвердил правило или контрольные пути. Исходная конфигурация проверена, сохранения не было.</value></data>
+  <data name="ResolverTitle"><value>Защищённый DNS</value></data>
+  <data name="ResolverIntro"><value>Проверка с компьютера отправит запрос записи A для example.org и проверит сертификат сервера. Укажите HTTPS URL без пароля и параметров или IPv4-адрес DoT и имя сервера.</value></data>
+  <data name="ResolverPort"><value>Порт</value></data>
+  <data name="ResolverName"><value>Имя сервера в сертификате (SNI)</value></data>
+  <data name="ResolverWarning"><value>Добавление первого защищённого сервера. Роутер может перестать использовать обычные DNS-серверы. Автоматический резерв не гарантирован. Изоляция всех политик не проверяется. Перед сохранением приложение проверит ответ через DNS-прокси роутера. Адрес сервера попадёт в конфигурацию, не вводите секретные ссылки.</value></data>
+  <data name="ResolverTest"><value>Проверить с компьютера</value></data>
+  <data name="ResolverStage"><value>Проверить диагностику и подготовить план</value></data>
+  <data name="ResolverChecked"><value>Проверено только с компьютера</value></data>
+  <data name="ResolverMs"><value>мс</value></data>
+  <data name="ResolverLocal"><value>Для записи подключитесь в локальном режиме по частному IPv4-адресу роутера.</value></data>
+  <data name="ResolverEmpty"><value>Сначала завершите или отмените текущий план.</value></data>
+  <data name="ResolverInvalid"><value>Проверьте адрес, порт и имя сервера. Для DoH нужен полный HTTPS URL с путём.</value></data>
+  <data name="ResolverTimeout"><value>Сервер не ответил вовремя.</value></data>
+  <data name="ResolverTls"><value>Ошибка TLS. Проверьте доверие к сертификату и имя сервера.</value></data>
+  <data name="ResolverHttp"><value>Ошибка HTTP или перенаправление.</value></data>
+  <data name="ResolverMime"><value>Ожидался тип ответа application/dns-message.</value></data>
+  <data name="ResolverAnswer"><value>DNS-ответ не содержит корректной записи A для контрольного имени.</value></data>
+  <data name="ResolverNetwork"><value>Не удалось подключиться или прочитать ответ.</value></data>
+  <data name="ResolverUnsupported"><value>Записи не было. Проверьте адрес сервера, доступность диагностики DNS-прокси и отсутствие других защищённых серверов.</value></data>
+  <data name="ResolverPreflight"><value>Повторная проверка с компьютера не прошла. Настройки не изменены.</value></data>
+  <data name="ResolverRestored"><value>Проверено только с компьютера. Новый сервер не подтверждён роутером. Исходная конфигурация проверена, сохранения не было.</value></data>
+  <data name="ResolverPrevious"><value>Текущие серверы DNS-прокси</value></data>
 </root>

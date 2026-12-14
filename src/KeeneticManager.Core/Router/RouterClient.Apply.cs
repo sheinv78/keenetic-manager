@@ -15,6 +15,7 @@ public sealed partial class RouterClient
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         try
         {
+            var resolver = draft.Resolver;
             var zone = draft.Zone;
             var rebuild = draft.Rebuild;
             var cleanup = draft.Cleanup;
@@ -90,6 +91,12 @@ public sealed partial class RouterClient
                 if (!available) throw new RouterException(RouterError.TunnelUnavailable, "The target tunnel did not pass the preflight probe.");
             }
 
+            if (resolver != null)
+            {
+                deadline.CancelAfter(Timeout.InfiniteTimeSpan);
+                deadline.Token.ThrowIfCancellationRequested();
+                await InstallResolverAsync(resolver, draft.PreviousResolvers, expected, executing, token);
+            }
             if (zone != null)
             {
                 deadline.CancelAfter(Timeout.InfiniteTimeSpan);
@@ -151,11 +158,12 @@ public sealed partial class RouterClient
                     throw Changed();
             }
             deadline.CancelAfter(timeout);
-            bool MatchesResult(string config) => zone != null ? ZoneState(zone, config, expected) == 2 :
+            bool MatchesResult(string config) => resolver != null ? ResolverInstalled(resolver, config, expected) :
+                zone != null ? ZoneState(zone, config, expected) == 2 :
                 draft.Import is { } wg
                 ? wg.VerifyAndRemoveInterface(config) is { } rest && expected.Matches(rest) : expected.Matches(config);
             var original = new ConfigurationState(draft.Baseline);
-            if (!transfer && zone == null && (!original.Matches(await DownloadStartupAsync(deadline.Token)) ||
+            if (!transfer && resolver == null && zone == null && (!original.Matches(await DownloadStartupAsync(deadline.Token)) ||
                 !MatchesResult(await ReadRunningAsync(deadline.Token))))
                 throw Changed();
             if (merge != null) await VerifyMergedPathAsync(merge, expectedPaths!, deadline.Token);
@@ -172,6 +180,8 @@ public sealed partial class RouterClient
                 if (MatchesResult(saved))
                 {
                     if (!MatchesResult(await ReadRunningAsync(deadline.Token))) throw Changed();
+                    if (resolver != null && (await ReadProxyAsync(resolver, deadline.Token)).Servers.Count != 1)
+                        throw Changed();
                     if (zone != null && !await zone.VerifyAsync(draft, this, true, deadline.Token)) throw Changed();
                     if (transfer) VerifyTransferPaths(changes, await ReadActiveRoutesAsync(deadline.Token));
                     if (cleanup != null || rebuild != null) VerifyPaths(expectedPaths!, await ReadActiveRoutesAsync(deadline.Token));
@@ -238,9 +248,9 @@ public sealed partial class RouterClient
         if (remaining.Count != 0) throw Changed();
     }
 
-    private async Task ExecuteAsync(string command, CancellationToken token)
+    private async Task ExecuteAsync(string command, CancellationToken token, EncryptedResolver? resolver = null)
     {
-        using var response = await SendLiveCommandAsync(command, token);
+        using var response = await SendLiveCommandAsync(command, token, resolver);
         EnsureSuccess(response);
         using var result = await response.Content.ReadFromJsonAsync<JsonDocument>(token);
         if (result?.RootElement.ValueKind != JsonValueKind.Object ||

@@ -15,7 +15,10 @@ public enum RouterError
     TunnelUnavailable,
     TransferRestored,
     ZonePreflight,
-    ZoneRestored
+    ZoneRestored,
+    ResolverUnsupported,
+    ResolverPreflight,
+    ResolverRestored
 }
 
 public sealed class RouterException : Exception
