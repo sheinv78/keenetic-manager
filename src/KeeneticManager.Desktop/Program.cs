@@ -14,6 +14,8 @@ internal static class Program
         var id = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(directory)));
         using var activation = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\KeeneticManager-" + id, out bool first);
         if (!first) { activation.Set(); return 0; }
+        // Установщик ждёт завершения приложения, включая работу в трее.
+        using var running = new Mutex(false, @"Local\KeeneticManager.Desktop.Running");
         Activation = activation;
         return Run(args);
     }

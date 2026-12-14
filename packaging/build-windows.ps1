@@ -1,6 +1,19 @@
 #requires -Version 7.2
+param([switch]$Installer, [string]$Compiler)
 $ErrorActionPreference = 'Stop'
 if (!$IsWindows) { throw 'Для проверки пакета нужна Windows x64.' }
+if ($Installer) {
+    if (!$Compiler) {
+        $Compiler = @(
+            (Get-Command ISCC.exe -CommandType Application -ErrorAction SilentlyContinue).Source
+            "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+        ) | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -First 1
+    }
+    if (!$Compiler -or !(Test-Path -LiteralPath $Compiler -PathType Leaf)) {
+        throw 'Установите Inno Setup 6 или передайте путь к ISCC.exe через -Compiler.'
+    }
+}
 $root = Split-Path $PSScriptRoot -Parent
 $project = Join-Path $root 'src/KeeneticManager.Desktop/KeeneticManager.Desktop.csproj'
 $version = ([xml](Get-Content -LiteralPath $project -Raw)).Project.PropertyGroup.Version
@@ -57,6 +70,17 @@ foreach ($file in Get-ChildItem -LiteralPath $publish -Recurse -File) {
 $process = Start-Process -FilePath (Join-Path $verified $entry) -WorkingDirectory $verified -ArgumentList '--check-startup' -PassThru -WindowStyle Hidden
 if (!$process.WaitForExit(45000) -or $process.ExitCode -ne 0) { throw 'Проверка запуска из архива не пройдена.' }
 [void][IO.Directory]::CreateDirectory($output)
+if ($Installer) {
+    & $Compiler /Qp "/DAppVersion=$version" "/DPayload=$verified" "/O$work" (Join-Path $PSScriptRoot 'windows.iss')
+    if ($LASTEXITCODE) { throw 'Не удалось собрать установщик Windows.' }
+    $setup = "$name-setup.exe"
+    $destination = Join-Path $output $setup
+    [IO.File]::Move((Join-Path $work $setup), $destination, $true)
+    $checksum = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash.ToLowerInvariant()
+    "$checksum  $setup" | Set-Content -LiteralPath "$destination.sha256" -Encoding ascii
+    Write-Output $destination
+    Write-Output $checksum
+}
 $target = Join-Path $output "$name.zip"
 [IO.File]::Move($archive, $target, $true)
 $hash = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant()
