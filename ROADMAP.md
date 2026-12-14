@@ -2,6 +2,8 @@
 
 **English** · [Русский](ROADMAP.ru.md)
 
+**Shared route test, 14 December 2026.** On an Ultra (NC-1812) over PPPoE, two temporary /30 ranges were saved as one /29 with a KM2 comment. Both assignments survived reconnection. Disabling the first service left only the second /30. After cleanup, the running and startup configurations and the active table matched the original state. Applying and verifying each plan took 5.6 to 7.6 seconds. Reboot and VPN failure were not tested.
+
 **Duplicate route test, 14 December 2026.** Ultra (NC-1812), firmware `5.02.C.1.0-1`. Adding the same temporary IPv4 route over PPPoE twice with no extra options produced one running configuration entry and one active route. One removal cleared the entry. The startup configuration remained unchanged. This test could not establish whether one of two existing copies can be removed independently, so duplicate handling remains read-only.
 
 The table covers all eleven sections in the UI design. The desktop column describes the application available from source. Router writes have simulator coverage. Hardware verification is a separate milestone.

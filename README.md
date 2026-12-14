@@ -56,7 +56,7 @@ To reduce the route count, stage service additions on one interface. Return to *
 
 For adjacent and nested networks, a checksummed `!KM2:` comment records the original ranges. The app keeps rules separate if the map would exceed 96 characters. Group routes by service and enter a full IPv4 address to see who owns that part of the network. To disable a service, start with an empty plan. The app restores the remaining ranges from the comment without downloading the catalog again.
 
-The app checks new paths and comments before retiring the original rules. A mismatch stops processing without automatically reverting commands already sent. Read the device configuration again before continuing. Writes and splitting have been tested on a simulator.
+The app checks new paths and comments before retiring the original rules. A mismatch stops processing without automatically reverting commands already sent. Read the device configuration again before continuing. Saving, reconnecting and splitting after disabling one service were verified on an Ultra (NC-1812) over PPPoE. A reboot test is still pending.
 
 Assignments are stored in router comments such as `!KM:Google+Telegram`. To change owners, the plan removes the old rule and adds it back with the updated comment. The route may be briefly absent between those commands. Removing the last owner removes the rule. Manually configured routes that cover the service are preserved when disabling it. For older comments such as `!Google`, load the list and choose **Assign matching routes**, then review the proposed assignments. If several services need the same network, add them before disabling the first.
 

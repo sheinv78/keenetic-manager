@@ -139,7 +139,8 @@ public sealed partial class RouterClient
             deadline.CancelAfter(timeout);
             bool MatchesResult(string config) => draft.Import is { } wg
                 ? wg.VerifyAndRemoveInterface(config) is { } rest && expected.Matches(rest) : expected.Matches(config);
-            if (!new ConfigurationState(draft.Baseline).Matches(await DownloadStartupAsync(deadline.Token)) ||
+            var original = new ConfigurationState(draft.Baseline);
+            if (!original.Matches(await DownloadStartupAsync(deadline.Token)) ||
                 !MatchesResult(await ReadRunningAsync(deadline.Token)))
                 throw Changed();
             if (merge != null) await VerifyMergedPathAsync(merge, expectedPaths!, deadline.Token);
@@ -147,15 +148,20 @@ public sealed partial class RouterClient
             const string save = "system configuration save";
             executing?.Invoke(save);
             await ExecuteAsync(save, deadline.Token);
-            for (int attempt = 0; attempt < 8; attempt++)
+            // После подтверждения команды Keenetic ещё несколько секунд может отдавать прежний startup-config.
+            deadline.CancelAfter(timeout);
+            const int maxAttempts = 24;
+            for (int attempt = 1; attempt <= maxAttempts; attempt++)
             {
                 var saved = await DownloadStartupAsync(deadline.Token);
-                if (MatchesResult(saved) && MatchesResult(await ReadRunningAsync(deadline.Token)))
+                if (MatchesResult(saved))
                 {
+                    if (!MatchesResult(await ReadRunningAsync(deadline.Token))) throw Changed();
                     if (cleanup != null || rebuild != null) VerifyPaths(expectedPaths!, await ReadActiveRoutesAsync(deadline.Token));
                     return saved;
                 }
-                await Task.Delay(350, deadline.Token);
+                if (!original.Matches(saved)) throw Changed();
+                if (attempt < maxAttempts) await Task.Delay(500, deadline.Token);
             }
             throw Changed();
         }

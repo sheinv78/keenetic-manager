@@ -130,6 +130,32 @@ public class ServiceAggregationTests
         Assert.Equal(Pair, device.Saved);
     }
 
+    [Fact]
+    public async Task Delayed_startup_snapshot_is_retried_without_repeating_the_save()
+    {
+        var device = new Device("delayed");
+        using var client = new RouterClient(Address, device);
+        var draft = new RouteDraft(Address, Pair);
+        draft.StageServiceOptimization("VPN", [Active(Left), Active(Right)]);
+        var saved = await client.ApplyRoutesAsync(draft, null, default);
+        Assert.Contains("!KM2:", saved);
+        Assert.Equal(9, device.ReadsAfterSave);
+        Assert.Single(device.Commands, command => command == Save);
+    }
+
+    [Fact]
+    public async Task Concurrent_edit_after_save_stops_verification_immediately()
+    {
+        var device = new Device("concurrent");
+        using var client = new RouterClient(Address, device);
+        var draft = new RouteDraft(Address, Pair);
+        draft.StageServiceOptimization("VPN", [Active(Left), Active(Right)]);
+        var error = await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(draft, null, default));
+        Assert.Equal(RouterError.StateMismatch, error.Kind);
+        Assert.Equal(1, device.ReadsAfterSave);
+        Assert.Single(device.Commands, command => command == Save);
+    }
+
     [AvaloniaFact]
     public async Task Desktop_previews_before_writing_and_split_restores_the_other_route()
     {
@@ -168,6 +194,7 @@ public class ServiceAggregationTests
     private sealed class Device(string? fault = null) : HttpMessageHandler
     {
         private string running = Pair;
+        public int ReadsAfterSave { get; private set; }
         public string Saved { get; private set; } = Pair;
         public List<string> Commands { get; } = [];
 
@@ -177,7 +204,16 @@ public class ServiceAggregationTests
             switch (request.RequestUri!.AbsolutePath)
             {
                 case "/auth": break;
-                case "/ci/startup-config.txt": response.Content = new StringContent(Saved); break;
+                case "/ci/startup-config.txt":
+                    var snapshot = Saved;
+                    if (Commands.Contains(Save))
+                    {
+                        ReadsAfterSave++;
+                        if (fault == "delayed" && ReadsAfterSave <= 8) snapshot = Pair;
+                        if (fault == "concurrent") snapshot = Pair + "\nip route 203.0.113.0/24 VPN";
+                    }
+                    response.Content = new StringContent(snapshot);
+                    break;
                 case "/rci/show/running-config": response.Content = JsonContent.Create(new { message = running.Split('\n') }); break;
                 case "/rci/show/ip/route":
                     var routes = RouteReport.Read(new StringReader(running)).Routes;
