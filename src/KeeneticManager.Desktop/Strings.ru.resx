@@ -165,7 +165,7 @@
   <data name="PathFromCache"><value>Сохранённые маршруты</value></data>
   <data name="PathFromRule"><value>Только для сетей из правила сервиса</value></data>
   <data name="PathFromFile"><value>Оценка по файлу</value></data>
-  <data name="PathScope"><value>Доли рассчитаны по IPv4-адресам сервиса в основной таблице. Для отдельных устройств могут действовать другие правила.</value></data>
+  <data name="PathScope"><value>Доли IPv4-адресов из списка сервиса по основной таблице маршрутов.&#10;Объём трафика не измеряется. У устройств могут быть свои правила.</value></data>
   <data name="PathAddresses"><value>{0} адресов</value></data>
   <data name="AutomaticHint"><value>Без отдельного правила для сервиса. Ручные маршруты и правила других сервисов сохранятся.</value></data>
   <data name="AddServiceToPlan"><value>Добавить ещё сервис</value></data>

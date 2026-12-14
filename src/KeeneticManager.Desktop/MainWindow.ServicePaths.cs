@@ -78,6 +78,21 @@ public partial class MainWindow
         SetNetworkList(DirectNetworks, DirectNetworksTitle, DirectNetworksEmpty, "RouteDirect");
         ServiceNetworksStatus.IsVisible = !ServiceNetworkLists.IsVisible || PathFor(name).Unknown > 0;
         ServiceNetworksStatus.Text = T(ServiceNetworkLists.IsVisible ? "ServiceNetworksUnknown" : "PathUnknown");
+        ArrangeServiceNetworks();
+    }
+
+    private void ArrangeServiceNetworks()
+    {
+        if (!ServiceDetails.IsExpanded || !ServiceNetworkLists.IsVisible) return;
+
+        // Reserve the measured header, actions and any notices. A short list gives its spare room to the other.
+        var height = ServicesPage.Bounds.Size.Deflate(ServicePane.BorderThickness).Deflate(ServicePane.Padding).Height;
+        var vpn = TunnelNetworks.IsVisible ? TunnelNetworks.Bounds.Height : 0;
+        var direct = DirectNetworks.IsVisible ? DirectNetworks.Bounds.Height : 0;
+        var available = Math.Floor(height - ServiceDetailsContent.Bounds.Height + vpn + direct);
+        const double minimum = 104; // Keep four rows usable when the pane itself needs to scroll.
+        TunnelNetworks.MaxHeight = Math.Max(minimum, available - Math.Min(direct, Math.Ceiling(available / 2)));
+        DirectNetworks.MaxHeight = Math.Max(minimum, available - Math.Min(vpn, Math.Floor(available / 2)));
     }
 
     private void SetNetworkList(ListBox list, TextBlock title, TextBlock empty, string key)
@@ -128,10 +143,12 @@ public partial class MainWindow
             path.Unknown > 0 && path.Unknown < path.Total);
         if (ReadingPaths || path.Total == 0)
         {
+            ToolTip.SetTip(ServiceCurrent, null);
             ServiceCurrent.Text = ReadingPaths || coverageRead != null ? T("ServiceLoading") : T("PathUnknown");
             return;
         }
 
+        ToolTip.SetTip(ServiceCurrent, PathSource() + "\n" + T("PathScope"));
         var lines = new List<string>();
         if (path.Vpn > 0) lines.Add(T("PathTunnel") + " · " + Share(path.Vpn, path.Total));
         if (path.Direct > 0) lines.Add(T("RouteDirect") + " · " + Share(path.Direct, path.Total));

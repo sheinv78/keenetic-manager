@@ -165,7 +165,7 @@
   <data name="PathFromCache"><value>Cached routes</value></data>
   <data name="PathFromRule"><value>Only networks in the service rule</value></data>
   <data name="PathFromFile"><value>Estimate from file</value></data>
-  <data name="PathScope"><value>Shares are based on service IPv4 addresses in the main table. Individual devices may use other routing policies.</value></data>
+  <data name="PathScope"><value>Shares of IPv4 addresses in the service list based on the main routing table.&#10;Traffic volume is not measured. Devices may have their own routing policies.</value></data>
   <data name="PathAddresses"><value>{0} of addresses</value></data>
   <data name="AutomaticHint"><value>No separate rule for this service. Manual routes and other services’ rules stay in place.</value></data>
   <data name="AddServiceToPlan"><value>Add another service</value></data>

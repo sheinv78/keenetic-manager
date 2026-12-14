@@ -250,7 +250,7 @@
             <Border Name="ServicePane" Grid.Row="1" Background="White" BorderBrush="#CFDBD9" BorderThickness="1"
                     CornerRadius="10" Padding="18" VerticalAlignment="Top">
               <ScrollViewer Name="ServiceDetailsScroll" HorizontalScrollBarVisibility="Disabled">
-                <StackPanel Spacing="10">
+                <StackPanel Name="ServiceDetailsContent" Spacing="10">
                   <TextBlock Name="CatalogHeading" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap"/>
                   <StackPanel Name="ServicePathSummary" Spacing="5">
                     <TextBlock Name="ServiceCurrent" TextWrapping="Wrap" FontWeight="SemiBold"/>
@@ -291,10 +291,10 @@
                           </Style>
                         </StackPanel.Styles>
                         <TextBlock Name="TunnelNetworksTitle" FontWeight="SemiBold" Foreground="#00664C"/>
-                        <ListBox Name="TunnelNetworks" MaxHeight="150" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+                        <ListBox Name="TunnelNetworks" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
                         <TextBlock Name="TunnelNetworksEmpty" Foreground="#52666B"/>
                         <TextBlock Name="DirectNetworksTitle" FontWeight="SemiBold" Foreground="#285C9A"/>
-                        <ListBox Name="DirectNetworks" MaxHeight="150" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+                        <ListBox Name="DirectNetworks" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
                         <TextBlock Name="DirectNetworksEmpty" Foreground="#52666B"/>
                       </StackPanel>
                       <TextBlock Name="ServiceNetworksStatus" TextWrapping="Wrap" Foreground="#52666B"/>

@@ -862,6 +862,83 @@ public class ServiceTests
     }
 
     [AvaloniaFact]
+    public async Task Service_network_lists_share_available_height_and_give_unused_space_to_the_longer_list()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"service-size-{Guid.NewGuid():N}");
+        var ranges = string.Join('\n', Enumerable.Range(0, 160)
+            .Select(i => $"route add 10.0.{i}.0 mask 255.255.255.0 0.0.0.0"));
+        var catalog = TestCatalog.Create(name => name switch
+        {
+            "Google" => ranges,
+            "Telegram" => ranges.Replace("10.0.", "10.1."),
+            _ => ranges.Replace("10.0.", "10.2.")
+        });
+        var device = new ServiceApplyHandler(Baseline)
+        {
+            ActiveOverride = () => ActiveResponse("ip route default ISP\nip route 10.0.0.0/18 Wireguard0\nip route 10.1.0.0/24 Wireguard0")
+        };
+        var window = new MainWindow(path, address => new RouterClient(address, device),
+            downloadCatalog: _ => Task.FromResult(catalog));
+        T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+        void Click(string name) => Find<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var details = Find<Expander>("ServiceDetails");
+        var vpn = Find<ListBox>("TunnelNetworks");
+        var direct = Find<ListBox>("DirectNetworks");
+        var pane = Find<Border>("ServicePane");
+        var page = Find<ScrollViewer>("ServicesPage");
+        void Expand(string service)
+        {
+            Find<ListBox>("CatalogService").SelectedItem = service;
+            details.IsExpanded = true;
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+        }
+        void CheckFit()
+        {
+            var bottom = direct.TranslatePoint(new Point(0, direct.Bounds.Height), page)!.Value.Y;
+            Assert.InRange(page.Bounds.Height - pane.Bounds.Bottom, 0, 1);
+            Assert.InRange(page.Bounds.Height - bottom, 0, 55);
+            Assert.Equal(0, Find<ScrollViewer>("ServiceDetailsScroll").ScrollBarMaximum.Y);
+        }
+        window.Show();
+        try
+        {
+            Find<TextBox>("Address").Text = Address.ToString();
+            Find<TextBox>("Password").Text = "example";
+            Click("ConnectButton");
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, timeout.Token);
+            Click("ServicesPageButton");
+            Click("RefreshCatalog");
+            var filter = Find<ComboBox>("CoverageFilter");
+            while (!filter.IsVisible || !filter.IsEnabled) await Task.Delay(10, timeout.Token);
+            window.Width = 2100;
+            window.Height = 1311;
+            Expand("Google");
+            Assert.Equal(64, vpn.ItemCount);
+            Assert.Equal(96, direct.ItemCount);
+            CheckFit();
+            Assert.InRange(vpn.Bounds.Height, 350, page.Bounds.Height / 2);
+            Assert.InRange(Math.Abs(vpn.Bounds.Height - direct.Bounds.Height), 0, 1);
+            window.Height = 860;
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            CheckFit();
+            Assert.InRange(vpn.Bounds.Height, 110, 250);
+            window.Height = 1311;
+            Expand("Telegram");
+            Assert.Single(vpn.Items);
+            CheckFit();
+            Assert.True(direct.Bounds.Height > 700);
+            Expand("YouTube");
+            Assert.Empty(vpn.Items);
+            CheckFit();
+            Assert.True(direct.Bounds.Height > 700);
+        }
+        finally { window.Close(); File.Delete(path); File.Delete(path + ".updates.json"); }
+    }
+
+    [AvaloniaFact]
     public async Task Services_show_live_paths_even_without_an_assignment_and_drop_stale_paths_on_error()
     {
         var path = Path.Combine(Path.GetTempPath(), $"service-paths-{Guid.NewGuid():N}");

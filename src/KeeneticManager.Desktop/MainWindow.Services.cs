@@ -218,12 +218,14 @@ public partial class MainWindow
             CatalogHeader.DesiredSize.Height;
         var rows = Math.Floor((wide ? available : available - 260) / rowHeight);
         CatalogService.MaxHeight = Math.Max(wide ? 1 : 2, rows) * rowHeight;
+        ArrangeServiceNetworks();
     }
 
     private void InitializeServices()
     {
         InitializeProfileComparison();
         CompareCoverage.Click += async (_, _) => await CompareCoverageAsync();
+        ServiceDetailsContent.SizeChanged += (_, _) => ArrangeServiceNetworks();
         ServicesPage.SizeChanged += (_, _) => ArrangeServices();
         CatalogHeader.SizeChanged += (_, _) => ArrangeServices();
         CatalogService.SizeChanged += (_, args) =>
