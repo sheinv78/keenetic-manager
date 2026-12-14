@@ -12,7 +12,14 @@ public enum RouterError
     Timeout,
     StateMismatch,
     CommandFailed,
-    TunnelUnavailable
+    TunnelUnavailable,
+    TransferRestored,
+    ZonePreflight,
+    ZoneRestored,
+    ResolverUnsupported,
+    ResolverPreflight,
+    ResolverNoChanges,
+    ResolverRestored
 }
 
 public sealed class RouterException : Exception

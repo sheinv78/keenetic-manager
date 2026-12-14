@@ -30,7 +30,9 @@ public sealed class RouteChange
     internal string? ServiceParameters { get; }
     public IReadOnlyDictionary<string, string>? Sources { get; }
     public string? CatalogFingerprint => Sources?.Values.LastOrDefault();
+    public bool IsCommentOnly => Target == Route.Fields.Exit && ServiceParameters != null && Sources == null && !IsAddition;
     public string? RemoveCommand => IsAddition ? null : $"no ip route {Route.Network} {Route.Fields.Exit}";
+    public StaticRoute? Result => Replacement is { } value ? new StaticRoute(Route.Line, Route.Network, value, null) : null;
     internal string? Replacement => Target == null ? null : ServiceParameters ?? Target + Route.Parameters[Route.Fields.Exit.Length..];
     public string? AddCommand => Replacement == null ? null : $"ip route {Route.Network} {Replacement}";
 }
@@ -53,10 +55,14 @@ public sealed partial class RouteDraft
         rows = Report.Routes.ToDictionary(r => r.Line);
         existingNetworks = Report.Routes.Select(r => r.Network).ToHashSet();
         ambiguous = Report.Routes.GroupBy(r => r.Network).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
-        Interfaces = baseline.ReplaceLineEndings("\n").Split('\n').Where(l => l.StartsWith("interface ", StringComparison.Ordinal))
-            .Select(l => l[10..].Trim()).Where(IsInterface).Distinct().Order().ToArray();
+        var exits = ReadInterfaces(baseline, Report);
+        Interfaces = exits.Keys.Order().ToArray();
+        OutboundInterfaces = Interfaces.Where(name => exits[name].IsOutbound).ToArray();
+        InterfaceLabels = exits.ToDictionary(pair => pair.Key, pair => pair.Value.Label);
     }
 
+    public IReadOnlyList<string> OutboundInterfaces { get; }
+    public IReadOnlyDictionary<string, string> InterfaceLabels { get; }
     public Uri? Address { get; }
     public RouteReport Report { get; }
     internal string Baseline { get; }
@@ -75,12 +81,73 @@ public sealed partial class RouteDraft
         }
         return false;
     }
-    public IReadOnlyCollection<RouteChange> Changes => changes.Values;
+    public IReadOnlyCollection<RouteChange> Changes => Rebuild == null ? changes.Values : Rebuild.Steps;
     public WireGuardImport? Import { get; private set; }
-    public int PlanCount => changes.Count + (Import == null ? 0 : 1);
+    public RouteMerge? Merge { get; private set; }
+    public RouteCleanup? Cleanup { get; private set; }
+    public bool IsTunnelTransfer => changes.Values.FirstOrDefault()?.ProbeHost != null;
+    public bool HasExclusivePlan => Resolver != null || Zone != null || IsTunnelTransfer || Rebuild != null || Import != null || Merge != null || Cleanup != null;
+    public int PlanCount => Rebuild != null ? 1 : changes.Count + (Resolver == null && Zone == null && Import == null && Merge == null ? 0 : 1);
+
+    public bool StageCleanup(IReadOnlyCollection<int> lines, IReadOnlyList<ActiveRoute> active, bool includeParentLabels = false)
+    {
+        if (PlanCount != 0 || lines.Any(line => !rows.TryGetValue(line, out var route) || !CanStage(route, null)))
+            return false;
+        var preview = RouteCleanup.Simulate(Baseline, lines, active, includeParentLabels);
+        if (preview == null) return false;
+        foreach (var item in preview.Items)
+            changes.Add(item.Route.Line, new RouteChange(item.Route, null));
+        Cleanup = preview;
+        return true;
+    }
+
+    public void CancelCleanup()
+    {
+        if (Cleanup == null) return;
+        changes.Clear();
+        Cleanup = null;
+    }
+
+    public bool StageMerge(RouteMerge proposal, IReadOnlyList<ActiveRoute> active)
+    {
+        if (PlanCount != 0 || proposal.Reason != MergeReason.MergeCandidate || proposal.Policy != null ||
+            proposal.Metric == null || proposal.Gateway == null || proposal.Sources.Count < 2 ||
+            !Interfaces.Contains(proposal.Sources[0].Fields.Exit)) return false;
+
+        // Подтверждаем состав по исходному снимку. Действующие пути перечитываются перед записью.
+        var verified = AdjacentRouteReport.Read(new StringReader(Baseline), active).Rows
+            .SingleOrDefault(row => row.Network == proposal.Network && row.Reason == MergeReason.MergeCandidate);
+        if (verified == null || verified.Gateway != proposal.Gateway || verified.Metric != proposal.Metric ||
+            !verified.Sources.SequenceEqual(proposal.Sources)) return false;
+        Merge = verified with { Sources = Array.AsReadOnly(verified.Sources.ToArray()) };
+        return true;
+    }
+
+    public IReadOnlyList<RouteChange> MergeSteps => Merge == null ? [] : BuildMergeSteps(Merge);
+
+    internal static RouteChange[] BuildMergeSteps(RouteMerge merge)
+    {
+        var source = merge.Sources[0];
+        var combined = new StaticRoute(0, merge.Network, source.Parameters, null);
+        return [new RouteChange(combined, source.Fields.Exit, isAddition: true, serviceParameters: source.Parameters),
+            .. merge.Sources.Select(route => new RouteChange(route, null))];
+    }
     public void Undo(int line)
     {
-        if (line == 0) Import = null;
+        if (Rebuild != null)
+        {
+            if (line == 0) Rebuild = null;
+            return;
+        }
+        if (line == 0) { PreviousResolvers = []; DnsPlan = null; Zone = null; Import = null; Merge = null; }
+        else if (Cleanup != null && changes.ContainsKey(line))
+        {
+            var remaining = changes.Keys.Where(key => key != line).ToArray();
+            var preview = RouteCleanup.Simulate(Baseline, remaining, Cleanup.Active, true);
+            if (remaining.Length > 0 && preview == null) return;
+            changes.Remove(line);
+            Cleanup = preview;
+        }
         else
         {
             changes.Remove(line);
@@ -140,6 +207,9 @@ public sealed partial class RouteDraft
 
     public (int Count, string? Issue, string? Network) StageTunnelTransfer(string source, string target, bool includeManual, IPAddress probeHost)
     {
+        if (Cleanup != null) return (0, "VpnConflict", Cleanup.Items[0].Route.Network);
+        if (Rebuild != null) return (0, "VpnConflict", Rebuild.Target);
+        if (Merge != null) return (0, "VpnConflict", Merge.Network);
         if (Import != null) return (0, "WgSeparate", null);
         var tunnel = Tunnels.SingleOrDefault(t => t.Name == target);
         if (source == target || tunnel == null || !Tunnels.Any(t => t.Name == source)) return (0, "VpnSelect", null);
@@ -157,15 +227,32 @@ public sealed partial class RouteDraft
             if (!tunnel.Covers(network)) return (0, "VpnCoverage", route.Network);
             if (changes.ContainsKey(route.Line) || !CanStage(route, target)) return (0, "VpnConflict", route.Network);
         }
+        if (PlanCount != 0 || Report.Skipped != 0) return (0, "VpnSeparate", null);
         foreach (var route in selected)
             changes.Add(route.Line, new RouteChange(route, target, probeHost: probeHost));
         return (selected.Count, null, null);
     }
 
+    public bool CanComment(StaticRoute route) =>
+        !HasExclusivePlan && !changes.ContainsKey(route.Line) && CanStage(route, null) &&
+        route.Network != "0.0.0.0/0" && route.Fields.Comment.Length == 0 &&
+        route.Fields.Options is "" or "auto" or "auto reject" &&
+        route.Parameters == (route.Fields.Exit + " " + route.Fields.Options).TrimEnd();
+
+    public bool StageComment(StaticRoute route, string comment)
+    {
+        if (!CanComment(route) || comment.Length is 0 or > 96 || comment != comment.Trim() ||
+            comment.StartsWith(RouteFields.OwnerPrefix, StringComparison.OrdinalIgnoreCase) ||
+            !comment.All(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_' or '.' or '+' or '(' or ')'))
+            return false;
+        changes.Add(route.Line, new RouteChange(route, route.Fields.Exit, serviceParameters: route.Parameters + " !" + comment));
+        return true;
+    }
+
     public bool StageAddition(string destination, string target)
     {
         destination = destination.Trim();
-        if (Import != null || !Interfaces.Contains(target) || destination.Length == 0 || destination.Any(char.IsWhiteSpace))
+        if (HasExclusivePlan || !Interfaces.Contains(target) || destination.Length == 0 || destination.Any(char.IsWhiteSpace))
             return false;
         var parsed = RouteReport.Read(new StringReader($"ip route {destination} {target}")).Routes.SingleOrDefault();
         if (parsed == null || OverlapsSplit(parsed.Network) || existingNetworks.Contains(parsed.Network) || changes.Values.Any(c => c.Route.Network == parsed.Network))
@@ -177,7 +264,7 @@ public sealed partial class RouteDraft
 
     public bool CanStageComment(int line)
     {
-        if (Import != null || changes.ContainsKey(line) || !rows.TryGetValue(line, out var route) ||
+        if (HasExclusivePlan || changes.ContainsKey(line) || !rows.TryGetValue(line, out var route) ||
             OverlapsSplit(route.Network) || ambiguous.Contains(route.Network) || route.Network == "0.0.0.0/0" ||
             route.Fields.Comment.Length != 0) return false;
         if (Address == null ? !IsInterface(route.Fields.Exit) : !Interfaces.Contains(route.Fields.Exit)) return false;
@@ -195,7 +282,7 @@ public sealed partial class RouteDraft
 
     public bool StageMatchedComment(int line, ServiceProfile profile)
     {
-        if (!CanStageComment(line) || !ServiceProfile.Catalog.Contains(profile.Name)) return false;
+        if (!CanStageComment(line) || !profile.IsCatalog) return false;
         var route = rows[line];
         var network = IPNetwork.Parse(route.Network);
         ulong total = 1UL << (32 - network.PrefixLength);
@@ -213,9 +300,9 @@ public sealed partial class RouteDraft
 
     public bool Stage(IReadOnlyCollection<StaticRoute> selected, string? target)
     {
-        if (Import != null || selected.Count == 0 || target != null && !Interfaces.Contains(target))
+        if (HasExclusivePlan || selected.Count == 0 || target != null && !Interfaces.Contains(target))
             return false;
-        if (!selected.All(route => CanStage(route, target))) return false;
+        if (!selected.All(route => CanStage(route, target) && changes.GetValueOrDefault(route.Line)?.IsCommentOnly != true)) return false;
         foreach (var route in selected)
             changes[route.Line] = new RouteChange(route, target);
         return true;

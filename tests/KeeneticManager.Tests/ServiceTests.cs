@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
@@ -86,7 +87,7 @@ public class ServiceTests
                 await Task.Delay(10, timeout.Token);
             Click("ServicesPageButton");
             var inventory = window.FindControl<TextBlock>("SnapshotServicesText")!;
-            var names = window.FindControl<ComboBox>("CatalogService")!;
+            var names = window.FindControl<ListBox>("CatalogService")!;
             Assert.Contains("Microsoft · Wireguard0", inventory.Text);
             Assert.Contains("LinkedIn · Wireguard0", inventory.Text);
             Assert.DoesNotContain("Telegram", inventory.Text);
@@ -122,7 +123,7 @@ public class ServiceTests
             first.FindControl<TextBox>("CustomName")!.Text = "Work";
             first.FindControl<TextBox>("CustomNetworks")!.Text = "192.0.2.0/24";
             Click(first, "SaveCustomService");
-            Assert.Equal("Work", first.FindControl<ComboBox>("CatalogService")!.SelectedItem);
+            Assert.Equal("Work", first.FindControl<ListBox>("CatalogService")!.SelectedItem);
             first.Close();
             var window = new MainWindow(path, address => new RouterClient(address,
                 new SnapshotHandler(Baseline + "\nip route 192.0.2.0/24 Wireguard0 !KM:Google+Work")));
@@ -136,7 +137,7 @@ public class ServiceTests
                 while (!window.FindControl<Grid>("RoutesPage")!.IsVisible)
                     await Task.Delay(10, timeout.Token);
                 Click(window, "ServicesPageButton");
-                window.FindControl<ComboBox>("CatalogService")!.SelectedItem = "Work";
+                window.FindControl<ListBox>("CatalogService")!.SelectedItem = "Work";
                 Assert.True(window.FindControl<Button>("LoadService")!.IsEnabled);
                 window.FindControl<ComboBox>("ServiceExit")!.SelectedItem = "Wireguard0";
                 Assert.True(window.FindControl<Button>("DisableService")!.IsEnabled);
@@ -226,7 +227,7 @@ public class ServiceTests
     {
         var settings = Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt");
         var window = new MainWindow(settings, address => new RouterClient(address, new SnapshotHandler()),
-            downloadService: (name, _) => Task.FromResult(ServiceProfile.Parse(name, List)));
+            downloadCatalog: _ => Task.FromResult(TestCatalog.Create(List)));
         window.Show();
         try
         {
@@ -238,7 +239,7 @@ public class ServiceTests
             while (!window.FindControl<Grid>("RoutesPage")!.IsVisible)
                 await Task.Delay(10, timeout.Token);
             Click("ServicesPageButton");
-            Click("LoadService");
+            Click("RefreshCatalog");
             window.FindControl<ComboBox>("ServiceExit")!.SelectedItem = "Wireguard0";
             Assert.True(window.FindControl<Button>("StageService")!.IsEnabled);
             Click("StageService");
@@ -260,8 +261,7 @@ public class ServiceTests
         var router = new ServiceApplyHandler(config);
         var path = Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt");
         var window = new MainWindow(path, address => new RouterClient(address, router),
-            downloadService: (name, _) => Task.FromResult(ServiceProfile.Parse(name,
-                "route add 192.0.2.0 mask 255.255.255.0 0.0.0.0\nroute add 203.0.113.1 mask 255.255.255.255 0.0.0.0")));
+            downloadCatalog: _ => Task.FromResult(TestCatalog.Create("route add 192.0.2.0 mask 255.255.255.0 0.0.0.0\nroute add 203.0.113.1 mask 255.255.255.255 0.0.0.0")));
         void Click(string name) => window.FindControl<Button>(name)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         window.Show();
         try
@@ -280,10 +280,10 @@ public class ServiceTests
                 while (!window.FindControl<Grid>("RoutesPage")!.IsVisible) await Task.Delay(10, timeout.Token);
             }
             Click("ServicesPageButton");
+            await window.CheckUpdatesAsync(catalogOnly: true);
             foreach (var name in new[] { "Telegram", "Google" })
             {
-                window.FindControl<ComboBox>("CatalogService")!.SelectedItem = name;
-                Click("LoadService");
+                window.FindControl<ListBox>("CatalogService")!.SelectedItem = name;
                 window.FindControl<ComboBox>("ServiceExit")!.SelectedItem = "Wireguard0";
                 Click("AddComparisonProfile");
             }
@@ -360,6 +360,233 @@ public class ServiceTests
         Assert.Contains(manual, saved);
         Assert.Equal(new[] { "no ip route 192.0.2.0/24 Wireguard0", "ip route 192.0.2.0/24 Wireguard0 auto !KM:Calls",
             "no ip route 203.0.113.1/32 Wireguard0", "system configuration save" }, router.Commands);
+    }
+
+    [AvaloniaFact]
+    public async Task Tile_coverage_changes_only_after_router_save_and_clears_on_disconnect()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"coverage-{Guid.NewGuid():N}");
+        var router = new ServiceApplyHandler(Baseline);
+        var window = new MainWindow(path, address => new RouterClient(address, router),
+            downloadCatalog: _ => Task.FromResult(TestCatalog.Create(List)));
+        window.Show();
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            void Click(string name) => window.FindControl<Button>(name)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var filter = window.FindControl<ComboBox>("CoverageFilter")!;
+            var details = window.FindControl<TextBlock>("CoverageDetails")!;
+            window.FindControl<TextBox>("Address")!.Text = Address.ToString();
+            window.FindControl<TextBox>("Password")!.Text = "example";
+            Click("ConnectButton");
+            while (!window.FindControl<Grid>("RoutesPage")!.IsVisible) await Task.Delay(10, timeout.Token);
+            Click("ServicesPageButton");
+            Click("RefreshCatalog");
+            while (!filter.IsEnabled) await Task.Delay(10, timeout.Token);
+            Assert.Contains("257", details.Text);
+            window.FindControl<ComboBox>("ServiceExit")!.SelectedItem = "Wireguard0";
+            Click("StageService");
+            Click("ServicesPageButton");
+            while (!filter.IsEnabled) await Task.Delay(10, timeout.Token);
+            Assert.DoesNotContain("Wireguard0", details.Text);
+            Assert.Empty(router.Commands);
+            Click("PlanPageButton");
+            Click("ApplyPlanButton");
+            while (window.FindControl<ListBox>("PlanList")!.ItemCount != 0) await Task.Delay(10, timeout.Token);
+            Click("ServicesPageButton");
+            while (!filter.IsEnabled) await Task.Delay(10, timeout.Token);
+            Assert.Contains("Wireguard0", details.Text);
+            filter.SelectedIndex = 1;
+            Assert.Equal(3, window.FindControl<ListBox>("CatalogService")!.ItemCount);
+            Click("RouterPageButton");
+            Click("DisconnectButton");
+            Click("ServicesPageButton");
+            Assert.False(filter.IsVisible);
+            Assert.DoesNotContain("Wireguard0", details.Text);
+        }
+        finally
+        {
+            window.Close();
+            File.Delete(path);
+            File.Delete(path + ".updates.json");
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task Catalog_reflows_with_the_window_and_keeps_the_selected_service_visible()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"layout-{Guid.NewGuid():N}");
+        var profiles = Enumerable.Range(0, 142).Select(i => ServiceProfile.Parse($"RB.Site{i}", List)).ToArray();
+        var catalog = new RockBlackCatalog(new string('a', 40), DateTimeOffset.UnixEpoch, profiles);
+        var window = new MainWindow(path, address => new RouterClient(address,
+            new SnapshotHandler(Baseline + "\nip route 192.0.2.0/24 Wireguard0 !KM:RB.Site0")),
+            downloadCatalog: _ => Task.FromResult(catalog));
+        window.Show();
+        try
+        {
+            T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+            void Click(string name) => Find<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Find<TextBox>("Address").Text = Address.ToString();
+            Find<TextBox>("Password").Text = "example";
+            Click("ConnectButton");
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, timeout.Token);
+            Click("ServicesPageButton");
+            Click("RefreshCatalog");
+            while (!Find<ComboBox>("CoverageFilter").IsEnabled) await Task.Delay(10, timeout.Token);
+            Find<ComboBox>("ServiceExit").SelectedItem = "Wireguard0";
+            var page = Find<ScrollViewer>("ServicesPage");
+            var catalogPane = Find<Border>("CatalogPane");
+            var details = Find<Border>("ServicePane");
+            var tiles = Find<ListBox>("CatalogService");
+            foreach (var (width, height) in new[] { (2263, 1164), (1100, 700), (720, 440), (1366, 738) })
+            {
+                window.Width = width;
+                window.Height = height;
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                Assert.Equal("RB.Site0", tiles.SelectedItem);
+                Assert.Equal("Wireguard0", Find<ComboBox>("ServiceExit").SelectedItem);
+                Assert.True(details.Bounds.Right <= page.Bounds.Width);
+                Assert.True(tiles.ContainerFromIndex(1)!.Bounds.Y == tiles.ContainerFromIndex(0)!.Bounds.Y);
+                if (width == 720)
+                {
+                    Assert.True(details.Bounds.Top > catalogPane.Bounds.Bottom);
+                    Assert.True(page.ScrollBarMaximum.Y > 0);
+                    continue;
+                }
+                Assert.True(details.Bounds.Left > catalogPane.Bounds.Right);
+                Assert.Equal(0, page.ScrollBarMaximum.Y);
+                if (width == 2263)
+                {
+                    Assert.True(tiles.Bounds.Height >= 800);
+                    Assert.Equal(tiles.ContainerFromIndex(0)!.Bounds.Y, tiles.ContainerFromIndex(7)!.Bounds.Y);
+                }
+                foreach (var name in new[] { "CoverageDetails", "ServiceExit", "OptimizeServices" })
+                {
+                    var control = Find<Control>(name);
+                    var bottomRight = control.TranslatePoint(new Point(control.Bounds.Width, control.Bounds.Height), details)!.Value;
+                    Assert.True(bottomRight.X <= details.Bounds.Width - details.Padding.Right);
+                    Assert.True(bottomRight.Y <= details.Bounds.Height - details.Padding.Bottom);
+                }
+            }
+        }
+        finally
+        {
+            window.Close();
+            File.Delete(path);
+            File.Delete(path + ".updates.json");
+        }
+    }
+
+    [Fact]
+    public void Provider_connections_use_interface_settings_and_default_routes()
+    {
+        var draft = new RouteDraft(Address, """
+            interface Bridge0
+                security-level private
+                ip address 192.168.1.1 255.255.255.0
+            interface GigabitEthernet0
+                security-level public
+            interface GigabitEthernet1
+                security-level public
+                ip address dhcp
+            interface XGigabitEthernet0
+                rename ISP
+                ip global 1000
+            interface Ethernet2
+                rename Backup
+            ip route default 192.0.2.1 Backup
+            interface OpenVPN0
+                description "Office"
+            """);
+        Assert.Equal(["Ethernet2", "GigabitEthernet1", "OpenVPN0", "XGigabitEthernet0"], draft.OutboundInterfaces);
+        Assert.Equal("ISP (XGigabitEthernet0)", draft.InterfaceLabels["XGigabitEthernet0"]);
+        Assert.Equal("Office (OpenVPN0)", draft.InterfaceLabels["OpenVPN0"]);
+    }
+
+    [Theory]
+    [InlineData(@"VPN \xD0\xA0\xD0\xA4 #1", "VPN РФ #1")]
+    [InlineData(@"Office\x20\xF0\x9F\x8C\x90", "Office 🌐")]
+    [InlineData("Офис", "Офис")]
+    [InlineData(@"\xd0\xzz", @"\xd0\xzz")]
+    [InlineData(@"\xff\xfe", @"\xff\xfe")]
+    [InlineData(@"WAN\x0aVPN", @"WAN\x0aVPN")]
+    [InlineData(@"WAN\\x41", @"WAN\\x41")]
+    public void Escaped_names_are_decoded_only_in_display_labels(string raw, string expected)
+    {
+        var config = $"interface PPPoE0\n    rename \"{raw}\"\ninterface Wireguard1\n    description \"{raw}\"";
+        var draft = new RouteDraft(Address, config);
+        Assert.Equal($"{expected} (PPPoE0)", draft.InterfaceLabels["PPPoE0"]);
+        Assert.Equal($"{expected} (Wireguard1)", Assert.Single(draft.Tunnels).Label);
+        Assert.Equal(config, draft.Baseline);
+        Assert.False(draft.StageAddition("192.0.2.0/24", draft.InterfaceLabels["PPPoE0"]));
+        Assert.True(draft.StageAddition("192.0.2.0/24", "PPPoE0"));
+        Assert.Equal("ip route 192.0.2.0/24 PPPoE0", Assert.Single(draft.Changes).AddCommand);
+    }
+
+    [AvaloniaFact]
+    public async Task Exit_pickers_filter_independently_and_clear_hidden_selections()
+    {
+        const string config = """
+            interface Bridge0
+            interface GigabitEthernet0
+            interface GigabitEthernet1
+                description "Very long interface description that must stay within the width of the interface picker even when it contains many words"
+            interface PPPoE0
+                description "\xd0\xa0\xd0\xbe\xd1\x81\xd1\x82\xd0\xb5\xd0\xbb\xd0\xb5\xd0\xba\xd0\xbe\xd0\xbc"
+            interface WifiMaster0
+            interface WifiMaster1
+            interface Wireguard1
+                description "Work"
+                wireguard peer example
+                    description "Peer"
+            interface XGigabitEthernet0
+            """;
+        var settings = Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt");
+        var window = new MainWindow(settings, address => new RouterClient(address, new SnapshotHandler(config)));
+        window.Show();
+        try
+        {
+            window.FindControl<TextBox>("Address")!.Text = Address.ToString();
+            window.FindControl<TextBox>("Password")!.Text = "example";
+            window.FindControl<Button>("ConnectButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            while (!window.FindControl<Grid>("RoutesPage")!.IsVisible)
+                await Task.Delay(10, timeout.Token);
+            var routes = window.FindControl<ComboBox>("TargetExit")!;
+            var services = window.FindControl<ComboBox>("ServiceExit")!;
+            var allRoutes = window.FindControl<CheckBox>("ShowAllRouteExits")!;
+            var allServices = window.FindControl<CheckBox>("ShowAllServiceExits")!;
+            Assert.Equal(["PPPoE0", "Wireguard1"], routes.Items.Cast<string>());
+            foreach (var picker in new[] { routes, services, window.FindControl<ComboBox>("ZoneDirect")!,
+                window.FindControl<ComboBox>("DnsProvider")! })
+            {
+                var caption = Assert.IsType<TextBlock>(picker.ItemTemplate!.Build("PPPoE0"));
+                Assert.Equal("Ростелеком (PPPoE0)", caption.Text);
+                Assert.Equal(caption.Text, ToolTip.GetTip(caption));
+            }
+            Assert.Equal("Work (Wireguard1)", Assert.IsType<TextBlock>(routes.ItemTemplate!.Build("Wireguard1")).Text);
+            allRoutes.IsChecked = true;
+            Assert.Equal(8, routes.ItemCount);
+            var longLabel = Assert.IsType<TextBlock>(routes.ItemTemplate.Build("GigabitEthernet1"));
+            longLabel.Measure(Avalonia.Size.Infinity);
+            Assert.True(longLabel.DesiredSize.Width <= routes.MaxWidth);
+            Assert.Equal(2, longLabel.MaxLines);
+            Assert.EndsWith("(GigabitEthernet1)", Assert.IsType<string>(ToolTip.GetTip(longLabel)));
+            Assert.Equal(2, services.ItemCount);
+            routes.SelectedItem = "Bridge0";
+            services.SelectedItem = "Wireguard1";
+            allServices.IsChecked = true;
+            Assert.Equal("Wireguard1", services.SelectedItem);
+            services.SelectedItem = "GigabitEthernet0";
+            allRoutes.IsChecked = false;
+            Assert.Null(routes.SelectedItem);
+            Assert.Equal("GigabitEthernet0", services.SelectedItem);
+            allServices.IsChecked = false;
+            Assert.Null(services.SelectedItem);
+        }
+        finally { window.Close(); File.Delete(settings); }
     }
 
     private sealed class ServiceApplyHandler(string baseline) : HttpMessageHandler

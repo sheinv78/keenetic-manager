@@ -12,6 +12,40 @@ namespace KeeneticManager.Tests;
 public class RouteVirtualizationTests
 {
     [AvaloniaTheory]
+    [InlineData(2, "Повтор строки", 1100)]
+    [InlineData(2, "Повтор строки", 720)]
+    [InlineData(1, "Repeats line", 1100)]
+    [InlineData(1, "Repeats line", 720)]
+    public void Repeat_heading_fits_and_scrolls_with_the_route_rows(int language, string label, int width)
+    {
+        var settings = Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt");
+        var window = new MainWindow(settings);
+        window.Width = width;
+        window.Show();
+        try
+        {
+            window.FindControl<ComboBox>("Language")!.SelectedIndex = language;
+            window.FindControl<Button>("RoutesPageButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var table = window.FindControl<ItemsControl>("Routes")!;
+            table.ItemsSource = new[] { new StaticRoute(2, "192.0.2.1/32", "ISP", 1) };
+            window.UpdateLayout();
+            var title = window.FindControl<TextBlock>("RepeatTitle")!;
+            Assert.Equal(label, title.Text);
+            var horizontal = title.FindAncestorOfType<ScrollViewer>()!;
+            Assert.Equal(width == 720, horizontal.ScrollBarMaximum.X > 0);
+            Assert.True(title.Bounds.Width >= 100);
+            var repeat = table.GetVisualDescendants().OfType<TextBlock>().Single(cell => cell.Text == "1");
+            Assert.Equal(title.Bounds.Width, repeat.Bounds.Width);
+            Assert.Contains(horizontal, table.GetVisualAncestors());
+        }
+        finally
+        {
+            window.Close();
+            File.Delete(settings + ".language");
+        }
+    }
+
+    [AvaloniaTheory]
     [InlineData(0, "Routes")]
     [InlineData(1, "ActiveRoutes")]
     [InlineData(2, "AnalysisRows")]

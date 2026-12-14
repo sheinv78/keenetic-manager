@@ -9,6 +9,25 @@ namespace KeeneticManager.Tests;
 
 public class RouterClientTests
 {
+    [Theory]
+    [InlineData("system reboot")]
+    [InlineData("system configuration restore")]
+    [InlineData("system configuration save\nsystem reboot")]
+    [InlineData("ip route 192.0.2.0/24 VPN; system reboot")]
+    [InlineData("interface Wireguard0\r\nsystem reboot")]
+    public async Task Rejects_restart_and_chained_commands_before_transmission(string command)
+    {
+        var requests = 0;
+        using var client = new RouterClient(RouterAddress, new FakeHandler((_, _) =>
+        {
+            requests++;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
+        }));
+        var error = await Assert.ThrowsAsync<RouterException>(() => client.SendLiveCommandAsync(command, default));
+        Assert.Equal(RouterError.CommandFailed, error.Kind);
+        Assert.Equal(0, requests);
+    }
+
     private static readonly Uri RouterAddress = new("https://192.0.2.1:8443/");
 
     [Theory]
@@ -58,12 +77,7 @@ public class RouterClientTests
             {
                 using var connection = await listener.AcceptTcpClientAsync(timeout.Token);
                 await using var stream = connection.GetStream();
-                using var reader = new StreamReader(stream, Encoding.ASCII, leaveOpen: true);
-                var headers = new StringBuilder();
-                string? line;
-                while ((line = await reader.ReadLineAsync(timeout.Token)) is not null && line.Length != 0)
-                    headers.AppendLine(line);
-                requests.Add(headers.ToString());
+                requests.Add(await RouterHttpRequest.ReadHeadersAndDrainBodyAsync(stream, timeout.Token));
                 var response = i == 0
                     ? "HTTP/1.1 401 Unauthorized\r\nX-NDM-Realm: Keenetic\r\nX-NDM-Challenge: xyz\r\nSet-Cookie: unique-session=abc; Path=/; HttpOnly\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
                     : i == 1

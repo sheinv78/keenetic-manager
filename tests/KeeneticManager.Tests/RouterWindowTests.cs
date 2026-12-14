@@ -28,8 +28,7 @@ public class RouterWindowTests
             {
                 using var connection = await listener.AcceptTcpClientAsync(timeout.Token);
                 await using var stream = connection.GetStream();
-                using var reader = new StreamReader(stream, Encoding.ASCII, leaveOpen: true);
-                while (await reader.ReadLineAsync(timeout.Token) is { Length: > 0 }) { }
+                await RouterHttpRequest.ReadHeadersAndDrainBodyAsync(stream, timeout.Token);
                 if (i == 2)
                 {
                     var length = knownSize ? "Content-Length: 21\r\n" : "";

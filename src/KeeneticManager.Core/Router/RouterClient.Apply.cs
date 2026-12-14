@@ -15,12 +15,45 @@ public sealed partial class RouterClient
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         try
         {
-            var changes = draft.Changes.SelectMany(change => change.Steps()).ToArray();
+            var dnsPlan = draft.DnsPlan;
+            var resolver = dnsPlan?.Resolver;
+            var zone = draft.Zone;
+            var rebuild = draft.Rebuild;
+            var cleanup = draft.Cleanup;
+            var merge = draft.Merge;
+            List<ActiveRoute>? expectedPaths = null;
+            var changes = merge == null ? draft.Changes.SelectMany(change => change.Steps()).ToArray() : RouteDraft.BuildMergeSteps(merge);
             deadline.CancelAfter(timeout);
             var expected = new ConfigurationState(draft.Baseline);
             if (!expected.Matches(await DownloadStartupAsync(deadline.Token)) ||
                 !expected.Matches(await ReadRunningAsync(deadline.Token)))
                 throw Changed();
+
+            if (merge != null)
+            {
+                var active = await ReadActiveRoutesAsync(deadline.Token);
+                expectedPaths = PathsWithin(merge, active).ToList();
+                var report = AdjacentRouteReport.Read(new StringReader(draft.Baseline), active);
+                if (!report.Rows.Any(row => row.Reason == MergeReason.MergeCandidate && row.Network == merge.Network &&
+                    row.Gateway == merge.Gateway && row.Metric == merge.Metric && row.Sources.SequenceEqual(merge.Sources)))
+                    throw Changed();
+            }
+
+            if (rebuild != null)
+            {
+                var current = await ReadActiveRoutesAsync(deadline.Token);
+                VerifyPaths(rebuild.Active, current);
+                expectedPaths = current.ToList();
+            }
+
+            if (cleanup != null)
+            {
+                var active = await ReadActiveRoutesAsync(deadline.Token);
+                VerifyPaths(cleanup.Active, active);
+                var preview = RouteCleanup.Simulate(draft.Baseline, changes.Select(change => change.Route.Line).ToArray(), active, true);
+                if (preview == null || !preview.Items.SequenceEqual(cleanup.Items)) throw Changed();
+                expectedPaths = active.ToList();
+            }
 
             if (draft.Import is { } import)
             {
@@ -59,7 +92,26 @@ public sealed partial class RouterClient
                 if (!available) throw new RouterException(RouterError.TunnelUnavailable, "The target tunnel did not pass the preflight probe.");
             }
 
-            for (int i = 0; i < changes.Length; i++)
+            if (dnsPlan != null)
+            {
+                deadline.CancelAfter(Timeout.InfiniteTimeSpan);
+                deadline.Token.ThrowIfCancellationRequested();
+                await InstallResolverAsync(dnsPlan, draft.PreviousResolvers, expected, executing, token);
+            }
+            if (zone != null)
+            {
+                deadline.CancelAfter(Timeout.InfiniteTimeSpan);
+                deadline.Token.ThrowIfCancellationRequested();
+                await InstallZoneAsync(draft, zone, expected, executing, token);
+            }
+            var transfer = changes.Any(change => change.ProbeHost != null);
+            if (transfer)
+            {
+                deadline.CancelAfter(Timeout.InfiniteTimeSpan);
+                deadline.Token.ThrowIfCancellationRequested();
+                await TransferTunnelAsync(draft, changes, expected, executing, token);
+            }
+            for (int i = 0; !transfer && i < changes.Length; i++)
             {
                 var change = changes[i];
                 deadline.CancelAfter(timeout);
@@ -70,31 +122,76 @@ public sealed partial class RouterClient
                     executing?.Invoke(remove);
                     await ExecuteAsync(remove, deadline.Token);
                     expected.Remove(change.Route);
+                    expectedPaths?.RemoveAll(path => path.Network == change.Route.Network);
+                    if (cleanup != null)
+                    {
+                        if (!expected.Matches(await ReadRunningAsync(deadline.Token))) throw Changed();
+                        VerifyPaths(expectedPaths!, await ReadActiveRoutesAsync(deadline.Token));
+                    }
                 }
                 if (change.AddCommand is { } add)
                 {
                     executing?.Invoke(add);
                     await ExecuteAsync(add, deadline.Token);
                     expected.Add(change.Route.Network, change.Replacement!);
+                    if (merge != null)
+                    {
+                        if (!expected.Matches(await ReadRunningAsync(deadline.Token))) throw Changed();
+                        expectedPaths!.Add(new ActiveRoute(merge.Network, merge.Sources[0].Fields.Exit, merge.Gateway!, merge.Metric));
+                        await VerifyMergedPathAsync(merge, expectedPaths, deadline.Token);
+                    }
                 }
-                if ((i + 1) % 16 == 0 && i + 1 < changes.Length && !expected.Matches(await ReadRunningAsync(deadline.Token)))
+                if (rebuild != null)
+                {
+                    // Не удаляем исходные правила, пока не подтверждены новое покрытие и точная подпись.
+                    if (!expected.Matches(await ReadRunningAsync(deadline.Token))) throw Changed();
+                    var active = await ReadActiveRoutesAsync(deadline.Token);
+                    if (change.AddCommand != null)
+                    {
+                        var network = change.Route.Network;
+                        var paths = active.Where(path => path.Network == network).ToArray();
+                        if (paths.Length != 1 || paths[0].Exit != rebuild.Target || paths[0].Metric == null ||
+                            rebuild.ExpectedPaths.TryGetValue(network, out var prior) && prior != paths[0])
+                            throw Changed();
+                        expectedPaths!.Add(paths[0]);
+                    }
+                    VerifyPaths(expectedPaths!, active);
+                }
+                if (rebuild == null && cleanup == null && (i + 1) % 16 == 0 && i + 1 < changes.Length && !expected.Matches(await ReadRunningAsync(deadline.Token)))
                     throw Changed();
             }
             deadline.CancelAfter(timeout);
-            bool MatchesResult(string config) => draft.Import is { } wg
+            bool MatchesResult(string config) => dnsPlan != null ? dnsPlan.Matches(config, dnsPlan.Steps.Count, expected) :
+                zone != null ? ZoneState(zone, config, expected) == 2 :
+                draft.Import is { } wg
                 ? wg.VerifyAndRemoveInterface(config) is { } rest && expected.Matches(rest) : expected.Matches(config);
-            if (!new ConfigurationState(draft.Baseline).Matches(await DownloadStartupAsync(deadline.Token)) ||
-                !MatchesResult(await ReadRunningAsync(deadline.Token)))
+            var original = new ConfigurationState(draft.Baseline);
+            if (!transfer && resolver == null && zone == null && (!original.Matches(await DownloadStartupAsync(deadline.Token)) ||
+                !MatchesResult(await ReadRunningAsync(deadline.Token))))
                 throw Changed();
+            if (merge != null) await VerifyMergedPathAsync(merge, expectedPaths!, deadline.Token);
+            if (cleanup != null || rebuild != null) VerifyPaths(expectedPaths!, await ReadActiveRoutesAsync(deadline.Token));
             const string save = "system configuration save";
             executing?.Invoke(save);
             await ExecuteAsync(save, deadline.Token);
-            for (int attempt = 0; attempt < 8; attempt++)
+            // После подтверждения команды Keenetic ещё несколько секунд может отдавать прежний startup-config.
+            deadline.CancelAfter(timeout);
+            const int maxAttempts = 24;
+            for (int attempt = 1; attempt <= maxAttempts; attempt++)
             {
                 var saved = await DownloadStartupAsync(deadline.Token);
-                if (MatchesResult(saved) && MatchesResult(await ReadRunningAsync(deadline.Token)))
+                if (MatchesResult(saved))
+                {
+                    if (!MatchesResult(await ReadRunningAsync(deadline.Token))) throw Changed();
+                    if (dnsPlan != null && !dnsPlan.Accepts(await ReadProxyAsync(dnsPlan.Resolvers, deadline.Token)))
+                        throw Changed();
+                    if (zone != null && !await zone.VerifyAsync(draft, this, true, deadline.Token)) throw Changed();
+                    if (transfer) VerifyTransferPaths(changes, await ReadActiveRoutesAsync(deadline.Token));
+                    if (cleanup != null || rebuild != null) VerifyPaths(expectedPaths!, await ReadActiveRoutesAsync(deadline.Token));
                     return saved;
-                await Task.Delay(350, deadline.Token);
+                }
+                if (!original.Matches(saved)) throw Changed();
+                if (attempt < maxAttempts) await Task.Delay(500, deadline.Token);
             }
             throw Changed();
         }
@@ -121,23 +218,53 @@ public sealed partial class RouterClient
             !result.RootElement.TryGetProperty("message", out var lines) || lines.ValueKind != JsonValueKind.Array ||
             lines.GetArrayLength() == 0 || lines.EnumerateArray().Any(l => l.ValueKind != JsonValueKind.String))
             throw new RouterException(RouterError.UnsupportedProtocol, "Cannot verify the running configuration.");
-        return string.Join('\n', lines.EnumerateArray().Select(l => l.GetString()));
+        return string.Join('\n', lines.EnumerateArray().Select(RouterText.ReadString));
     }
 
-    private async Task ExecuteAsync(string command, CancellationToken token)
+    private static IEnumerable<ActiveRoute> PathsWithin(RouteMerge merge, IReadOnlyList<ActiveRoute> active)
     {
-        using var response = await client.PostAsJsonAsync(new Uri(baseAddress, "/rci/"), new { parse = command }, token);
+        var target = System.Net.IPNetwork.Parse(merge.Network);
+        foreach (var path in active)
+        {
+            var network = System.Net.IPNetwork.Parse(path.Network);
+            if (network.PrefixLength >= target.PrefixLength && target.Contains(network.BaseAddress))
+                yield return path;
+        }
+    }
+
+    private async Task VerifyMergedPathAsync(RouteMerge merge, List<ActiveRoute> expected, CancellationToken token)
+    {
+        // Проверяем также более узкие исключения и появление промежуточных маршрутов.
+        var active = await ReadActiveRoutesAsync(token);
+        VerifyPaths(expected, PathsWithin(merge, active));
+    }
+
+    private static void VerifyPaths(IEnumerable<ActiveRoute> expected, IEnumerable<ActiveRoute> actual)
+    {
+        var remaining = expected.GroupBy(path => path).ToDictionary(group => group.Key, group => group.Count());
+        foreach (var path in actual)
+        {
+            if (!remaining.TryGetValue(path, out int count)) throw Changed();
+            if (count == 1) remaining.Remove(path);
+            else remaining[path] = count - 1;
+        }
+        if (remaining.Count != 0) throw Changed();
+    }
+
+    private async Task ExecuteAsync(string command, CancellationToken token, ResolverPlan? plan = null)
+    {
+        using var response = await SendLiveCommandAsync(command, token, plan);
         EnsureSuccess(response);
         using var result = await response.Content.ReadFromJsonAsync<JsonDocument>(token);
         if (result?.RootElement.ValueKind != JsonValueKind.Object ||
             !result.RootElement.TryGetProperty("parse", out var parse) || parse.ValueKind != JsonValueKind.Object ||
             !parse.TryGetProperty("status", out var status) || status.ValueKind != JsonValueKind.Array ||
             status.GetArrayLength() == 0 || status.EnumerateArray().Any(item => item.ValueKind != JsonValueKind.Object ||
-                !item.TryGetProperty("status", out var kind) || kind.ValueKind != JsonValueKind.String || kind.GetString() != "message"))
+                !item.TryGetProperty("status", out var kind) || kind.ValueKind != JsonValueKind.String || RouterText.ReadString(kind) != "message"))
             throw new RouterException(RouterError.CommandFailed, "The router did not confirm the command.");
     }
 
-    private sealed class ConfigurationState
+    internal sealed class ConfigurationState
     {
         private readonly List<string> other = [];
         private readonly Dictionary<(string Network, string Parameters), int> routes = [];
@@ -153,6 +280,50 @@ public sealed partial class RouterClient
                     Add(route.Network, route.Parameters);
                 else if (!string.IsNullOrWhiteSpace(line) && !line.StartsWith('!'))
                     other.Add(line.TrimEnd());
+            }
+        }
+
+        // В startup-config ссылки могут использовать rename, а в running-config — имя интерфейса.
+        private static IEnumerable<string> ResolveInterfaces(List<string> lines)
+        {
+            var interfaces = lines.Where(line => line.StartsWith("interface ", StringComparison.Ordinal))
+                .Select(line => line[10..]).ToHashSet(StringComparer.Ordinal);
+            var aliases = new Dictionary<string, string?>(StringComparer.Ordinal);
+            for (int i = 0; i < lines.Count; i++)
+            {
+                if (!lines[i].StartsWith("interface ", StringComparison.Ordinal)) continue;
+                var id = lines[i][10..];
+                var names = new List<string>();
+                for (int j = i + 1; j < lines.Count && lines[j].StartsWith(' '); j++)
+                    if (lines[j].StartsWith("    rename ", StringComparison.Ordinal))
+                        names.Add(lines[j][11..]);
+                foreach (var name in names)
+                    if (names.Count != 1 || name.Any(char.IsWhiteSpace) || id.Any(char.IsWhiteSpace) ||
+                        interfaces.Contains(name) || !aliases.TryAdd(name, id))
+                        aliases[name] = null;
+            }
+
+            string section = "";
+            foreach (var line in lines)
+            {
+                if (!line.StartsWith(' ')) section = line;
+                var prefix = line switch
+                {
+                    _ when line.StartsWith("ip nat ", StringComparison.Ordinal) => "ip nat ",
+                    _ when line.StartsWith("upnp lan ", StringComparison.Ordinal) => "upnp lan ",
+                    _ when section.StartsWith("interface Bridge", StringComparison.Ordinal) => "    include ",
+                    _ when section.StartsWith("ip dhcp pool ", StringComparison.Ordinal) ||
+                           section.StartsWith("mws wlan ", StringComparison.Ordinal) => "    bind ",
+                    _ when section == "ip hotspot" => "    policy ",
+                    _ => ""
+                };
+                var suffix = prefix == "    policy " ? " permit" : "";
+                if (prefix.Length > 0 && line.StartsWith(prefix, StringComparison.Ordinal) &&
+                    line.EndsWith(suffix, StringComparison.Ordinal) && line.Length > prefix.Length + suffix.Length &&
+                    aliases.TryGetValue(line[prefix.Length..^suffix.Length], out var resolved) && resolved != null)
+                    yield return prefix + resolved + suffix;
+                else
+                    yield return line;
             }
         }
 
@@ -172,8 +343,13 @@ public sealed partial class RouterClient
         public bool Matches(string text)
         {
             var actual = new ConfigurationState(text);
-            return other.SequenceEqual(actual.other) && routes.Count == actual.routes.Count &&
+            return (other.SequenceEqual(actual.other) ||
+                        ResolveInterfaces(other).SequenceEqual(ResolveInterfaces(actual.other))) &&
+                    routes.Count == actual.routes.Count &&
                 routes.All(entry => actual.routes.GetValueOrDefault(entry.Key) == entry.Value);
         }
+
+        internal string DnsFingerprint(Uri address) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            Encoding.UTF8.GetBytes(address.AbsoluteUri + "\n" + string.Join('\n', other))));
     }
 }

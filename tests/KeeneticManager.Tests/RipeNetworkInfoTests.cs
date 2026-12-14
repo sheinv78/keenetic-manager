@@ -38,8 +38,7 @@ public class RipeNetworkInfoTests
     {
         var calls = new List<string>();
         var window = new MainWindow(Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt"),
-            downloadService: (name, _) => Task.FromResult(ServiceProfile.Parse(name,
-                "route add 8.8.8.0 mask 255.255.255.0 0.0.0.0")),
+            downloadCatalog: _ => Task.FromResult(TestCatalog.Create("route add 8.8.8.0 mask 255.255.255.0 0.0.0.0")),
             lookupNetwork: (network, _) =>
             {
                 calls.Add(network.ToString());
@@ -54,7 +53,7 @@ public class RipeNetworkInfoTests
                 "ip route 1.1.1.0/24 ISP\nip route 192.168.1.0/24 ISP\nip route 8.8.8.0/24 ISP\nip route 9.9.9.0/24 ISP !Manual"));
             await window.ReadConfigurationAsync("example.txt", config);
             await window.AnalyzeRoutesAsync();
-            var items = window.FindControl<ItemsControl>("AnalysisRows")!;
+            var items = window.FindControl<ItemsControl>("DetailedAnalysisRows")!;
             RouteAnalysisRow Row(int i) => (RouteAnalysisRow)items.Items[i]!;
             Assert.False(Row(0).CanLookup);
             await window.MatchRoutesAsync();

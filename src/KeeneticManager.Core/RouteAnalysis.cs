@@ -15,80 +15,111 @@ public sealed record RouteAnalysisEntry(
     int Line, string Command, string Network, string Policy, string Exit, int? Metric,
     RouteFindingKind Kind, int? RelatedLine, bool HasComment);
 
-public sealed record RouteAnalysis(IReadOnlyList<RouteAnalysisEntry> Entries, int Skipped)
-{
-    private sealed record ScopeFirst(RouteAnalysisEntry Entry, bool MetricOnly);
+public enum RouteReason { Original, ExactDuplicate, DifferentComment, PossibleBackup, DifferentPolicy, CompareOptions }
 
-    // This is a diagnostic only: a difference in metrics can suggest a backup,
-    // but configuration alone does not establish whether either route is active.
-    public static RouteAnalysis Read(TextReader reader)
+public sealed record RouteFinding(StaticRoute Route, string Source, string? Policy, int? Metric, RouteReason Reason, int ReferenceLine);
+
+public sealed record RouteAnalysis(IReadOnlyList<RouteFinding> Findings, IReadOnlyList<RouteAnalysisEntry> Entries, int Skipped)
+{
+    internal sealed record Entry(StaticRoute Route, string Source, string? Policy, int? Metric);
+
+    internal static (List<Entry> Entries, int Skipped) ReadEntries(TextReader reader)
     {
-        var entries = new List<RouteAnalysisEntry>();
-        var byNetwork = new Dictionary<string, RouteAnalysisEntry>();
-        var byScope = new Dictionary<(string Network, string Policy), ScopeFirst>();
-        var exact = new Dictionary<(string Network, string Policy, string Parameters), RouteAnalysisEntry>();
+        var entries = new List<Entry>();
         string? policy = null;
-        int? policyIndent = null;
-        int lineNumber = 0, skipped = 0;
-        while (reader.ReadLine() is { } line)
+        int? childIndent = null;
+        int line = 0, skipped = 0;
+        while (reader.ReadLine() is { } source)
         {
-            lineNumber++;
-            var trimmed = line.TrimStart();
-            if (trimmed.Length == 0)
-                continue;
-            int indent = line.Length - trimmed.Length;
-            if (trimmed.StartsWith('!') || trimmed.StartsWith('#'))
-            {
-                if (indent == 0 && trimmed.TrimEnd() == "!")
-                {
-                    policy = null;
-                    policyIndent = null;
-                }
-                continue;
-            }
-            var words = trimmed.Split((char[]?)null, 4, StringSplitOptions.RemoveEmptyEntries);
+            line++;
+            var command = source.TrimStart();
+            if (command.Length == 0) continue;
+            var indent = source.Length - command.Length;
+            if (command.StartsWith('#') || command.StartsWith('!') && command.TrimEnd() != "!") continue;
             if (indent == 0)
             {
-                policy = words.Length == 3 && words[0] == "ip" && words[1] == "policy" ? words[2] : null;
-                policyIndent = null;
+                policy = command.StartsWith("ip policy ", StringComparison.Ordinal) ? command[10..].Trim() : null;
+                childIndent = null;
             }
-            else if (policy is not null && policyIndent is null)
-                policyIndent = indent;
+            else if (!command.StartsWith('!'))
+                childIndent ??= indent;
 
-            if (words.Length < 2 || words[1] != "route" || words[0] is not ("ip" or "ipv6"))
-                continue;
+            if (!command.StartsWith("ip", StringComparison.Ordinal)) continue;
+            var words = command.Split((char[]?)null, 4, StringSplitOptions.RemoveEmptyEntries);
+            if (words.Length < 2 || words[1] != "route" || words[0] is not ("ip" or "ipv6")) continue;
             if (words[0] != "ip" || words.Length < 4 ||
-                (indent > 0 && (policy is null || indent != policyIndent)) ||
+                (indent > 0 && (string.IsNullOrEmpty(policy) || childIndent != indent)) ||
                 !RouteReport.TryReadDestination(words[2], words[3], out var network, out var parameters))
             {
                 skipped++;
                 continue;
             }
-
-            string scope = indent == 0 ? "" : policy!;
-            var fields = RouteFields.Read(parameters);
-            int? metric = ReadMetric(fields.Options);
-            bool metricOnly = metric.HasValue && IsMetricOnly(fields.Options);
-            RouteFindingKind kind = RouteFindingKind.None;
-            RouteAnalysisEntry? related = null;
-            if (exact.TryGetValue((network, scope, parameters), out related))
-                kind = RouteFindingKind.ExactDuplicate;
-            else if (byScope.TryGetValue((network, scope), out var firstInScope))
+            var route = new StaticRoute(line, network, parameters, null);
+            if (route.Fields.Exit.Length == 0)
             {
-                related = firstInScope.Entry;
-                kind = fields.Exit != related.Exit && metricOnly && firstInScope.MetricOnly && metric != related.Metric
-                    ? RouteFindingKind.PossibleBackup : RouteFindingKind.Conflict;
+                skipped++;
+                continue;
             }
-            else if (byNetwork.TryGetValue(network, out related))
-                kind = RouteFindingKind.DifferentPolicy;
-
-            var entry = new RouteAnalysisEntry(lineNumber, line, network, scope, fields.Exit, metric, kind, related?.Line, fields.Comment.Length > 0);
-            entries.Add(entry);
-            byNetwork.TryAdd(network, entry);
-            byScope.TryAdd((network, scope), new ScopeFirst(entry, metricOnly));
-            exact.TryAdd((network, scope, parameters), entry);
+            entries.Add(new(route, source, policy, ReadMetric(route.Fields.Options)));
         }
-        return new RouteAnalysis(entries, skipped);
+
+        return (entries, skipped);
+    }
+
+    public static RouteAnalysis Read(TextReader reader)
+    {
+        var (entries, skipped) = ReadEntries(reader);
+        var findings = new List<RouteFinding>();
+        foreach (var prefix in entries.GroupBy(e => e.Route.Network))
+        {
+            if (prefix.Count() < 2) continue;
+            var first = prefix.First();
+            foreach (var table in prefix.GroupBy(e => e.Policy))
+            {
+                // Without comparable metrics, keep the first route as the reference for review.
+                var comparable = table.All(e => e.Metric.HasValue);
+                var preferred = comparable ? table.MinBy(e => e.Metric)! : table.First();
+                var exact = new Dictionary<string, int>();
+                var paths = new Dictionary<(string Exit, string Options), StaticRoute>();
+                foreach (var entry in table)
+                {
+                    var route = entry.Route;
+                    var path = (route.Fields.Exit, route.Fields.Options);
+                    var reason = RouteReason.Original;
+                    int reference = route.Line;
+                    if (!exact.TryAdd(route.Parameters, route.Line))
+                        (reason, reference) = (RouteReason.ExactDuplicate, exact[route.Parameters]);
+                    else if (!paths.TryAdd(path, route))
+                        (reason, reference) = (route.Fields.Comment != paths[path].Fields.Comment
+                            ? RouteReason.DifferentComment : RouteReason.CompareOptions, paths[path].Line);
+                    else if (comparable && entry.Metric > preferred.Metric && route.Fields.Exit != preferred.Route.Fields.Exit)
+                        (reason, reference) = (RouteReason.PossibleBackup, preferred.Route.Line);
+                    else if (entry.Policy != first.Policy && entry == preferred)
+                        (reason, reference) = (RouteReason.DifferentPolicy, first.Route.Line);
+                    else if (entry != preferred)
+                        (reason, reference) = (RouteReason.CompareOptions, preferred.Route.Line);
+                    findings.Add(new(route, entry.Source.TrimStart(), entry.Policy, entry.Metric, reason, reference));
+                }
+            }
+        }
+        var byLine = findings.ToDictionary(finding => finding.Route.Line);
+        var rows = entries.Select(entry =>
+        {
+            var route = entry.Route;
+            var finding = byLine.GetValueOrDefault(route.Line);
+            var kind = finding?.Reason switch
+            {
+                null or RouteReason.Original => RouteFindingKind.None,
+                RouteReason.ExactDuplicate => RouteFindingKind.ExactDuplicate,
+                RouteReason.PossibleBackup => RouteFindingKind.PossibleBackup,
+                RouteReason.DifferentPolicy => RouteFindingKind.DifferentPolicy,
+                _ => RouteFindingKind.Conflict
+            };
+            return new RouteAnalysisEntry(route.Line, entry.Source, route.Network, entry.Policy ?? "",
+                route.Fields.Exit, entry.Metric, kind, kind == RouteFindingKind.None ? null : finding?.ReferenceLine,
+                route.Fields.Comment.Length > 0);
+        }).ToArray();
+        return new(findings, rows, skipped);
     }
 
     private static int? ReadMetric(string options)
@@ -97,18 +128,13 @@ public sealed record RouteAnalysis(IReadOnlyList<RouteAnalysisEntry> Entries, in
         int? metric = null;
         for (int i = 0; i < tokens.Length; i++)
         {
-            if (tokens[i] != "metric") continue;
-            if (metric.HasValue || i + 1 >= tokens.Length ||
-                !int.TryParse(tokens[++i], NumberStyles.None, CultureInfo.InvariantCulture, out var parsed))
+            if (tokens[i] == "auto") continue;
+            if (tokens[i] == "metric") i++;
+            if (metric != null || i == tokens.Length ||
+                !int.TryParse(tokens[i], NumberStyles.None, CultureInfo.InvariantCulture, out var value))
                 return null;
-            metric = parsed;
+            metric = value;
         }
         return metric;
-    }
-
-    private static bool IsMetricOnly(string options)
-    {
-        var tokens = options.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-        return tokens.Length == 2 && tokens[0] == "metric";
     }
 }

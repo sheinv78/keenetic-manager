@@ -35,7 +35,7 @@ public partial class MainWindow
         }
 
         var ordered = OrderRouteRows(rows, ActiveOrder.SelectedIndex, ActiveDescending.IsChecked == true,
-            row => row.Network, row => row.Exit);
+            row => row.Network, row => row.DisplayExit);
         if (ActiveGroup.SelectedIndex != 1)
         {
             ActiveRoutes.ItemsSource = ordered as IReadOnlyList<ActiveRoute> ?? ordered.ToArray();
@@ -44,9 +44,9 @@ public partial class MainWindow
 
         var groups = ordered.GroupBy(row => row.Exit, StringComparer.OrdinalIgnoreCase);
         var result = new List<object>(rows.Count);
-        foreach (var group in groups.OrderBy(group => group.Key, StringComparer.OrdinalIgnoreCase))
+        foreach (var group in groups.OrderBy(group => RouterText.ForDisplay(group.Key), StringComparer.OrdinalIgnoreCase))
         {
-            var label = group.Key.Length == 0 ? T("UnspecifiedInterface") : group.Key;
+            var label = group.Key.Length == 0 ? T("UnspecifiedInterface") : RouterText.ForDisplay(group.Key);
             result.Add(new RouteGroupHeading($"{label} · {group.Count()}", [], ""));
             result.AddRange(group);
         }

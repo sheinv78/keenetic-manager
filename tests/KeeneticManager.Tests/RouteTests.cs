@@ -3,8 +3,10 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using KeeneticManager.Core;
+using KeeneticManager.Core.Router;
 using KeeneticManager.Desktop;
 using Xunit;
 
@@ -53,6 +55,25 @@ public class RouteTests
     }
 
     [Fact]
+    public void Readable_text_cannot_change_service_ownership_or_construct_a_command()
+    {
+        const string config = """
+            interface ISP
+            interface VPN
+            ip route 192.0.2.0/24 ISP !\x4b\x4d:Demo
+            ip route 198.51.100.0/24 ISP !\x0aother
+            """;
+        var draft = new RouteDraft(new Uri("http://192.0.2.1"), config);
+        var route = draft.Report.Routes[0];
+        Assert.Equal("KM:Demo", route.Fields.DisplayComment);
+        Assert.Empty(ServiceOwnership.Read(route));
+        Assert.False(draft.Stage([route], "VPN"));
+        Assert.Equal(@"\x0aother", draft.Report.Routes[1].Fields.DisplayComment);
+        Assert.Equal(0, draft.PlanCount);
+        Assert.Equal(config, draft.Baseline);
+    }
+
+    [Fact]
     public void Invalid_destinations_are_reported()
     {
         var report = RouteReport.Read(new StringReader("ip route broken ISP\nip route 192.0.2.0/33 ISP"));
@@ -70,6 +91,63 @@ public class RouteTests
         var report = RouteReport.Read(new StringReader(config.ToString()));
         Assert.Equal(25001, report.Routes.Count);
         Assert.Equal(1, Assert.Single(report.Routes, r => r.FirstOccurrence.HasValue).FirstOccurrence);
+    }
+
+    [AvaloniaFact]
+    public async Task Escaped_route_text_is_readable_and_searchable_without_rewriting_the_snapshot()
+    {
+        const string home = @"\xd0\x94\xd0\xbe\xd0\xbc";
+        const string office = @"\xD0\x9E\xD1\x84\xD0\xB8\xD1\x81";
+        var config = $"ip route 192.0.2.0/24 {home} auto !{office}\nip route default ISP !обычный\n" +
+            $"ip policy {office}\n    ip route 192.0.2.0/24 {home} auto !{office}";
+        var window = new MainWindow(Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt"));
+        window.Show();
+        try
+        {
+            using var input = new MemoryStream(Encoding.UTF8.GetBytes("\uFEFF" + config));
+            await window.ReadConfigurationAsync("маршруты.txt", input);
+            var rows = window.FindControl<ItemsControl>("Routes")!;
+            var search = window.FindControl<TextBox>("Search")!;
+            var groups = window.FindControl<ComboBox>("RouteGroup")!;
+            foreach (var query in new[] { "офис", "Дом", office })
+            {
+                search.Text = query;
+                Dispatcher.UIThread.RunJobs();
+                var row = Assert.Single(rows.Items.OfType<StaticRoute>());
+                Assert.Equal("Дом", row.Fields.DisplayExit);
+                Assert.Equal("Офис", row.Fields.DisplayComment);
+                Assert.Equal($"{home} auto !{office}", row.Parameters);
+            }
+            groups.SelectedIndex = 2;
+            Assert.Equal("Офис · 1", Assert.Single(rows.Items.OfType<RouteGroupHeading>()).Title);
+            groups.SelectedIndex = 1;
+            Assert.Equal("Дом · 1", Assert.Single(rows.Items.OfType<RouteGroupHeading>()).Title);
+            window.FindControl<TabControl>("RouteTabs")!.SelectedIndex = 2;
+            var policy = window.FindControl<ItemsControl>("AnalysisRows")!.Items.OfType<MainWindow.AnalysisRow>().Last();
+            Assert.Equal("Офис", policy.DisplayTable);
+            Assert.Contains("Дом auto !Офис", policy.DisplaySource);
+            Assert.Contains(office, policy.Source);
+            window.FindControl<Button>("ShowConfiguration")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal(config, window.FindControl<TextBox>("ConfigurationText")!.Text!.ReplaceLineEndings("\n"));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task Corrupt_utf8_after_a_bom_does_not_replace_the_open_snapshot()
+    {
+        var window = new MainWindow(Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt"));
+        window.Show();
+        try
+        {
+            using var input = new MemoryStream("ip route default ISP !Дом"u8.ToArray());
+            await window.ReadConfigurationAsync("first.txt", input);
+            using var broken = new MemoryStream([.. "\uFEFFip route default ISP !"u8, 0xd0]);
+            await Assert.ThrowsAsync<DecoderFallbackException>(() => window.ReadConfigurationAsync("broken.txt", broken));
+            var rows = window.FindControl<ItemsControl>("Routes")!;
+            Assert.Equal("Дом", Assert.Single(rows.Items.OfType<StaticRoute>()).Fields.Comment);
+        }
+        finally { window.Close(); }
     }
 
     [AvaloniaFact]
@@ -126,7 +204,7 @@ public class RouteTests
         bool fail = false;
         int reads = 0;
         var window = new MainWindow(Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt"),
-            downloadService: (name, _) =>
+            downloadCatalog: _ => Task.FromResult(TestCatalog.Create(name =>
             {
                 reads++;
                 if (fail && name == "Telegram") throw new HttpRequestException();
@@ -137,8 +215,8 @@ public class RouteTests
                     "Telegram" => "route add 192.0.2.0 mask 255.255.255.192 0.0.0.0",
                     _ => "route add 203.0.113.0 mask 255.255.255.0 0.0.0.0"
                 };
-                return Task.FromResult(ServiceProfile.Parse(name, list));
-            });
+                return list;
+            })));
         window.Show();
         try
         {
@@ -149,7 +227,7 @@ public class RouteTests
             Assert.Equal(0, reads);
             await window.MatchRoutesAsync();
             Assert.Equal(3, reads);
-            var items = window.FindControl<ItemsControl>("AnalysisRows")!;
+            var items = window.FindControl<ItemsControl>("DetailedAnalysisRows")!;
             string Matches(int index) => Assert.IsType<RouteAnalysisRow>(items.Items[index]).Matches;
             string matched = Matches(0);
             Assert.Contains("Google", matched);
@@ -161,7 +239,7 @@ public class RouteTests
             Assert.NotEmpty(Matches(2));
 
             fail = true;
-            var status = window.FindControl<TextBlock>("AnalysisStatus")!;
+            var status = window.FindControl<TextBlock>("DetailedAnalysisStatus")!;
             var previousStatus = status.Text;
             await window.MatchRoutesAsync();
             Assert.NotEqual(previousStatus, status.Text);
@@ -183,7 +261,7 @@ public class RouteTests
             await window.ReadConfigurationAsync("first.txt", first);
             Assert.True(window.FindControl<Button>("AnalyzeRoutesButton")!.IsEnabled);
             await window.AnalyzeRoutesAsync();
-            var rows = window.FindControl<ItemsControl>("AnalysisRows")!;
+            var rows = window.FindControl<ItemsControl>("DetailedAnalysisRows")!;
             Assert.Equal(3, rows.ItemCount);
             var duplicate = Assert.IsType<RouteAnalysisRow>(rows.Items[1]);
             Assert.Equal("1", duplicate.RelatedLine);
@@ -194,7 +272,7 @@ public class RouteTests
             using var second = new MemoryStream(Encoding.UTF8.GetBytes("ip route 198.51.100.0/24 ISP"));
             await window.ReadConfigurationAsync("second.txt", second);
             Assert.Equal(0, rows.ItemCount);
-            Assert.False(window.FindControl<TabItem>("AnalysisTab")!.IsEnabled);
+            Assert.False(window.FindControl<TabItem>("DetailedAnalysisTab")!.IsEnabled);
             await window.AnalyzeRoutesAsync();
             Assert.Equal("198.51.100.0/24", Assert.IsType<RouteAnalysisRow>(Assert.Single(rows.Items)).Network);
         }

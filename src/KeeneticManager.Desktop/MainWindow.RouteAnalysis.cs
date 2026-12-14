@@ -99,7 +99,7 @@ public partial class MainWindow
             routeAnalysis = result;
             analysisSource = source;
             RenderRouteAnalysis();
-            RouteTabs.SelectedItem = AnalysisTab;
+            RouteTabs.SelectedItem = DetailedAnalysisTab;
         }
         finally
         {
@@ -118,7 +118,7 @@ public partial class MainWindow
         RenderRouteAnalysis();
         try
         {
-            var profiles = await Task.WhenAll(ServiceProfile.Catalog.Select(name => downloadService(name, request.Token)));
+            var profiles = (catalog ?? await downloadCatalog(request.Token)).Profiles;
             var result = await Task.Run(() =>
             {
                 var found = new Dictionary<string, List<(string, ulong, ulong)>>();
@@ -209,15 +209,15 @@ public partial class MainWindow
             matchFailed = false;
             routeAnalysis = null;
             analysisSource = null;
-            if (RouteTabs.SelectedItem == AnalysisTab) RouteTabs.SelectedIndex = 0;
+            if (RouteTabs.SelectedItem == DetailedAnalysisTab) RouteTabs.SelectedIndex = 0;
         }
         AnalyzeRoutesButton.Content = T("AnalyzeRoutes");
         AnalyzeRoutesButton.IsEnabled = configurationText != null && !analyzingRoutes;
         MatchRoutes.Content = T(matchingRequest == null ? "MatchRockBlack" : "MatchingRockBlack");
         MatchRoutes.IsEnabled = matchingRequest == null && routeAnalysis?.Entries.Any(e => !e.HasComment) == true;
         AnalysisMatchesTitle.Text = "RockBlack / RIPEstat";
-        AnalysisTab.Header = T("AnalysisTitle");
-        AnalysisTab.IsEnabled = routeAnalysis != null;
+        DetailedAnalysisTab.Header = T("AnalysisTitle");
+        DetailedAnalysisTab.IsEnabled = routeAnalysis != null;
         AnalysisDescription.Text = T("AnalysisDescription");
         AnalysisLineTitle.Text = T("Line");
         AnalysisNetworkTitle.Text = T("Network");
@@ -227,7 +227,7 @@ public partial class MainWindow
         AnalysisFindingTitle.Text = T("AnalysisFinding");
         AnalysisRelatedTitle.Text = T("AnalysisRelated");
         AnalysisCommandTitle.Text = T("AnalysisCommand");
-        AnalysisRows.ItemsSource = routeAnalysis?.Entries.Select(entry => new RouteAnalysisRow(
+        DetailedAnalysisRows.ItemsSource = routeAnalysis?.Entries.Select(entry => new RouteAnalysisRow(
             entry.Line, entry.Command, entry.Network,
             entry.Policy.Length == 0 ? T("AnalysisGlobal") : entry.Policy,
             entry.Exit, entry.Metric?.ToString(culture) ?? "—", T("Analysis" + entry.Kind),
@@ -237,7 +237,7 @@ public partial class MainWindow
             entry.HasComment ? null : RegistryText(entry.Network),
             entry.Kind == RouteFindingKind.ExactDuplicate && VisiblePlan != null && !duplicatePreviews.ContainsKey(entry.Line)
                 ? T("PreviewDuplicate") : null)).ToArray();
-        AnalysisStatus.Text = matchFailed ? T("MatchRockBlackError") : analyzingRoutes ? T("AnalysisWorking") : routeAnalysis == null ? "" :
+        DetailedAnalysisStatus.Text = matchFailed ? T("MatchRockBlackError") : analyzingRoutes ? T("AnalysisWorking") : routeAnalysis == null ? "" :
             string.Format(culture, T("AnalysisResult"), routeAnalysis.Entries.Count, routeAnalysis.Skipped);
     }
 }

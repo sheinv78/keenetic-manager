@@ -1,4 +1,8 @@
+using System.Text;
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
 using KeeneticManager.Core;
+using KeeneticManager.Desktop;
 using Xunit;
 
 namespace KeeneticManager.Tests;
@@ -84,5 +88,78 @@ public class RouteAnalysisTests
             """;
         var rows = RouteAnalysis.Read(new StringReader(config)).Entries;
         Assert.Equal(RouteFindingKind.Conflict, rows[1].Kind);
+    }
+
+    private const string Config = """
+        ip route 192.0.2.0/24 Backup 20 auto
+        ip route 192.0.2.0 255.255.255.0 ISP metric 10 !primary
+        ip route 192.0.2.0/24 ISP metric 10 !primary
+        ip route 192.0.2.0/24 ISP metric 10 !manual
+        ip policy Work
+            ip route 192.0.2.0/24 ISP metric 10 !primary
+            ip route 192.0.2.0/24 ISP metric 10 !primary
+        interface Other
+            ip route 192.0.2.0/24 ISP metric 10 !primary
+        ip route 198.51.100.0/24 ISP
+        """;
+
+    [Fact]
+    public void Compares_metrics_and_duplicates_only_within_one_table()
+    {
+        var result = RouteAnalysis.Read(new StringReader(Config));
+        Assert.Equal(1, result.Skipped);
+        Assert.Equal(6, result.Findings.Count);
+        var rows = result.Findings.ToDictionary(f => f.Route.Line);
+        Assert.Equal(RouteReason.PossibleBackup, rows[1].Reason);
+        Assert.Equal(20, rows[1].Metric);
+        Assert.Equal(2, rows[1].ReferenceLine);
+        Assert.Equal(RouteReason.Original, rows[2].Reason);
+        Assert.Equal("ip route 192.0.2.0 255.255.255.0 ISP metric 10 !primary", rows[2].Source);
+        Assert.Equal(RouteReason.ExactDuplicate, rows[3].Reason);
+        Assert.Equal(2, rows[3].ReferenceLine);
+        Assert.Equal(RouteReason.DifferentComment, rows[4].Reason);
+        Assert.Equal("Work", rows[6].Policy);
+        Assert.Equal(RouteReason.DifferentPolicy, rows[6].Reason);
+        Assert.Equal(RouteReason.ExactDuplicate, rows[7].Reason);
+        Assert.Equal(6, rows[7].ReferenceLine);
+    }
+
+    [Fact]
+    public void Unknown_and_equal_metrics_do_not_imply_failover()
+    {
+        var result = RouteAnalysis.Read(new StringReader("""
+            ip route default ISP metric 5
+            ip route default Other metric 5
+            ip route default VPN auto
+            ip route default 192.0.2.1 ISP unknown 20
+            ipv6 route default ISP
+            """));
+        Assert.Equal(1, result.Skipped);
+        Assert.Equal(4, result.Findings.Count);
+        Assert.All(result.Findings.Skip(1), row => Assert.Equal(RouteReason.CompareOptions, row.Reason));
+    }
+
+    [AvaloniaFact]
+    public async Task File_analysis_is_read_only_and_reloads_with_the_snapshot()
+    {
+        var window = new MainWindow(Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt"));
+        window.Show();
+        try
+        {
+            var tabs = window.FindControl<TabControl>("RouteTabs")!;
+            var rows = window.FindControl<ItemsControl>("AnalysisRows")!;
+            using var stream = new MemoryStream(Encoding.UTF8.GetBytes(Config), false);
+            await window.ReadConfigurationAsync("example.txt", stream);
+            tabs.SelectedIndex = 2;
+            Assert.Equal(6, rows.ItemCount);
+            Assert.Contains("example.txt", window.FindControl<TextBlock>("AnalysisStatus")!.Text);
+            Assert.False(window.FindControl<WrapPanel>("EditActions")!.IsVisible);
+            using var next = new MemoryStream(Encoding.UTF8.GetBytes("ip route default ISP"), false);
+            await window.ReadConfigurationAsync("next.txt", next);
+            tabs.SelectedIndex = 2;
+            Assert.Equal(0, rows.ItemCount);
+            Assert.Contains("next.txt", window.FindControl<TextBlock>("AnalysisStatus")!.Text);
+        }
+        finally { window.Close(); }
     }
 }

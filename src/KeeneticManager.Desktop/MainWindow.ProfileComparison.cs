@@ -173,7 +173,7 @@ public partial class MainWindow
     private void UpdateComparisonAction()
     {
         var selected = ComparisonResults.SelectedItems;
-        bool editable = VisiblePlan is { Import: null } && !comparingProfiles &&
+        bool editable = VisiblePlan is { HasExclusivePlan: false } && !comparingProfiles && !Observing && !recoveryPending &&
             !openingFile && connectionCancellation == null && applyCancellation == null &&
             (fileCommentPlan != null || connected && session != null);
         StageSplit.IsEnabled = editable && !calculatingSplit && partialPreview is { Issue: null } preview &&

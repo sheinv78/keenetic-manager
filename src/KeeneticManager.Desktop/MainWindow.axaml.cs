@@ -12,13 +12,13 @@ namespace KeeneticManager.Desktop;
 public partial class MainWindow : Window
 {
     private static readonly ResourceManager Strings = new("KeeneticManager.Desktop.Strings", typeof(MainWindow).Assembly);
-    private static readonly string LanguageFile = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KeeneticManager", "language.txt");
+    private string LanguageFile => addressFile == AddressFile
+        ? Path.Combine(Path.GetDirectoryName(AddressFile)!, "language.txt") : addressFile + ".language";
     private static readonly string AddressFile = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KeeneticManager", "router-address.txt");
     private readonly string addressFile;
     private readonly Func<Uri, RouterClient> createClient;
-    private readonly Func<string, CancellationToken, Task<ServiceProfile>> downloadService;
+    private readonly Func<CancellationToken, Task<RockBlackCatalog>> downloadCatalog;
     private readonly IReconnectStore? reconnectStore;
     private bool reconnectStorageError;
     private (Uri Address, string Username)? savedLoginIdentity;
@@ -43,19 +43,23 @@ public partial class MainWindow : Window
     }
 
     internal MainWindow(string addressFile, Func<Uri, RouterClient>? createClient = null, IReconnectStore? reconnectStore = null,
-        Func<string, CancellationToken, Task<ServiceProfile>>? downloadService = null,
+        Func<CancellationToken, Task<RockBlackCatalog>>? downloadCatalog = null,
+        Func<string, CancellationToken, Task<System.Net.IPAddress[]>>? resolveDomain = null,
         Func<System.Net.IPNetwork, CancellationToken, Task<RipeNetworkInfo>>? lookupNetwork = null)
     {
         this.addressFile = addressFile;
         this.lookupNetwork = lookupNetwork ?? RipeNetworkInfo.LookupAsync;
-        this.downloadService = downloadService ?? ServiceProfile.DownloadAsync;
+        this.resolveDomain = resolveDomain ?? ((domain, token) => System.Net.Dns.GetHostAddressesAsync(
+            domain + ".", System.Net.Sockets.AddressFamily.InterNetwork, token));
+        this.downloadCatalog = downloadCatalog ?? RockBlackCatalog.DownloadAsync;
         this.reconnectStore = reconnectStore;
         this.createClient = createClient ?? (address => new RouterClient(address));
         InitializeComponent();
+        Title = $"Keenetic Manager {typeof(MainWindow).Assembly.GetName().Version!.ToString(3)}";
         int selectedLanguage = 0;
         try
         {
-            var language = File.Exists(LanguageFile) ? File.ReadAllText(LanguageFile).Trim() : null;
+            var language = File.Exists(LanguageFile) ? LocalTextFile.Read(LanguageFile).Trim() : null;
             if (language is "en" or "ru")
             {
                 culture = CultureInfo.GetCultureInfo(language);
@@ -73,7 +77,21 @@ public partial class MainWindow : Window
         InitializeRouteActions();
         InitializeActiveRoutes();
         InitializeRouteAnalysis();
+        CheckNested.Click += async (_, _) => await ToggleRangesAsync(adjacent: false);
+        CheckAdjacent.Click += async (_, _) => await ToggleRangesAsync(adjacent: true);
+        OnlyCandidates.IsCheckedChanged += (_, _) => RenderAnalysis();
+        ReviewLabels.IsCheckedChanged += (_, _) => RenderAnalysis();
+        SelectCleanup.Click += (_, _) => MarkCleanup(true);
+        ClearCleanup.Click += (_, _) => MarkCleanup(false);
+        PreviewCleanup.Click += (_, _) => PreviewSelectedCleanup();
+        SuggestComments.Click += async (_, _) => await ToggleCommentsAsync();
         InitializeServices();
+        InitializeZones();
+        InitializeResolver();
+        MatchChoice.SelectionChanged += (_, _) =>
+        {
+            if (MatchChoice.SelectedItem is string label) CommentInput.Text = label;
+        };
         InitializeVpn();
         ShowConfiguration.Click += (_, _) =>
         {
@@ -108,7 +126,17 @@ public partial class MainWindow : Window
             registryRequest?.Cancel();
             matchingRequest?.Cancel();
             activeRead?.Cancel();
+            groupingRead?.Cancel();
+            coverageRead?.Cancel();
             serviceRead?.Cancel();
+            previewRequest?.Cancel();
+            ClearDnsResults();
+            rangeRead?.Cancel();
+            registryRead?.Cancel();
+            commentRead?.Cancel();
+            resolverRead?.Cancel();
+            dnsInspection?.Cancel();
+            zoneRead?.Cancel();
             vpnProbe?.Cancel();
             discoveryCancellation?.Cancel();
             if (applyCancellation != null)
@@ -120,15 +148,38 @@ public partial class MainWindow : Window
         };
         Search.TextChanged += (_, _) => RefreshRows();
         Duplicates.IsCheckedChanged += (_, _) => RefreshRows();
+        InitializeRemoteRouters();
         Address.Text = "http://192.168.1.1";
         try
         {
-            if (File.Exists(addressFile) && TryAddress(File.ReadAllText(addressFile).Trim(), out var savedAddress))
+            if (File.Exists(addressFile) && TryAddress(LocalTextFile.Read(addressFile).Trim(), out var savedAddress))
                 Address.Text = savedAddress!.OriginalString.TrimEnd('/');
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        manualAddress = Address.Text!;
+        InitializeRouterProfiles();
+        InitializeUpdates();
         Translate();
         ShowPage("router");
+    }
+
+    // Проверка распакованной сборки использует отдельное окно без профилей и сохранённых учётных данных.
+    internal bool CheckStartup()
+    {
+        if (addressFile == AddressFile || session != null || Icon == null) return false;
+        foreach (var language in new[] { "ru", "en" })
+        {
+            culture = CultureInfo.GetCultureInfo(language);
+            Translate();
+            if (T("Router") != (language == "ru" ? "Роутер" : "Router")) return false;
+            foreach (var page in new[] { "router", "services", "vpn", "zones", "resolver", "routes", "configuration", "plan", "updates" })
+            {
+                ShowPage(page);
+                UpdateLayout();
+                if (string.IsNullOrWhiteSpace(Heading.Text)) return false;
+            }
+        }
+        return !connected && draft == null && updateRequest == null;
     }
 
     private string T(string key) => Strings.GetString(key, culture) ?? throw new MissingManifestResourceException(key);
@@ -136,7 +187,14 @@ public partial class MainWindow : Window
     private async void RestoreConnectionOnOpen(object? sender, EventArgs args)
     {
         Opened -= RestoreConnectionOnOpen;
-        if (reconnectStore?.Exists == true)
+        if (profileReadError) return;
+        if (profiles.FirstOrDefault(item => item.Primary) is { } primary)
+        {
+            RouterProfiles.SelectedItem = primary;
+            if (primary.Remember && StoreFor(primary).Exists)
+                await ConnectAsync(restore: true);
+        }
+        else if (reconnectStore?.Exists == true)
             await ConnectAsync(restore: true);
         else if (reconnectStore != null && File.Exists(addressFile))
         {
@@ -176,6 +234,7 @@ public partial class MainWindow : Window
         Language.ItemsSource = new[] { T("SystemLanguage"), "English", "Русский" };
         Language.SelectedIndex = index;
         Language.SelectionChanged += LanguageSelectionChanged;
+        RefreshTileTemplate();
         Translate();
     }
 
@@ -191,19 +250,27 @@ public partial class MainWindow : Window
         ExportConfiguration.IsEnabled = configurationText != null;
         ConfigurationHint.Text = T("ConfigurationHint");
         UpdateTransportHint();
-        RouterDescription.Text = T("RouterDescription");
+        RenderRouterProfiles();
+        RemoteMode.Content = T("RemoteMode");
+        RecentRouters.PlaceholderText = T("RecentRouters");
+        ForgetRouter.Content = T("ForgetRouter");
+        Address.Watermark = IsRemote ? "https://router.example.org:8443" : "http://192.168.1.1";
+        RouterDescription.Text = T(SelectedRouter != null ? "NamedRouterDescription" : IsRemote ? "RemoteDescription" : "RouterDescription");
+        UpdateRemoteSelection();
         AddressLabel.Text = T("Address");
         UserLabel.Text = T("Username");
         PasswordLabel.Text = T("Password");
         UpdatePasswordHint();
         SetPasswordVisibility(Password.RevealPassword);
-        ConnectButton.Content = T(connected ? "Refresh" : "Connect");
+        UpdateConnectLabel();
         CancelButton.Content = T("Cancel");
         FindButton.Content = T("FindRouters");
         CancelSearchButton.Content = T("Cancel");
         CandidatesLabel.Text = T("Candidates");
         DisconnectButton.Content = T("Disconnect");
         ConnectionState.Text = T(connectionCancellation != null ? "Connecting" : connected ? "Connected" : "Disconnected");
+        if (connected && draft != null && connectionCancellation == null)
+            ConnectionState.Text += "\n" + (activeRouter == null ? "" : activeRouter.Name + "\n") + draft.Address?.Authority;
         RouterStatus.IsVisible = connectionCancellation == null;
         RouterStatus.Text = connectionMessage == null ? "" : T(connectionMessage);
         SnapshotLabel.Text = snapshotMessage == null ? "" : T(snapshotMessage) + " · " + fileName +
@@ -212,6 +279,14 @@ public partial class MainWindow : Window
         OpenFile.Content = T("OpenFile");
         Search.Watermark = T("Search");
         Duplicates.Content = T("Duplicates");
+        AnalysisTab.Header = T("CheckRoutes");
+        AnalysisLine.Text = T("Line");
+        AnalysisNetwork.Text = T("Network");
+        AnalysisRouteTable.Text = T("RouteTable");
+        AnalysisExit.Text = T("Exit");
+        AnalysisMetric.Text = T("Metric");
+        AnalysisReason.Text = T("Reason");
+        RenderAnalysis();
         LineTitle.Text = T("Line");
         NetworkTitle.Text = T("Network");
         ParametersTitle.Text = T("Parameters");
@@ -219,6 +294,9 @@ public partial class MainWindow : Window
         TranslateRouteActions();
         RenderServices();
         RenderVpn();
+        RenderZones();
+        RenderResolver();
+        RenderUpdates();
         RenderActiveRoutes();
         RenderRouteAnalysis();
         RefreshRows();
@@ -226,7 +304,7 @@ public partial class MainWindow : Window
 
     private async Task LoadFileAsync()
     {
-        if (openingFile || applyCancellation != null || connectionCancellation != null || (session != null || fileCommentPlan != null) && VisiblePlan?.PlanCount > 0)
+        if (Observing || openingFile || applyCancellation != null || connectionCancellation != null || (session != null || fileCommentPlan != null) && VisiblePlan?.PlanCount > 0)
             return;
         openingFile = true;
         UpdatePlanView();
@@ -259,7 +337,7 @@ public partial class MainWindow : Window
     {
         var (text, filePlan) = await Task.Run(() =>
         {
-            using var reader = new StreamReader(stream, new UTF8Encoding(false, true), true, 65536, true);
+            using var reader = new StreamReader(stream, LocalTextFile.Utf8, true, 65536, true);
             var text = reader.ReadToEnd();
             return (text, new RouteDraft(null, text));
         });
@@ -268,7 +346,9 @@ public partial class MainWindow : Window
         fileCommentPlan = filePlan;
         var loaded = filePlan.Report;
         connected = false;
-        await ForgetConnectionAsync();
+        await EndRouterLoginAsync();
+        activeRouter = null;
+        SwitchServiceWorkspace(null);
         connectionMessage = null;
         DisconnectButton.IsVisible = false;
         configurationVisible = false;
@@ -288,7 +368,25 @@ public partial class MainWindow : Window
 
     private void ShowPage(string page)
     {
-        if (page != "services") serviceRead?.Cancel();
+        if (Observing && page != "services") return;
+        if (page != "services")
+        {
+            serviceRead?.Cancel();
+            previewRequest?.Cancel();
+            ClearDnsResults();
+        }
+        if (page != "routes")
+        {
+            ResetRanges();
+            CloseCommentEditor();
+            commentRead?.Cancel();
+        }
+        if (page != "resolver")
+        {
+            resolverRead?.Cancel();
+            dnsInspection?.Cancel();
+        }
+        if (page != "zones") zoneRead?.Cancel();
         if (page != "vpn") vpnProbe?.Cancel();
         if (currentPage == "routes" && page != "routes")
             ExitRouteSelection();
@@ -297,13 +395,21 @@ public partial class MainWindow : Window
         if (page != "router")
             SetPasswordVisibility(false);
         currentPage = page;
+        UpdateNotice.IsVisible = page != "updates" && UpdatesCount > 0;
         RouterPage.IsVisible = page == "router";
+        UpdatesPage.IsVisible = page == "updates";
+        if (page == "updates") RenderUpdates();
+        ResolverPage.IsVisible = page == "resolver";
+        if (page == "resolver") _ = RefreshDnsAsync();
+        ZonesPage.IsVisible = page == "zones";
+        if (page == "zones") RenderZones();
         VpnPage.IsVisible = page == "vpn";
         if (page == "vpn") RenderVpn();
         ServicesPage.IsVisible = page == "services";
         if (page == "services") RenderServices();
         RoutesPage.IsVisible = page == "routes";
         if (page == "routes" && routeAnalysis != null) RenderRouteAnalysis();
+        if (page == "routes" && RouteTabs.SelectedIndex == 2) RenderAnalysis();
         ConfigurationPage.IsVisible = page == "configuration";
         PlanPage.IsVisible = page == "plan";
         Heading.Text = PageTitle(page);
@@ -341,25 +447,36 @@ public partial class MainWindow : Window
 
     private void UpdatePasswordHint()
     {
-        Password.Watermark = savedLoginIdentity is { } saved && saved.Username == UserName.Text &&
-            TryAddress(Address.Text?.Trim(), out var current) && SameRouter(current!, saved.Address)
-            ? T("UseSavedPassword") : null;
+        var saved = SelectedRouter is { } profile
+            ? profile.Remember && StoreFor(profile).Exists && MatchesInput(profile)
+            : !IsRemote && savedLoginIdentity is { } identity && identity.Username == UserName.Text &&
+              TryAddress(Address.Text?.Trim(), out var current) && SameRouter(current!, identity.Address);
+        Password.Watermark = saved ? T("UseSavedPassword") : null;
     }
 
     private async Task ConnectAsync(bool restore = false)
     {
-        if (connectionCancellation != null || applyCancellation != null || openingFile || (session != null || fileCommentPlan != null) && VisiblePlan?.PlanCount > 0)
+        if (Observing || connectionCancellation != null || applyCancellation != null || openingFile || (session != null || fileCommentPlan != null) && VisiblePlan?.PlanCount > 0)
             return;
         Uri? address = null;
         var username = UserName.Text;
         var password = Password.Text;
-        if (!restore && !TryAddress(Address.Text?.Trim(), out address))
+        var profile = SelectedRouter;
+        if (profileBusy || HasUnsavedProfile())
         {
-            connectionMessage = "InvalidAddress";
+            connectionMessage = "SaveProfileFirst";
             Translate();
             return;
         }
-        bool useSaved = restore || string.IsNullOrEmpty(password) && reconnectStore?.Exists == true;
+        bool remote = IsRemote;
+        var store = profile != null ? (profile.Remember ? StoreFor(profile) : null) : remote ? null : reconnectStore;
+        if ((!restore || profile != null) && !TryInputAddress(out address))
+        {
+            connectionMessage = remote ? "RemoteInvalid" : "InvalidAddress";
+            Translate();
+            return;
+        }
+        bool useSaved = restore || string.IsNullOrEmpty(password) && store?.Exists == true;
         if (!restore && (string.IsNullOrWhiteSpace(username) || !useSaved && string.IsNullOrEmpty(password)))
         {
             connectionMessage = "CredentialsRequired";
@@ -385,17 +502,17 @@ public partial class MainWindow : Window
         {
             if (useSaved)
             {
-                var login = await reconnectStore!.LoadAsync(cancellation.Token);
+                var login = await store!.LoadAsync(cancellation.Token);
                 cancellation.Token.ThrowIfCancellationRequested();
                 if (!TryAddress(login.Address, out var savedAddress) || string.IsNullOrWhiteSpace(login.Username) || string.IsNullOrEmpty(login.Password))
                     throw new InvalidDataException("Invalid reconnect profile.");
-                savedLoginIdentity = (savedAddress!, login.Username);
-                if (restore)
+                if (profile == null) savedLoginIdentity = (savedAddress!, login.Username);
+                if (restore && profile == null)
                 {
                     address = savedAddress;
                     Address.Text = address!.OriginalString.TrimEnd('/');
                     UserName.Text = username = login.Username;
-                    if (!reconnectStore.AutoRestore)
+                    if (!store.AutoRestore)
                     {
                         connectionMessage = "SavedLoginReady";
                         return;
@@ -406,10 +523,16 @@ public partial class MainWindow : Window
                     connectionMessage = "CredentialsRequired";
                     return;
                 }
+                if (restore && profile != null && !store.AutoRestore)
+                {
+                    connectionMessage = "SavedLoginReady";
+                    return;
+                }
                 password = login.Password;
             }
             attempted = true;
             ResetRouteSession();
+            remoteSession = remote;
             connected = false;
             var client = createClient(address!);
             session = client;
@@ -422,32 +545,38 @@ public partial class MainWindow : Window
                 UpdateReadProgress();
             });
             var configuration = await client.ReadStartupConfigurationAsync(username!, password!, cancellation.Token, progress);
+            await RestoreObservationAsync(client, configuration, cancellation.Token);
+            ObservationHost.ItemsSource = null;
+            ObservationIp.Text = "";
+            observationMessage = null;
             connectionMessage = "ReadingRoutes";
             downloadPercent = null;
             UpdateReadProgress();
             var newDraft = await Task.Run(() => new RouteDraft(address!, configuration), cancellation.Token);
             var loaded = newDraft.Report;
             cancellation.Token.ThrowIfCancellationRequested();
-            if (reconnectStore != null)
+            if (store != null)
             {
                 try
                 {
                     if (useSaved)
-                        reconnectStore.SetAutoRestore(true);
+                        store.SetAutoRestore(true);
                     else
-                        await reconnectStore.SaveAsync(new RouterLogin(address!.OriginalString, username!, password!), cancellation.Token);
-                    savedLoginIdentity = (address!, username!);
+                        await store.SaveAsync(new RouterLogin(address!.OriginalString, username!, password!), cancellation.Token);
+                    if (profile == null) savedLoginIdentity = (address!, username!);
                 }
                 catch (Exception ex) when (ReconnectStore.IsStorageError(ex)) { reconnectStorageError = true; }
             }
             cancellation.Token.ThrowIfCancellationRequested();
+            activeRouter = profile;
+            SwitchServiceWorkspace(profile);
             configurationText = configuration;
             configurationVisible = false;
             ConfigurationText.Text = "";
             snapshotTime = DateTimeOffset.Now;
             report = loaded;
             draft = newDraft;
-            TargetExit.ItemsSource = draft.Interfaces;
+            RefreshExitPickers();
             repeatCount = loaded.Routes.Count(r => r.FirstOccurrence.HasValue);
             fileName = address!.GetLeftPart(UriPartial.Authority);
             notice = null;
@@ -456,12 +585,22 @@ public partial class MainWindow : Window
             connectionMessage = "ReadSuccess";
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(addressFile)!);
-                File.WriteAllText(addressFile, address.OriginalString.TrimEnd('/'));
+                if (profile == null && remote)
+                {
+                    var endpoint = address.GetLeftPart(UriPartial.Authority);
+                    SaveRemoteAddresses(remoteAddresses.Prepend(endpoint).Distinct(StringComparer.OrdinalIgnoreCase).Take(10).ToArray());
+                    Address.Text = endpoint;
+                }
+                else if (profile == null)
+                {
+                    manualAddress = address.OriginalString.TrimEnd('/');
+                    Directory.CreateDirectory(Path.GetDirectoryName(addressFile)!);
+                    File.WriteAllText(addressFile, address.OriginalString.TrimEnd('/'));
+                }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                connectionMessage = "AddressSaveError";
+                connectionMessage = remote ? "HistoryError" : "AddressSaveError";
             }
             RouteTabs.SelectedIndex = 0;
             ShowPage("routes");
@@ -478,12 +617,19 @@ public partial class MainWindow : Window
         {
             connected = false;
             if (useSaved && exception.Kind == RouterError.AuthenticationFailed)
-                await ForgetConnectionAsync();
+            {
+                if (profile == null) await ForgetConnectionAsync();
+                else
+                {
+                    try { await store!.ForgetAsync(); }
+                    catch (Exception ex) when (ReconnectStore.IsStorageError(ex)) { reconnectStorageError = true; }
+                }
+            }
             connectionMessage = exception.Kind switch
             {
                 RouterError.AuthenticationFailed => "AuthError",
                 RouterError.AccessDenied => "PermissionError",
-                RouterError.CertificateError => "CertificateError",
+                RouterError.CertificateError => remote ? "RemoteCertificate" : "CertificateError",
                 RouterError.Timeout => "TimeoutError",
                 RouterError.Unreachable => "NetworkError",
                 _ => "RouterError"
@@ -496,7 +642,9 @@ public partial class MainWindow : Window
             {
                 connected = false;
                 ResetRouteSession();
-                try { reconnectStore?.SetAutoRestore(false); }
+                activeRouter = null;
+                SwitchServiceWorkspace(profile);
+                try { store?.SetAutoRestore(false); }
                 catch (Exception ex) when (ReconnectStore.IsStorageError(ex)) { reconnectStorageError = true; }
             }
             connectionCancellation = null;
@@ -515,6 +663,10 @@ public partial class MainWindow : Window
 
     private async Task DisconnectAsync()
     {
+        if (Observing) return;
+        ObservationHost.ItemsSource = null;
+        ObservationIp.Text = "";
+        observationMessage = null;
         ResetRouteSession();
         connected = false;
         SetPasswordVisibility(false);
@@ -522,7 +674,9 @@ public partial class MainWindow : Window
         DisconnectButton.IsVisible = false;
         connectionMessage = "Disconnected";
         Translate();
-        await ForgetConnectionAsync();
+        await EndRouterLoginAsync();
+        activeRouter = null;
+        SwitchServiceWorkspace(SelectedRouter);
         UpdateReadProgress();
     }
 
@@ -554,13 +708,13 @@ public partial class MainWindow : Window
 
     private void UpdateTransportHint()
     {
-        TransportHint.IsVisible = Address.Text?.TrimStart().StartsWith("http://", StringComparison.OrdinalIgnoreCase) == true;
+        TransportHint.IsVisible = !IsRemote && Address.Text?.TrimStart().StartsWith("http://", StringComparison.OrdinalIgnoreCase) == true;
         TransportHint.Text = T("HttpWarning");
     }
 
     private async Task FindRoutersAsync()
     {
-        if (discoveryCancellation != null)
+        if (discoveryCancellation != null || IsRemote)
             return;
         ShowPage("router");
         using var cancellation = new CancellationTokenSource();
@@ -598,12 +752,17 @@ public partial class MainWindow : Window
 
     private void RefreshRows()
     {
+        UpdateServiceGrouping();
         var term = Search.Text?.Trim() ?? "";
         var rows = report?.Routes;
-        if (rows is not null && (term.Length > 0 || Duplicates.IsChecked == true))
+        if (rows is not null && ServiceAddress() is { } address)
+            rows = rows.Where(route => (Duplicates.IsChecked != true || route.FirstOccurrence.HasValue) &&
+                System.Net.IPNetwork.Parse(route.Network).Contains(address)).ToArray();
+        else if (rows is not null && (term.Length > 0 || Duplicates.IsChecked == true))
             rows = rows.Where(r => (Duplicates.IsChecked != true || r.FirstOccurrence.HasValue) &&
                 (r.Network.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                 r.Parameters.Contains(term, StringComparison.OrdinalIgnoreCase))).ToArray();
+                 RouterText.MatchesSearch(r.Parameters, term) ||
+                 RouteGroup.SelectedIndex == 3 && ServiceGroups(r).Any(group => group.Contains(term, StringComparison.OrdinalIgnoreCase)))).ToArray();
         SetRouteRows(rows);
         Status.Text = notice != null ? T(notice) : report == null ? T("Initial") :
             string.Format(culture, T("Result"), fileName, report.Routes.Count, repeatCount, report.Skipped, rows!.Count);

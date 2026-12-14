@@ -115,7 +115,7 @@ public class WireGuardImportTests
             while (!window.FindControl<Grid>("RoutesPage")!.IsVisible) await Task.Delay(10, timeout.Token);
             Click("VpnPageButton");
             Assert.True(window.FindControl<Button>("ImportWireGuard")!.IsEnabled);
-            using var stream = new MemoryStream(Encoding.UTF8.GetBytes(Profile));
+            using var stream = new MemoryStream(Encoding.UTF8.GetBytes("\uFEFF# Рабочий туннель\n" + Profile));
             await window.StageWireGuardStreamAsync(stream, true);
             Assert.True(window.FindControl<Grid>("PlanPage")!.IsVisible);
             var row = Assert.Single(window.FindControl<ListBox>("PlanList")!.Items.Cast<PlanRow>());

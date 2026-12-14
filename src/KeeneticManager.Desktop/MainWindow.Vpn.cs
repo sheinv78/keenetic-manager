@@ -21,8 +21,10 @@ public partial class MainWindow
     private void OpenTunnelService(object? sender, RoutedEventArgs args)
     {
         if (sender is not Button { DataContext: string name } || VpnFrom.SelectedItem is not WireGuardTunnel tunnel) return;
+        ResetCatalogFilters();
         RefreshServiceNames();
         ShowPage("services");
+        ShowServiceEditor(false);
         CatalogService.SelectedItem = name;
         ServiceExit.SelectedItem = tunnel.Name;
     }
@@ -39,7 +41,10 @@ public partial class MainWindow
         };
         VpnTo.SelectionChanged += (_, _) => OnVpnInputChanged();
         VpnManual.IsCheckedChanged += (_, _) => OnVpnInputChanged();
-        VpnHost.TextChanged += (_, _) => OnVpnInputChanged();
+        VpnHost.PropertyChanged += (_, args) =>
+        {
+            if (args.Property == TextBox.TextProperty) OnVpnInputChanged();
+        };
         VpnStage.Click += async (_, _) => await PrepareVpnTransferAsync();
     }
 
@@ -64,7 +69,7 @@ public partial class MainWindow
             vpnMessage = vpnDetail = null;
             VpnFrom.ItemsSource = VpnTo.ItemsSource = draft?.Tunnels;
             VpnManual.IsChecked = false;
-            VpnHost.Text = "";
+            VpnHost.Text = "8.8.8.8";
             updatingVpn = false;
         }
         if (currentPage != "vpn") return;
@@ -89,11 +94,11 @@ public partial class MainWindow
             VpnServices.ItemsSource = source == null ? null : draft!.ServicesOnTunnel(source.Name).ToArray();
         }
         VpnCounts.Text = source == null ? "" : string.Format(culture, T("VpnCounts"), managedRouteCount, manualRouteCount);
-        VpnStage.IsEnabled = connected && session != null && draft?.Import == null && connectionCancellation == null && applyCancellation == null &&
+        VpnStage.IsEnabled = connected && session != null && draft is { PlanCount: 0 } && connectionCancellation == null && applyCancellation == null &&
             !openingFile && vpnProbe == null && source != null && target != null && source != target &&
             (managedRouteCount > 0 || VpnManual.IsChecked == true && manualRouteCount > 0) && !string.IsNullOrWhiteSpace(VpnHost.Text);
         var state = !connected ? "VpnOffline" : vpnProbe != null ? "VpnProbing" :
-            vpnMessage ?? (draft?.Tunnels.Count < 2 ? "VpnMissing" : null);
+            vpnMessage ?? (draft?.Tunnels.Count < 2 ? "VpnMissing" : draft?.PlanCount > 0 ? "VpnSeparate" : null);
         VpnStatus.Text = state == null ? "" : string.Format(culture, T(state), vpnDetail);
     }
 

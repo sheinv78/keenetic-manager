@@ -6,6 +6,26 @@
 
 Keenetic Manager is a Windows and Linux desktop app for managing routes on Keenetic and Netcraze routers. You can inspect a large IPv4 routing table, assign services to a VPN and move routes when you change tunnels. The app builds a plan from a snapshot of your router, shows the commands for each change and asks you to approve them before sending them. The interface is available in English and Russian.
 
+## Windows x64 installer
+
+Run `KeeneticManager-0.1.0-win-x64-setup.exe`. Setup adds a Start menu shortcut for the current user and offers an optional desktop shortcut. It includes .NET and requires no administrator privileges. Start the app manually after installation. Saved credentials may reconnect automatically.
+
+Before updating, exit from the tray menu and run the new installer. If a portable copy starts at login, enable that option again in the installed app. Uninstalling from Installed apps keeps profiles, history and credentials. To remove saved passwords, forget them in the app first.
+
+To build the installer, install Inno Setup 6 with the Russian translation and run `pwsh -File packaging/build-windows.ps1 -Installer`. Use `-Compiler` to specify the path to ISCC.exe if needed. The installer, ZIP and SHA-256 files are written to `bin/releases`.
+
+## Windows x64 ZIP
+
+Extract the entire ZIP to a separate folder and run `KeeneticManager.Desktop.exe`. The .NET runtime is included. Saved credentials may reconnect automatically on normal startup. Run `.\KeeneticManager.Desktop.exe --check-startup` to open the pages in both languages with isolated settings and no router connection. Exit code 0 indicates success.
+
+To create a local build, use Windows x64, PowerShell 7.2 or newer and the .NET 11 SDK. Run `pwsh -File packaging/build-windows.ps1` from the repository root. The script creates a ZIP and SHA-256 file under `bin/releases`, checks extracted files and tests startup. It keeps the verified folder next to the first archive. Rebuilding the same version replaces the archive and checksum and leaves the existing folder untouched.
+
+## Linux x64 DEB
+
+From the folder containing the package, run `sha256sum -c keenetic-manager_0.1.0_amd64.deb.sha256` and `sudo apt install ./keenetic-manager_0.1.0_amd64.deb`. Start **Keenetic Manager** from the application menu or run `keenetic-manager`. The .NET runtime is included. Run `keenetic-manager --check-startup` to check both interface languages without connecting to a router.
+
+To build locally, run `bash packaging/build-linux.sh` from the repository root on Debian or Ubuntu amd64 with a graphical session (including WSLg), .NET 11 SDK, Python 3, dpkg and desktop-file-utils. The script validates the desktop entry, compares the extracted files and checks startup before writing the DEB and SHA-256 file to `bin/releases`.
+
 ## Run from source
 
 Install the .NET 11 SDK. From the project directory, run:
@@ -20,19 +40,40 @@ The first installer release is planned for Windows x64 and Debian/Ubuntu x64 aft
 
 ## Connect to a router
 
+### Router profiles
+
+1. Under **Router**, choose **New / manual**. For a remote device, enable **Connect over the internet**. Enter the address and username.
+2. Expand **Router profile**, enter a unique name and choose **Save profile**. Manual connections remain available.
+3. Enter the password and connect. If you enabled **Save password in the system credential store**, the app saves it after a successful login. Each profile has a separate credential. Changing the address, mode or username, opting out or deleting the profile clears its stored password.
+4. Mark one profile as the default to select it on startup. A star identifies it in the list. Save its password to sign in automatically. Disconnecting pauses automatic login until the next connection. With no default profile, the previous manual local reconnect behavior applies.
+
+Selecting a profile fills the form. Connecting switches sessions. The sidebar and plan identify the active device. Apply or undo pending changes before switching. Service assignments come from the router. Each profile has its own custom network lists, which survive renaming. Previous lists remain available in manual mode. Removing a profile takes two clicks and leaves router settings and list files intact.
+
+### Remote connections
+
+Local connections are the default. For a remote router, open **Router**, select **Connect over the internet** and enter the hostname or IP address with an optional port, for example `router.example.org:8443`. Use an existing Keenetic management endpoint that provides access to the router API. The app uses HTTPS with system certificate validation and no HTTP fallback. Paths, query parameters and credentials in the address are rejected.
+
+The app remembers up to ten successful remote addresses without usernames or passwords. Select an address to sign in again or choose **Remove from list**. Manual remote connections require a password each time. Named profiles can optionally save it. The sidebar shows the active router. Switching modes only changes the sign-in form until you connect. Restarting the app returns to the usual local connection.
+
+### Local connections
+
 Open **Router**, enter the management address, username and password, then choose **Connect** or press Enter in the password field. **Find router** checks the gateways on active network interfaces and tries local router names. Discovery checks HTTPS using the system certificate store, then tries HTTP if HTTPS is unavailable. It sends credentials only when you connect. HTTP sends traffic unencrypted and is intended for trusted local networks. For a custom management port, enter the full URL manually.
 
 **Show password** reveals your entry until you connect. The status area shows the current step and, when the router reports the configuration size, download progress.
 
-Closing the window while connected lets the app reconnect once on the next launch and read a fresh snapshot. Pending commands require explicit approval. **Disconnect** or successfully opening a configuration file ends automatic reconnection for that session. If the router is temporarily unreachable, choose **Connect** to retry. The saved password can also be used to refresh the snapshot. It is scoped to the scheme, host, port and username. If the router rejects it, enter the new password.
+For manual local connections without a default profile, closing the window while connected lets the app reconnect once on the next launch and read a fresh snapshot. Pending commands require explicit approval. **Disconnect** or successfully opening a configuration file ends automatic reconnection for that session. If the router is temporarily unreachable, choose **Connect** to retry. The saved password can also be used to refresh the snapshot. It is scoped to the scheme, host, port and username. If the router rejects it, enter the new password.
 
 Windows stores the password in the current user's Credential Manager. On Linux, automatic reconnection requires a Secret Service provider and the `secret-tool` utility (the `libsecret-tools` package on Debian and Ubuntu). Manual sign-in is available when the credential store is unavailable.
 
 ## Inspect and edit routes
 
-**Configured** shows static IPv4 routes from the saved router configuration or a local file. The table shows the outgoing interface, options and comment separately. You can search, group by outgoing interface or comment, and sort by network, prefix length, outgoing interface or source line.
+**Configured** shows static IPv4 routes from the saved router configuration or a local file. The table shows the outgoing interface, options and comment separately. In a narrow window, scroll horizontally to see all columns. **Repeats line** shows the line number of the first identical route. You can search, group by outgoing interface or comment, and sort by network, prefix length, outgoing interface or source line.
 
 **Active** reads the connected router's current IPv4 table, including the interface, gateway and metric. Search by network, interface or gateway, or group by interface. Switching tabs preserves your results and filter. Use the refresh button to read the table again.
+
+The service and route pickers show VPN tunnels and likely Internet connections by default. Enable **Show all interfaces** on either page to include other interfaces. The app decodes escaped UTF-8 in descriptions and aliases and shows the interface ID alongside the name. Hover over a long label to see it in full. Commands use only the interface ID.
+
+Route tables, analysis, change descriptions and the DNS observation device list display UTF-8 text that the router encoded as `\xHH` sequences. Route searches accept both the readable text and the original spelling. The configuration view, exports and commands preserve the original text. Malformed escape sequences remain visible.
 
 - To add a route, select an interface, enter an IPv4 host address or a network in CIDR notation, then add it to the plan.
 - To move or delete routes, choose **Select routes** on the **Configured** tab. Select individual rows, a group or the entire filtered result. Stage the deletion or pick the destination interface and stage the move. **Finish selection** clears the checkmarks.
@@ -44,11 +85,109 @@ Open **Configuration** to view or export the snapshot. The raw configuration can
 
 ## Route a service through an interface
 
-In **Services**, select Google, Telegram or YouTube and choose **Load networks** to fetch its IPv4 list from RockBlack on GitHub. To define your own service, choose **Create an IPv4 profile**, enter a name and list one network or host per line. Saved profiles are available on this computer after restart. With the router connected, choose an interface and select **Add routes to plan**.
+Select a tile in **Services**. For the full list, choose **Download catalog** and search by service name. The app reads the Global directory of one [RockBlack](https://github.com/RockBlack-VPN/ip-address) ZIP snapshot as data. The catalog shows its date and revision, IPv4 network counts and informational domain counts. **Refresh catalog** checks for changes. The accepted snapshot stays available across restarts and failed downloads.
+
+In wide windows, the selected service stays on the right as you scroll through the catalog. In narrow windows, its settings appear below the tiles. The number of rows and columns adapts to the window size.
+
+Tiles show how many of the service's IPv4 addresses are covered by static routes in the router snapshot or open file. Filter by **Fully routed**, **Partial**, **No routes** or **Unknown** next to the search box. **Unknown** means the network list is unavailable. A tile shows **Linked** if the configuration still contains an explicit service link without a network list.
+
+Select a tile for the address count, matching exits and explicit links. Manual and shared routes count toward coverage. A network match alone does not allow the app to remove the route when disabling a service. The calculation uses the main routing table and excludes the default route and pending changes. It does not test tunnel availability or traffic flow.
+
+In **Routes**, group **By service** to see assignments from router comments even offline. For unassigned routes, a loaded catalog shows full and partial matches separately. A shared route can appear in several groups. Selecting it affects the entire route and adds it to the plan once.
+
+Under **Services**, choose **Create service**. For manual input, expand **Add IP addresses or networks**. Enter a name using letters A–Z, digits, hyphens or underscores. Enter domain names and IPv4 addresses or CIDR networks in separate fields, one item per line. Either list can be empty. Use exact hostnames without wildcards, schemes or paths. Each preview supports up to 100 distinct domains.
+
+Choose **Check and preview networks**. DNS lookups use the computer’s resolver even for a remote router. The preview lists each address with its domain names and identifies addresses covered by manual entries. Uncheck unwanted addresses, keeping at least one per domain. To remove an address covered by a manual network, edit the network itself. Repeat the preview after editing the inputs.
+
+Choose **Save profile** to store the snapshot locally. To change the router, select an interface and choose **Add routes to plan**. Each route affects all sites sharing the address. Loading a saved profile does not repeat DNS queries. Choose **Use as a template** to create a copy under another name.
+
+**Refresh addresses.** With an empty plan, load a custom profile containing domains and choose **Check addresses using computer DNS**. Review the added (+) and removed (−) networks. Manual networks stay in place. Each domain needs at least one selected IPv4 address. **Update local snapshot** replaces the local profile and remembers excluded addresses. Older snapshots have no exclusion history, so review the checkboxes on the first refresh.
+
+For an existing service, select its interface and choose **Plan route update**. Check the commands and network owners before applying. The comparison covers all routes owned by this service on the selected interface. Update other interfaces separately. Cancelling the plan leaves the new local snapshot available for another attempt without further DNS queries. Replacing a comment may briefly interrupt traffic. The app does not request a reboot.
+
+**Import from a browser.** Under **Create service** → **Import from HAR or DNS log**, choose **Import domains from HAR** and open a HAR file up to 32 MiB. The builder groups HTTP, HTTPS, WS and WSS requests by hostname, displays request counts and skips IP literals and single-label names. Check the domains you want and choose **Add selected** to merge them with existing names. The app does not save the archive, paths, query parameters, headers or cookies. DNS lookups run only when you preview networks.
+
+**Observe a device.** Connect with an empty plan. Under **Services** → **Create service** → **Import from HAR or DNS log** → **Find domains in a DNS log**, choose **List devices** and select an active client or enter its IP. Choose **Start observation**, wait for the countdown, open the app on that client and choose **Stop observation**. The timer stops collection after 10 seconds. Select the relevant domains and add them to the service.
+
+DNS debugging affects the entire router. Queries from other devices may remain in its system log. The builder displays only results for the selected IP. If debugging was already on, the app leaves it on. Otherwise it enables debugging temporarily without saving the configuration and verifies that debugging is off after stopping, including when closing the window.
+
+If connectivity is lost, debugging may remain on beyond 10 seconds. After three unsuccessful attempts to disable it, the app warns you and blocks plan application. If cleanup fails while closing, the window stays open with a warning. Restore connectivity and choose **Retry restoration** or reconnect to the same address. The app keeps a local checksum of the original startup configuration for recovery. If it differs, the app does not issue the disable command. Check the debug state on the router in that case.
+
+**Read without changing settings.** Under **Create service** → **Import from HAR or DNS log**, expand **Find domains in a DNS log** and choose **Read from router**. Select a client IP to review existing entries. To compare activity, take the first snapshot before launching the app. Launch it on the device and choose **Compare new queries**. Only later queries are shown, using the earlier snapshot as background. Start again if the initial log entry has been rotated out.
+
+Each click reads a single system log snapshot using RCI. Read and compare leave diagnostic settings unchanged. Logs are not written to disk. It recognizes paired ndnproxy domain and source messages with the same query ID and second, and dnsmasq queries. If the router does not record these messages, results may be empty. Reading and comparing snapshots was verified on an Ultra (NC-1812) running `5.02.C.1.0-1`. With DNS debugging off, the sampled log contained no domain and client IP pairs. With debugging briefly enabled during a hardware test, the app recognized one client query and excluded two loopback queries.
+
+**Import a log file.** Record DNS queries while using the app. Optionally record another log for the same device with the app closed. In **Create service** → **Import from HAR or DNS log**, expand **Find domains in a DNS log**, choose **Open log** and select the client IP. Use **Compare with idle log** to open the second file.
+
+Use UTF-8 files up to 8 MiB. The reader accepts dnsmasq query lines and simple unquoted tables, for example
+
+```text
+dnsmasq[123]: query[A] api.example.org from 192.0.2.7
+192.0.2.7,api.example.org,A
+```
+
+Table columns are client IP, domain and optional query type, separated by commas, semicolons or tabs. Accepted types are A, AAAA and HTTPS or codes 1, 28 and 65. The builder uses the names and still resolves IPv4 addresses only.
+
+Domains missing from the idle log for that IP appear first. Counts show queries. A match does not establish which app issued a query. Caches or app-specific DNS may hide names. Check the desired domains and choose **Add selected**. Switching clients clears the selection. File import runs locally without router access or DNS lookups. Only selected names enter the form. The log data is cleared after transfer or when leaving Services.
 
 To disable a service, select the same service and interface and choose **Plan to disable**. The app uses the assignments on the router, so you can do this without downloading the list again. The page shows the current and planned route counts. Shared networks retain their other owners. When one service's network sits inside another's, the more specific rule lets you disable the broader range independently.
 
+To reduce the route count, stage service additions on one interface. Return to **Services**, select that interface and choose **Combine service routes**. Start with an empty plan to combine existing managed routes. Review the before and after counts, commands and per-service ranges. Undo restores the previous plan. Manual routes and catalog matches alone do not establish ownership.
+
+For adjacent and nested networks, a checksummed `!KM2:` comment records the original ranges. The app keeps rules separate if the map would exceed 96 characters. Group routes by service and enter a full IPv4 address to see who owns that part of the network. To disable a service, start with an empty plan. The app restores the remaining ranges from the comment without downloading the catalog again.
+
+The app checks new paths and comments before retiring the original rules. A mismatch stops processing without automatically reverting commands already sent. Read the device configuration again before continuing. Saving, reconnecting and splitting after disabling one service were verified on an Ultra (NC-1812) over PPPoE. Plans apply without rebooting the router. Switching VPNs or replacing a route can briefly interrupt traffic to affected addresses.
+
 Assignments are stored in router comments such as `!KM:Google+Telegram`. To change owners, the plan removes the old rule and adds it back with the updated comment. The route may be briefly absent between those commands. Removing the last owner removes the rule. Manually configured routes that cover the service are preserved when disabling it. For older comments such as `!Google`, load the list and choose **Assign matching routes**, then review the proposed assignments. If several services need the same network, add them before disabling the first.
+
+## List updates and background mode
+
+Choose **List updates → Check now** to fetch RockBlack from GitHub without a router connection. The first valid snapshot becomes the baseline. Identical networks and domains advance the revision silently. Open the in-app notification or tray menu to review changed services. Brackets show intersecting routes, interfaces and owners from the current snapshot.
+
+**Accept entire RockBlack revision locally** replaces the whole catalog after you complete or undo any open plan. Separate ZIP files retain the accepted and pending versions across restarts. Missing lists and incomplete downloads prevent replacement. For an enabled service, select its interface in **Services** and choose **Plan route update**. Router changes require separate approval.
+
+Custom service checks are opt-in per router profile. They send saved names to the computer’s DNS server and respect excluded addresses. **Review service changes** reuses those answers. Until you save a snapshot, DNS results stay in memory.
+
+Closing the window exits by default. In Windows, enable background mode to hide the window in the system tray when minimized or closed. The tray opens the window, plan or changes, checks lists and exits the app. Launching again restores the current window. Login startup is a separate option for the Windows executable. Disabling background mode also turns off login startup. On Linux the scheduler works while the window is open. Minimizing keeps the app on the taskbar and closing exits.
+
+The default background interval is 24 hours. Change it or turn scheduling off. Missed checks after sleep run once. Failures retry after five minutes with increasing delays. Check times are shared across the app. Only the selected profile participates in custom service checks. No router changes are applied automatically.
+
+## Encrypted DNS
+
+Open **Encrypted DNS** to test a server without connecting to a router. For DoH enter an HTTPS URL with a path, without credentials or a query string. For DoT enter an IPv4 address, port (normally 853) and TLS server name. Avoid URLs containing secrets. Choose **Test from computer** to validate TLS and request an A record for `example.org`. DoH also checks the HTTP status and media type and rejects redirects.
+
+Connect locally using a private router IPv4 address with the required [Keenetic component](https://support.keenetic.com/starter/kn-1121/en/25049-dot-and-doh-proxy-servers-for-dns-requests-encryption.html) already installed. The app does not install components or reboot the router.
+
+Opening the page reads the running configuration and DNS proxy diagnostics. **Strict mode** means the proxy has only encrypted servers. **Mixed mode** means both encrypted and plain servers are available. **Unprotected** means only plain servers are available. The page reports an unknown mode when it cannot verify the server list. Interception and permission to learn DNS on an interface are shown separately. An interface can allow DNS without supplying a server.
+
+**Enable strict mode** starts checks and applies changes without a second confirmation. Review the changes on the card before clicking. The app keeps all configured DoH and DoT servers. If there are none, the shortcut offers DoH at `https://1.1.1.1/dns-query`. In strict mode you can still disable plain DNS on connections or turn on interception. Finish or cancel any pending plan first.
+
+To choose a different server or review commands before writing, expand **Manual setup and plan preview**. **Disable plain DNS on external connections** is selected by default on local routers. With this option use an IPv4 URL for DoH or an IPv4 address and certificate name for DoT. If encrypted servers already exist, enter the exact settings of one of them. After the computer test, choose **Check diagnostics and prepare plan**. The manual plan requires separate approval.
+
+- For recognized external connections the app disables DNS learned through DHCP, IPCP, OpenVPN, IPsec or a mobile operator. Other IP interfaces use the IPv4 DNS acceptance setting. Automatic IPv6 DNS is disabled where enabled.
+- Private and protected interfaces are excluded. Manual IPv4 and IPv6 servers are removed only when explicitly bound to a recognized external interface without a domain restriction. Global servers, ambiguous aliases, unsupported formats or conflicting filter profiles block staging.
+- The system profile intercepts plain transit DNS requests. If the encrypted server goes offline, name resolution may stop. There is no automatic restoration of ISP DNS.
+
+The app tests each encrypted server from the computer and verifies each change. Before saving, the proxy must list only the expected encrypted servers and its counters must confirm one reply to the test query over TCP port 53. On failure the app attempts to undo its own steps in reverse order while the state remains recognizable. After a connection loss inspect both running and saved settings. Repeat the check after adding a connection or changing DNS settings.
+
+**Leaving strict mode.** Both options under **Advanced settings** open a plan and require **Confirm and apply to router**. The app never switches to plain DNS automatically when encrypted servers fail.
+
+- **Restore previous DNS settings** reverses the last successful strict mode setup by this app. Pre-existing DoH, DoT and interception settings stay in place. The local restore point is scoped to the router profile and address. It stores changed DNS parameters and a checksum without passwords or the full configuration. Route changes are preserved. Other configuration changes block restoration.
+- **Allow ISP DNS** also works when strict mode was configured manually. Select one recognized DHCP, PPPoE or mobile connection with DNS learning disabled. The app keeps encrypted servers, interception and VPN settings. The ISP may see plain DNS queries.
+
+Recovery can proceed when an encrypted server is down. Before saving, the app checks for a reply through the router DNS proxy. Allowing ISP DNS also requires a plain server to appear in the proxy list. The reply can still come from an encrypted server. If verification fails, the app attempts to undo the changes. A successful return removes the local restore point.
+
+Computer checks were tested with local TLS servers, configuration and recovery on a simulator. Device compatibility needs separate verification. This workflow does not guarantee strict isolation across policies, cold starts or protection for clients using their own DNS. Missing diagnostics block changes.
+
+## Domain zones
+
+If the only active default exit already uses WireGuard covering all IPv4 addresses, open **Domain zones** to add an ISP exception such as `.ru`. Choose the current VPN and the ISP interface. Clients on the default policy must use [router DNS](https://support.keenetic.com/skipper/kn-1910/en/51150-dns-based-routes.html). The suffix includes deep subdomains. External resources use their own domain names.
+
+Enter real hostnames inside and outside the zone, one per line. Confirm that the rule affects all default-policy clients and choose **Check and prepare plan**. Run this check from the intended network because the app uses computer DNS. Review the addresses, expected exits and commands. Repeat the preview if IP addresses change. A shared IP with different destinations, a static route covering a sample, overlapping zones or unrecognized DNS routes block the plan.
+
+After approval the app creates a domain group and a DNS route. It verifies the running configuration and active IPv4 paths for the samples before saving. On verification failure it attempts to remove only its own changes in a known configuration state. After lost connectivity, reconnect and inspect both configurations. Remove saved rules through the router's DNS-based routes page.
+
+Tested on a simulator. Single-label support for `ru` needs device verification. DNS caches and encrypted DNS on clients may prevent validation. The checks do not establish actual client egress, IPv6 behavior or coverage of other sites sharing an IP. The default connection and VPN failover settings remain unchanged.
 
 ## Move routes to another WireGuard tunnel
 
@@ -62,7 +201,11 @@ After saving, the app reads back the configuration and selects the new tunnel as
 
 Select the current and destination tunnels. By default, the plan includes static IPv4 routes assigned to services. Select **Include manual routes on the current tunnel** to include manually configured routes through that interface. The default route keeps its existing destination. Select a service name to open its settings.
 
-Enter an IPv4 address reachable through the new tunnel that answers ping, such as the remote peer's tunnel address. The most specific active route to that host must use the new interface. Choose **Test tunnel and prepare plan**. The router sends a ping through the selected interface. The app checks that the destination peer's AllowedIPs cover the networks to be moved and shows the commands. It repeats the connectivity check after approval, immediately before writing. If the probe fails, you can retry the plan.
+The suggested ping target is Google’s 8.8.8.8. A check requires your action and a route through the new tunnel. ICMP may be blocked. You can enter another IPv4 address reachable through the new tunnel that answers ping, such as the remote peer's tunnel address. The most specific active route to that host must use the new interface. Choose **Test tunnel and prepare plan**. The router sends a ping through the selected interface. The app checks that the destination peer's AllowedIPs cover the networks to be moved and shows the commands. It repeats the connectivity check after approval, immediately before writing. If this preflight probe fails, you can retry the plan.
+
+Use a separate plan for the transfer. For each network the app adds the new route, verifies that both rules exist in the running configuration, removes the old rule and checks the active interface. Before saving, it checks the control host again and verifies all transferred paths. After saving, it verifies the configuration and active paths. No reboot is requested.
+
+On failure before saving, the app attempts to restore rules in reverse order while the running and saved configurations match the expected states. Recovery is not guaranteed after concurrent edits, lost connectivity, app shutdown or a missing save response. Reconnect and inspect both configurations before retrying. Temporary coexistence of both routes and failure recovery have been tested on a simulator. Traffic may be interrupted briefly.
 
 The transfer checks for ranges that include known IPv4 management or VPN endpoint addresses. When connecting by hostname, check the path to the server's IP separately. The old tunnel remains available if you need to move the routes back. [Keenetic CLI reference for interface-bound ping](https://storage.googleapis.com/docs.help.keenetic.com/cli/4.1/en/cli_manual_kn-2410.pdf#page=663) · [WireGuard configuration example](https://support.keenetic.com/explorer-4g/kn-4910/en/43358-connecting-three-local-networks-via-wireguard-vpn.html)
 
@@ -70,13 +213,17 @@ The transfer checks for ranges that include known IPv4 management or VPN endpoin
 
 The [full project roadmap](ROADMAP.md) covers all eleven application sections, the implementation order, hardware checks and release criteria.
 
-### Next task — optimize existing routes
+### Check existing routes
 
-Start with a **Check existing routes** action on the Routes page. Use a local configuration file for the first scenario, then run the same analysis on a router snapshot.
+Open a configuration file or read a router snapshot, then select **Routes → Check existing routes**. The read-only report groups matching IPv4 prefixes. A higher explicit metric within the same table indicates a possible backup. The report does not test failover.
 
-- [ ] Identify exact duplicates and show their source lines. When a network has multiple exits, show the interfaces, metrics and routing policy so the user can recognize a backup route.
-- [ ] Suggest comments for unlabeled routes using RockBlack. Show which services match and how much of the range each covers. For an unknown public network, let the user look up the registered owner of the address block.
-- [ ] Add selected fixes to the change plan with their commands and explanations. Let the user apply comments alone or cancel individual items. Offer duplicate removal only when the intended rule can be preserved.
+- [x] **Adjacent routes** finds networks that form one IPv4 prefix without gaps. Files support preview only. Connect to check active paths and stage one group in a separate plan. Options and comments must match. Service-owned entries and occupied target prefixes are excluded. After approval, the app adds the covering rule first and verifies active paths throughout the range before removing the originals and again before saving. If interrupted, reload the configuration before proceeding because issued commands may remain active.
+- [x] **Nested routes** shows the closest covering prefix in the same table, excluding the default route. When connected, the app reads the active table on demand, compares exits, gateways and metrics, and checks for intermediate prefixes. **Candidates only** keeps matching options and comments without service ownership. Review labels found only on the covering route separately. Select rows and choose **Simulate and add to plan**. Routes with a label only on the covering prefix require separate confirmation. The plan shows the surviving prefixes and compares paths across active IPv4 address intervals. VPN failure is not simulated. Undo a row to recalculate the plan or cancel the entire cleanup before applying. After each removal the app checks the running configuration and active paths. A mismatch stops processing without automatically rolling back earlier commands.
+- [x] Identify exact duplicates and show their source lines. When a network has multiple exits, show the interfaces, metrics and routing policy so the user can recognize a backup route.
+- [x] **Suggest comments from RockBlack** uses the entire loaded catalog or fetches it from GitHub. If several services match, choose one or type a label. The app compares unlabeled routes locally and shows coverage, address counts and matching prefixes for each service. Services may overlap. Copying a suggestion does not subscribe to a service.
+- [x] Select **Review comment**. If no service matches a public IPv4 range, request RDAP and RIPEstat data explicitly. The button shows the first address of the range, which is sent to both sources. The report shows the lookup time, registered block, BGP prefix and originating autonomous systems. Complete results stay in memory for 30 minutes. Partial registration coverage leaves the suggestion blank.
+- [x] Edit the comment and add it to the plan. Return to the report to add more entries or undo individual items before applying. Writes require one global rule per network via a known interface with no options, `auto` or `auto reject`. Default routes are excluded. Removing and adding the rule back can briefly interrupt traffic.
+- [ ] Offer duplicate removal only when the intended rule can be preserved.
 
 Test with a snapshot that contains an exact duplicate, a backup route and the same prefix in a different routing policy. After a comments-only change, the networks and exits should match the original snapshot, and a second analysis should recognize the saved comments. See the [implementation plan (Russian)](ARCHITECTURE.md) for the full acceptance criteria.
 

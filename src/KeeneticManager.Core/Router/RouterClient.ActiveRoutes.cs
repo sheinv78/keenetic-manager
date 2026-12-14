@@ -7,7 +7,11 @@ using System.Text.Json;
 
 namespace KeeneticManager.Core.Router;
 
-public sealed record ActiveRoute(string Network, string Exit, string Gateway, int? Metric);
+public sealed record ActiveRoute(string Network, string Exit, string Gateway, int? Metric)
+{
+    public string DisplayExit => RouterText.ForDisplay(Exit);
+    public string DisplayGateway => RouterText.ForDisplay(Gateway);
+}
 
 public sealed partial class RouterClient
 {
@@ -78,7 +82,7 @@ public sealed partial class RouterClient
     {
         if (!row.TryGetProperty(property, out var value) || value.ValueKind == JsonValueKind.Null)
             return string.Empty;
-        return value.ValueKind == JsonValueKind.String ? value.GetString()! : throw InvalidRouteTable();
+        return RouterText.ReadString(value);
     }
 
     private static int? ReadRouteMetric(JsonElement row)
@@ -86,7 +90,7 @@ public sealed partial class RouterClient
         if (!row.TryGetProperty("metric", out var value) || value.ValueKind == JsonValueKind.Null)
             return null;
         if (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var metric) ||
-            value.ValueKind == JsonValueKind.String && int.TryParse(value.GetString(), NumberStyles.None,
+            value.ValueKind == JsonValueKind.String && int.TryParse(RouterText.ReadString(value), NumberStyles.None,
                 CultureInfo.InvariantCulture, out metric))
             return metric;
         throw InvalidRouteTable();

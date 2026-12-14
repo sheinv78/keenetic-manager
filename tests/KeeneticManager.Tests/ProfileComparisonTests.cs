@@ -83,8 +83,7 @@ public class ProfileComparisonTests
     public async Task File_snapshot_compares_multiple_loaded_profiles_and_invalidates_changed_selection()
     {
         var path = Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt");
-        var window = new MainWindow(path, downloadService: (name, _) => Task.FromResult(
-            ServiceProfile.Parse(name, "route add 192.0.2.0 mask 255.255.255.0 0.0.0.0")));
+        var window = new MainWindow(path, downloadCatalog: _ => Task.FromResult(TestCatalog.Create("route add 192.0.2.0 mask 255.255.255.0 0.0.0.0")));
         window.Show();
         try
         {
@@ -92,10 +91,10 @@ public class ProfileComparisonTests
             await window.ReadConfigurationAsync("example.txt", file);
             void Click(string name) => window.FindControl<Button>(name)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Click("ServicesPageButton");
+            await window.CheckUpdatesAsync(catalogOnly: true);
             void Add(string name, string exit)
             {
-                window.FindControl<ComboBox>("CatalogService")!.SelectedItem = name;
-                Click("LoadService");
+                window.FindControl<ListBox>("CatalogService")!.SelectedItem = name;
                 window.FindControl<ComboBox>("ServiceExit")!.SelectedItem = exit;
                 Assert.True(window.FindControl<Button>("AddComparisonProfile")!.IsEnabled);
                 Click("AddComparisonProfile");

@@ -78,8 +78,7 @@ public class PartialRoutePreviewTests
     public async Task File_split_is_one_undoable_preview_and_clears_on_new_snapshot()
     {
         var window = new MainWindow(Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt"),
-            downloadService: (name, _) => Task.FromResult(ServiceProfile.Parse(name,
-                "route add 192.0.2.0 mask 255.255.255.128 0.0.0.0")));
+            downloadCatalog: _ => Task.FromResult(TestCatalog.Create("route add 192.0.2.0 mask 255.255.255.128 0.0.0.0")));
         void Click(string name) => window.FindControl<Button>(name)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         window.Show();
         try
@@ -87,8 +86,8 @@ public class PartialRoutePreviewTests
             using var input = new MemoryStream(Encoding.UTF8.GetBytes("ip route 192.0.2.0/24 VPN auto !KM:Google+Calls"));
             await window.ReadConfigurationAsync("example.txt", input);
             Click("ServicesPageButton");
-            window.FindControl<ComboBox>("CatalogService")!.SelectedItem = "Google";
-            Click("LoadService");
+            await window.CheckUpdatesAsync(catalogOnly: true);
+            window.FindControl<ListBox>("CatalogService")!.SelectedItem = "Google";
             window.FindControl<ComboBox>("ServiceExit")!.SelectedItem = "VPN";
             Click("AddComparisonProfile");
             await window.CompareProfilesAsync();

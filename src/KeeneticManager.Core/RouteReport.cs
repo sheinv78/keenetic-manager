@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Globalization;
 using System.Net;
 using System.Numerics;
+using KeeneticManager.Core.Router;
 
 namespace KeeneticManager.Core;
 
@@ -18,8 +19,12 @@ public sealed record RouteFields(string Exit, string Options, string Comment)
     {
         if (!Comment.StartsWith(OwnerPrefix, StringComparison.Ordinal)) return [];
         var names = Comment[OwnerPrefix.Length..].Split('+');
-        return names.All(ServiceProfile.IsValidName) ? names : [];
+        return names.All(name => ServiceProfile.IsValidName(name) || ServiceProfile.IsCatalogId(name)) ? names : [];
     }
+
+    public string DisplayExit => RouterText.ForDisplay(Exit);
+    public string DisplayOptions => RouterText.ForDisplay(Options);
+    public string DisplayComment => RouterText.ForDisplay(Comment);
 
     internal static RouteFields Read(string tail)
     {

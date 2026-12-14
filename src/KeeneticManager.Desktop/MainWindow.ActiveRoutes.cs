@@ -15,6 +15,11 @@ public partial class MainWindow
         RouteTabs.SelectionChanged += async (_, args) =>
         {
             if (args.Source != RouteTabs) return;
+            if (RouteTabs.SelectedIndex != 2)
+            {
+                ResetRanges();
+                ResetComments();
+            }
             if (RouteTabs.SelectedIndex == 1)
             {
                 ExitRouteSelection();
@@ -24,7 +29,14 @@ public partial class MainWindow
                     RenderActiveRoutes();
             }
             else
+            {
                 CancelActiveRead();
+                if (RouteTabs.SelectedIndex == 2)
+                {
+                    ExitRouteSelection();
+                    RenderAnalysis();
+                }
+            }
         };
         RefreshActive.Click += async (_, _) => await LoadActiveRoutesAsync();
         ActiveSearch.TextChanged += (_, _) => RenderActiveRoutes();
@@ -114,8 +126,8 @@ public partial class MainWindow
         RefreshActive.Content = T("Refresh");
         var term = ActiveSearch.Text?.Trim() ?? "";
         var visible = term.Length == 0 ? activeRows : activeRows?.Where(row =>
-            row.Network.Contains(term, StringComparison.OrdinalIgnoreCase) || row.Exit.Contains(term, StringComparison.OrdinalIgnoreCase)
-            || row.Gateway.Contains(term, StringComparison.OrdinalIgnoreCase)).ToArray();
+            row.Network.Contains(term, StringComparison.OrdinalIgnoreCase) || RouterText.MatchesSearch(row.Exit, term)
+            || RouterText.MatchesSearch(row.Gateway, term)).ToArray();
         SetActiveRouteRows(visible);
         ActiveStatus.Text = !available ? T("ActiveNeedsRouter") : activeRead != null ? T("ReadingActive")
             : activeError != null ? T(activeError)
