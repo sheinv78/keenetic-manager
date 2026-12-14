@@ -131,6 +131,7 @@ public partial class MainWindow : Window
         };
         Search.TextChanged += (_, _) => RefreshRows();
         Duplicates.IsCheckedChanged += (_, _) => RefreshRows();
+        InitializeRemoteRouters();
         Address.Text = "http://192.168.1.1";
         try
         {
@@ -202,19 +203,26 @@ public partial class MainWindow : Window
         ExportConfiguration.IsEnabled = configurationText != null;
         ConfigurationHint.Text = T("ConfigurationHint");
         UpdateTransportHint();
-        RouterDescription.Text = T("RouterDescription");
+        RemoteMode.Content = T("RemoteMode");
+        RecentRouters.PlaceholderText = T("RecentRouters");
+        ForgetRouter.Content = T("ForgetRouter");
+        Address.Watermark = IsRemote ? "https://router.example.org:8443" : "http://192.168.1.1";
+        RouterDescription.Text = T(IsRemote ? "RemoteDescription" : "RouterDescription");
+        UpdateRemoteSelection();
         AddressLabel.Text = T("Address");
         UserLabel.Text = T("Username");
         PasswordLabel.Text = T("Password");
         UpdatePasswordHint();
         SetPasswordVisibility(Password.RevealPassword);
-        ConnectButton.Content = T(connected ? "Refresh" : "Connect");
+        UpdateConnectLabel();
         CancelButton.Content = T("Cancel");
         FindButton.Content = T("FindRouters");
         CancelSearchButton.Content = T("Cancel");
         CandidatesLabel.Text = T("Candidates");
         DisconnectButton.Content = T("Disconnect");
         ConnectionState.Text = T(connectionCancellation != null ? "Connecting" : connected ? "Connected" : "Disconnected");
+        if (connected && draft != null && connectionCancellation == null)
+            ConnectionState.Text += "\n" + draft.Address.Authority;
         RouterStatus.IsVisible = connectionCancellation == null;
         RouterStatus.Text = connectionMessage == null ? "" : T(connectionMessage);
         SnapshotLabel.Text = snapshotMessage == null ? "" : T(snapshotMessage) + " · " + fileName +
@@ -284,7 +292,7 @@ public partial class MainWindow : Window
         configurationText = text;
         ResetRouteSession();
         connected = false;
-        await ForgetConnectionAsync();
+        if (!remoteSession) await ForgetConnectionAsync();
         connectionMessage = null;
         DisconnectButton.IsVisible = false;
         configurationVisible = false;
@@ -363,7 +371,7 @@ public partial class MainWindow : Window
 
     private void UpdatePasswordHint()
     {
-        Password.Watermark = savedLoginIdentity is { } saved && saved.Username == UserName.Text &&
+        Password.Watermark = !IsRemote && savedLoginIdentity is { } saved && saved.Username == UserName.Text &&
             TryAddress(Address.Text?.Trim(), out var current) && SameRouter(current!, saved.Address)
             ? T("UseSavedPassword") : null;
     }
@@ -375,13 +383,14 @@ public partial class MainWindow : Window
         Uri? address = null;
         var username = UserName.Text;
         var password = Password.Text;
-        if (!restore && !TryAddress(Address.Text?.Trim(), out address))
+        bool remote = !restore && IsRemote;
+        if (!restore && !TryInputAddress(out address))
         {
-            connectionMessage = "InvalidAddress";
+            connectionMessage = remote ? "RemoteInvalid" : "InvalidAddress";
             Translate();
             return;
         }
-        bool useSaved = restore || string.IsNullOrEmpty(password) && reconnectStore?.Exists == true;
+        bool useSaved = restore || !remote && string.IsNullOrEmpty(password) && reconnectStore?.Exists == true;
         if (!restore && (string.IsNullOrWhiteSpace(username) || !useSaved && string.IsNullOrEmpty(password)))
         {
             connectionMessage = "CredentialsRequired";
@@ -432,6 +441,7 @@ public partial class MainWindow : Window
             }
             attempted = true;
             ResetRouteSession();
+            remoteSession = remote;
             connected = false;
             var client = createClient(address!);
             session = client;
@@ -450,7 +460,7 @@ public partial class MainWindow : Window
             var newDraft = await Task.Run(() => new RouteDraft(address!, configuration), cancellation.Token);
             var loaded = newDraft.Report;
             cancellation.Token.ThrowIfCancellationRequested();
-            if (reconnectStore != null)
+            if (!remote && reconnectStore != null)
             {
                 try
                 {
@@ -478,12 +488,21 @@ public partial class MainWindow : Window
             connectionMessage = "ReadSuccess";
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(addressFile)!);
-                File.WriteAllText(addressFile, address.OriginalString.TrimEnd('/'));
+                if (remote)
+                {
+                    var endpoint = address.GetLeftPart(UriPartial.Authority);
+                    SaveRemoteAddresses(remoteAddresses.Prepend(endpoint).Distinct(StringComparer.OrdinalIgnoreCase).Take(10).ToArray());
+                    Address.Text = endpoint;
+                }
+                else
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(addressFile)!);
+                    File.WriteAllText(addressFile, address.OriginalString.TrimEnd('/'));
+                }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                connectionMessage = "AddressSaveError";
+                connectionMessage = remote ? "HistoryError" : "AddressSaveError";
             }
             RouteTabs.SelectedIndex = 0;
             ShowPage("routes");
@@ -505,7 +524,7 @@ public partial class MainWindow : Window
             {
                 RouterError.AuthenticationFailed => "AuthError",
                 RouterError.AccessDenied => "PermissionError",
-                RouterError.CertificateError => "CertificateError",
+                RouterError.CertificateError => remote ? "RemoteCertificate" : "CertificateError",
                 RouterError.Timeout => "TimeoutError",
                 RouterError.Unreachable => "NetworkError",
                 _ => "RouterError"
@@ -518,7 +537,7 @@ public partial class MainWindow : Window
             {
                 connected = false;
                 ResetRouteSession();
-                try { reconnectStore?.SetAutoRestore(false); }
+                try { if (!remote) reconnectStore?.SetAutoRestore(false); }
                 catch (Exception ex) when (ReconnectStore.IsStorageError(ex)) { reconnectStorageError = true; }
             }
             connectionCancellation = null;
@@ -544,7 +563,7 @@ public partial class MainWindow : Window
         DisconnectButton.IsVisible = false;
         connectionMessage = "Disconnected";
         Translate();
-        await ForgetConnectionAsync();
+        if (!remoteSession) await ForgetConnectionAsync();
         UpdateReadProgress();
     }
 
@@ -576,13 +595,13 @@ public partial class MainWindow : Window
 
     private void UpdateTransportHint()
     {
-        TransportHint.IsVisible = Address.Text?.TrimStart().StartsWith("http://", StringComparison.OrdinalIgnoreCase) == true;
+        TransportHint.IsVisible = !IsRemote && Address.Text?.TrimStart().StartsWith("http://", StringComparison.OrdinalIgnoreCase) == true;
         TransportHint.Text = T("HttpWarning");
     }
 
     private async Task FindRoutersAsync()
     {
-        if (discoveryCancellation != null)
+        if (discoveryCancellation != null || IsRemote)
             return;
         ShowPage("router");
         using var cancellation = new CancellationTokenSource();

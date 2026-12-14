@@ -32,6 +32,11 @@
       <ScrollViewer Grid.Row="1" Name="RouterPage" IsVisible="False" HorizontalScrollBarVisibility="Disabled">
         <Border Background="White" BorderBrush="#CFDBD9" BorderThickness="1" CornerRadius="10" Padding="24" MaxWidth="620" HorizontalAlignment="Left">
           <StackPanel Spacing="10">
+            <CheckBox Name="RemoteMode"/>
+            <Grid Name="RemoteHistory" ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="False">
+              <ComboBox Name="RecentRouters" HorizontalAlignment="Stretch"/>
+              <Button Grid.Column="1" Name="ForgetRouter"/>
+            </Grid>
             <TextBlock Name="RouterDescription" TextWrapping="Wrap" Foreground="#52666B"/>
             <TextBlock Name="AddressLabel" Margin="0,8,0,0"/>
             <TextBox Name="Address" Watermark="http://192.168.1.1"/>

@@ -20,6 +20,14 @@ The first installer release is planned for Windows x64 and Debian/Ubuntu x64 aft
 
 ## Connect to a router
 
+### Remote connections
+
+Local connections are the default. For a remote router, open **Router**, select **Connect over the internet** and enter the hostname or IP address with an optional port, for example `router.example.org:8443`. Use an existing Keenetic management endpoint that provides access to the router API. The app uses HTTPS with system certificate validation and no HTTP fallback. Paths, query parameters and credentials in the address are rejected.
+
+The app remembers up to ten successful remote addresses without usernames or passwords. Select an address to sign in again or choose **Remove from list**. Enter the remote password each time. The sidebar shows the active router. Switching modes only changes the sign-in form until you connect. Restarting the app returns to the usual local connection.
+
+### Local connections
+
 Open **Router**, enter the management address, username and password, then choose **Connect** or press Enter in the password field. **Find router** checks the gateways on active network interfaces and tries local router names. Discovery checks HTTPS using the system certificate store, then tries HTTP if HTTPS is unavailable. It sends credentials only when you connect. HTTP sends traffic unencrypted and is intended for trusted local networks. For a custom management port, enter the full URL manually.
 
 **Show password** reveals your entry until you connect. The status area shows the current step and, when the router reports the configuration size, download progress.

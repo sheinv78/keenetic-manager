@@ -314,7 +314,9 @@ public partial class MainWindow
         VpnPageButton.IsEnabled = ServicesPageButton.IsEnabled = RoutesPageButton.IsEnabled = RouterPageButton.IsEnabled = ConfigurationPageButton.IsEnabled = !busy;
         bool replaceable = !busy && !openingFile && (session == null || count == 0);
         OpenFile.IsEnabled = replaceable && connectionCancellation == null;
-        ConnectButton.IsEnabled = FindButton.IsEnabled = replaceable && connectionCancellation == null && discoveryCancellation == null;
+        bool canConnect = replaceable && connectionCancellation == null && discoveryCancellation == null;
+        ConnectButton.IsEnabled = RemoteMode.IsEnabled = RemoteHistory.IsEnabled = canConnect;
+        FindButton.IsEnabled = canConnect && !IsRemote;
         DisconnectButton.IsEnabled = replaceable;
         UpdateRouteButtons();
     }
@@ -383,7 +385,7 @@ public partial class MainWindow
             draft.Undo(0);
             connected = false;
             ResetActiveRoutes();
-            if (importedName == null || ex.Kind == RouterError.AuthenticationFailed) await ForgetConnectionAsync();
+            if (!remoteSession && (importedName == null || ex.Kind == RouterError.AuthenticationFailed)) await ForgetConnectionAsync();
             connectionMessage = planMessage;
             DisconnectButton.IsVisible = false;
         }

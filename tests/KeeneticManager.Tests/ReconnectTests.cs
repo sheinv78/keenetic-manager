@@ -221,6 +221,138 @@ public class ReconnectTests
         while (!done()) await Task.Delay(10, limit.Token);
     }
 
+    [Theory]
+    [InlineData("router.example.org:8443", "https://router.example.org:8443/")]
+    [InlineData("https://router.example.org/", "https://router.example.org/")]
+    [InlineData("[2001:db8::1]:9443", "https://[2001:db8::1]:9443/")]
+    [InlineData("203.0.113.8", "https://203.0.113.8/")]
+    public void Remote_addresses_use_https(string input, string expected)
+    {
+        Assert.True(MainWindow.TryRemoteAddress(input, out var address));
+        Assert.Equal(new Uri(expected), address);
+    }
+
+    [Theory]
+    [InlineData("http://router.example.org")]
+    [InlineData("https://operator:secret@router.example.org")]
+    [InlineData("router.example.org/admin/..")]
+    [InlineData("router.example.org?key=secret")]
+    [InlineData("router.example.org#section")]
+    [InlineData("router.example.org:0")]
+    [InlineData("router.example.org:65536")]
+    [InlineData("")]
+    public void Remote_addresses_reject_unsafe_or_invalid_input(string input) =>
+        Assert.False(MainWindow.TryRemoteAddress(input, out _));
+
+    [AvaloniaFact]
+    public async Task Remote_history_and_sessions_are_separate_from_local_reconnect()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt");
+        var store = new MemoryStore();
+        const string local = "http://192.0.2.9:8081";
+        const string first = "https://first.example.org:8443";
+        const string second = "https://second.example.org";
+        var login = new RouterLogin(local, "operator", "local-only");
+        await store.SaveAsync(login, default);
+        var router = new TestRouter();
+        var remotes = new List<Uri>();
+        MainWindow Open() => new(path, address =>
+        {
+            if (address == new Uri(local)) return new RouterClient(address, router);
+            remotes.Add(address);
+            return new RouterClient(address, new TestRouter { Endpoint = address.GetLeftPart(UriPartial.Authority) });
+        }, store);
+        var window = Open();
+        try
+        {
+            window.Show();
+            await WaitAsync(() => window.FindControl<Grid>("RoutesPage")!.IsVisible);
+            Click(window, "RouterPageButton");
+            var mode = window.FindControl<CheckBox>("RemoteMode")!;
+            var password = window.FindControl<TextBox>("Password")!;
+            var address = window.FindControl<TextBox>("Address")!;
+            password.Text = "local-only";
+            mode.IsChecked = true;
+            Assert.Empty(password.Text!);
+            Assert.Null(password.Watermark);
+            Assert.False(window.FindControl<Button>("FindButton")!.IsEnabled);
+            address.Text = "http://first.example.org";
+            password.Text = "remote-only";
+            Click(window, "ConnectButton");
+            Assert.Empty(remotes);
+            address.Text = "first.example.org:8443";
+            Assert.Empty(password.Text!);
+            Click(window, "ConnectButton");
+            Assert.Empty(remotes);
+            foreach (var endpoint in new[] { first, second })
+            {
+                address.Text = endpoint[8..];
+                window.FindControl<TextBox>("UserName")!.Text = "operator";
+                password.Text = "remote-only";
+                Click(window, "ConnectButton");
+                await WaitAsync(() => window.FindControl<Grid>("RoutesPage")!.IsVisible);
+                Assert.Equal(new Uri(endpoint), remotes.Last());
+                Assert.Contains(new Uri(endpoint).Authority, window.FindControl<TextBlock>("ConnectionState")!.Text);
+                Click(window, "RouterPageButton");
+            }
+            Assert.Equal(new[] { second, first }, await File.ReadAllLinesAsync(path + ".remote"));
+            Assert.Equal(local, await File.ReadAllTextAsync(path));
+            Click(window, "DisconnectButton");
+            Assert.Equal(login, await store.LoadAsync(default));
+            Assert.True(store.AutoRestore);
+            window.Close();
+            router.Requests.Clear();
+            window = Open();
+            window.Show();
+            await WaitAsync(() => window.FindControl<Grid>("RoutesPage")!.IsVisible);
+            Assert.Equal(2, remotes.Count);
+            Assert.False(window.FindControl<CheckBox>("RemoteMode")!.IsChecked);
+            Click(window, "RouterPageButton");
+            window.FindControl<CheckBox>("RemoteMode")!.IsChecked = true;
+            var history = window.FindControl<ComboBox>("RecentRouters")!;
+            Assert.Equal(second, history.SelectedItem);
+            history.SelectedIndex = 1;
+            Assert.Equal(first, window.FindControl<TextBox>("Address")!.Text);
+            Click(window, "ForgetRouter");
+            Assert.Equal(new[] { second }, await File.ReadAllLinesAsync(path + ".remote"));
+            window.FindControl<CheckBox>("RemoteMode")!.IsChecked = false;
+            Assert.Equal(local, window.FindControl<TextBox>("Address")!.Text);
+            Assert.Equal("operator", window.FindControl<TextBox>("UserName")!.Text);
+            Assert.True(window.FindControl<Button>("FindButton")!.IsEnabled);
+        }
+        finally { window.Close(); File.Delete(path); File.Delete(path + ".remote"); }
+    }
+
+    [AvaloniaFact]
+    public async Task Failed_remote_login_preserves_local_credentials_and_does_not_add_history()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt");
+        var store = new MemoryStore();
+        var login = new RouterLogin("http://192.0.2.9:8081", "operator", "local-only");
+        await store.SaveAsync(login, default);
+        var remote = new TestRouter { Endpoint = "https://remote.example.org", Reject = true };
+        var window = new MainWindow(path, address => new RouterClient(address,
+            address.Scheme == "https" ? remote : new TestRouter()), store);
+        try
+        {
+            window.Show();
+            await WaitAsync(() => window.FindControl<Grid>("RoutesPage")!.IsVisible);
+            Click(window, "RouterPageButton");
+            window.FindControl<CheckBox>("RemoteMode")!.IsChecked = true;
+            window.FindControl<TextBox>("Address")!.Text = remote.Endpoint;
+            window.FindControl<TextBox>("UserName")!.Text = "operator";
+            window.FindControl<TextBox>("Password")!.Text = "wrong";
+            Click(window, "ConnectButton");
+            await WaitAsync(() => window.FindControl<Button>("ConnectButton")!.IsEnabled);
+            Assert.Equal(new[] { "GET /auth", "POST /auth" }, remote.Requests);
+            Assert.False(File.Exists(path + ".remote"));
+            Assert.Equal(login, await store.LoadAsync(default));
+            Assert.True(store.AutoRestore);
+            Assert.Empty(window.FindControl<TextBox>("Password")!.Text!);
+        }
+        finally { window.Close(); File.Delete(path); File.Delete(path + ".remote"); }
+    }
+
     private sealed class MemoryStore : IReconnectStore
     {
         private RouterLogin? login;
@@ -242,12 +374,13 @@ public class ReconnectTests
     private sealed class TestRouter : HttpMessageHandler
     {
         public List<string> Requests { get; } = [];
+        public string Endpoint { get; init; } = "http://192.0.2.9:8081";
         public bool Reject { get; init; }
         public bool Offline { get; init; }
         private int reads;
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
-            Assert.Equal("http://192.0.2.9:8081", request.RequestUri!.GetLeftPart(UriPartial.Authority));
+            Assert.Equal(Endpoint, request.RequestUri!.GetLeftPart(UriPartial.Authority));
             Requests.Add($"{request.Method} {request.RequestUri.AbsolutePath}");
             if (Offline) throw new HttpRequestException("Test router is offline.");
             if (request.RequestUri.AbsolutePath == "/ci/startup-config.txt")

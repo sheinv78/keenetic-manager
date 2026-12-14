@@ -286,4 +286,11 @@
   <data name="OwnedRanges"><value>Части общих сетей этого сервиса</value></data>
   <data name="ServiceRebuild"><value>Сети сервисов на {0} · затронутые правила {1} → {2}</value></data>
   <data name="ServiceRebuildHint"><value>Проверьте диапазоны каждого сервиса. Новые пути проверяются до снятия прежних правил. При замене комментария возможен перерыв в передаче данных. Если выполнение прервано, перечитайте роутер.</value></data>
+  <data name="RemoteMode"><value>Через интернет</value></data>
+  <data name="RemoteDescription"><value>Укажите доменное имя или IP-адрес и при необходимости порт. Подключение по HTTPS. В списке сохраняются только адреса. При следующем запуске приложение вернётся к локальному роутеру.</value></data>
+  <data name="RemoteInvalid"><value>Укажите имя или IP-адрес роутера без пути и учётных данных, например router.example.org:8443. Для подключения через интернет нужен HTTPS.</value></data>
+  <data name="RemoteCertificate"><value>Не удалось установить соединение по HTTPS. Проверьте адрес, порт и сертификат роутера.</value></data>
+  <data name="RecentRouters"><value>Недавние адреса</value></data>
+  <data name="ForgetRouter"><value>Убрать из списка</value></data>
+  <data name="HistoryError"><value>Не удалось обновить список удалённых роутеров.</value></data>
 </root>

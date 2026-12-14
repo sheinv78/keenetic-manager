@@ -286,4 +286,11 @@
   <data name="OwnedRanges"><value>This service uses these parts of shared routes</value></data>
   <data name="ServiceRebuild"><value>Service routes on {0} · affected rules {1} → {2}</value></data>
   <data name="ServiceRebuildHint"><value>Review the ranges for each service. New paths are verified before old routes are removed. Updating a comment can briefly interrupt traffic. If interrupted, read the device again.</value></data>
+  <data name="RemoteMode"><value>Connect over the internet</value></data>
+  <data name="RemoteDescription"><value>Enter a hostname or IP address and an optional port. Connections use HTTPS. Only addresses are saved in the list. The app returns to the local router on the next launch.</value></data>
+  <data name="RemoteInvalid"><value>Enter the router hostname or IP address without a path or credentials, for example router.example.org:8443. Internet connections require HTTPS.</value></data>
+  <data name="RemoteCertificate"><value>Could not establish an HTTPS connection. Check the router address, port and certificate.</value></data>
+  <data name="RecentRouters"><value>Recent addresses</value></data>
+  <data name="ForgetRouter"><value>Remove from list</value></data>
+  <data name="HistoryError"><value>Could not update the remote router list.</value></data>
 </root>
