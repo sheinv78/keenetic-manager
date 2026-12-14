@@ -18,6 +18,7 @@
         <Button Name="RouterPageButton" HorizontalAlignment="Stretch"/>
         <Button Name="ServicesPageButton" HorizontalAlignment="Stretch"/>
         <Button Name="VpnPageButton" HorizontalAlignment="Stretch"/>
+        <Button Name="ZonesPageButton" HorizontalAlignment="Stretch"/>
         <Button Name="RoutesPageButton" HorizontalAlignment="Stretch"/>
         <Button Name="ConfigurationPageButton" HorizontalAlignment="Stretch"/>
         <Button Name="PlanPageButton" HorizontalAlignment="Stretch"/>
@@ -196,6 +197,30 @@
                 <TextBlock Name="CustomStatus" TextWrapping="Wrap"/>
               </StackPanel>
             </Expander>
+          </StackPanel>
+        </Border>
+      </ScrollViewer>
+      <ScrollViewer Grid.Row="1" Name="ZonesPage" IsVisible="False" HorizontalScrollBarVisibility="Disabled">
+        <Border Background="White" BorderBrush="#CFDBD9" BorderThickness="1" CornerRadius="10" Padding="24" MaxWidth="700" HorizontalAlignment="Left">
+          <StackPanel Spacing="10">
+            <TextBlock Name="ZoneIntro" TextWrapping="Wrap" Foreground="#52666B"/>
+            <TextBlock Name="ZoneSuffixLabel"/>
+            <TextBox Name="ZoneSuffix" Text=".ru" MaxLength="255"/>
+            <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="5">
+              <TextBlock Name="ZoneVpnLabel" TextWrapping="Wrap"/>
+              <ComboBox Grid.Row="1" Name="ZoneVpn" HorizontalAlignment="Stretch"/>
+              <TextBlock Grid.Column="1" Name="ZoneDirectLabel" TextWrapping="Wrap"/>
+              <ComboBox Grid.Column="1" Grid.Row="1" Name="ZoneDirect" HorizontalAlignment="Stretch"/>
+            </Grid>
+            <TextBlock Name="ZoneExamplesLabel" TextWrapping="Wrap"/>
+            <TextBox Name="ZoneExamples" AcceptsReturn="True" MinHeight="72" MaxHeight="160" Watermark="www.example.ru&#10;example.org"/>
+            <CheckBox Name="ZoneGlobal"><TextBlock Name="ZoneGlobalLabel" TextWrapping="Wrap"/></CheckBox>
+            <WrapPanel>
+              <Button Name="ZoneStage" Classes="accent" Margin="0,0,8,0"/>
+              <Button Name="ZoneCancel" IsVisible="False"/>
+            </WrapPanel>
+            <TextBlock Name="ZoneStatus" TextWrapping="Wrap" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
+            <TextBlock Name="ZoneDetails" TextWrapping="Wrap"/>
           </StackPanel>
         </Border>
       </ScrollViewer>

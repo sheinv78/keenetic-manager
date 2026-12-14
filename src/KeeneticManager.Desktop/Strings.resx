@@ -381,4 +381,22 @@
   <data name="SameNetworks"><value>The set of networks has not changed.</value></data>
   <data name="ProfileChanged"><value>The profile has changed on disk. Reload it.</value></data>
   <data name="ProfileRefreshed"><value>Local snapshot updated. Choose an interface and prepare a plan to change routes.</value></data>
+  <data name="Zones"><value>Domain zones</value></data>
+  <data name="ZoneIntro"><value>Add an exception to an existing VPN. Names in this zone and its subdomains use the selected exit. Clients must use router DNS. This page does not configure the default route, IPv6 or VPN failover.</value></data>
+  <data name="ZoneSuffixLabel"><value>Domain suffix without a wildcard</value></data>
+  <data name="ZoneVpnLabel"><value>Default VPN</value></data>
+  <data name="ZoneDirectLabel"><value>Zone exit</value></data>
+  <data name="ZoneExamplesLabel"><value>Enter at least one name inside and one outside the zone, one per line. IPv4 checks use computer DNS and the router table. Other sites sharing an IP may be affected.</value></data>
+  <data name="ZoneGlobalLabel"><value>The rule affects all clients using the default policy.</value></data>
+  <data name="ZoneStage"><value>Check and prepare plan</value></data>
+  <data name="ZoneSetup"><value>Use an empty plan, a WireGuard tunnel, a separate ISP interface and fully parsed routes.</value></data>
+  <data name="ZoneDefault"><value>Check that the VPN covers all IPv4 addresses and is the only active default exit, and that the ISP interface is active.</value></data>
+  <data name="ZoneSamples"><value>Check the suffix and names. All names need IPv4 answers and examples must cover both sides of the zone.</value></data>
+  <data name="ZoneShared"><value>Names inside and outside this zone share an IP. Address routing cannot separate them.</value></data>
+  <data name="ZoneProtected"><value>A sample resolves to the router or a VPN endpoint.</value></data>
+  <data name="ZoneStatic"><value>A sample overlaps a static route. No plan created.</value></data>
+  <data name="ZonePath"><value>Could not confirm a unique VPN path for the sample addresses.</value></data>
+  <data name="ZoneExisting"><value>An overlapping zone, a matching group name or an unknown DNS route was found. Review the existing rules.</value></data>
+  <data name="ZonePreflight"><value>DNS answers or sample paths changed. No writes performed. Undo this item and prepare a new plan.</value></data>
+  <data name="ZoneRestored"><value>Zone or path verification failed. Original configuration verified. Nothing saved.</value></data>
 </root>

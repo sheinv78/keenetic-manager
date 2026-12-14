@@ -15,6 +15,7 @@ public sealed partial class RouterClient
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         try
         {
+            var zone = draft.Zone;
             var rebuild = draft.Rebuild;
             var cleanup = draft.Cleanup;
             var merge = draft.Merge;
@@ -89,6 +90,12 @@ public sealed partial class RouterClient
                 if (!available) throw new RouterException(RouterError.TunnelUnavailable, "The target tunnel did not pass the preflight probe.");
             }
 
+            if (zone != null)
+            {
+                deadline.CancelAfter(Timeout.InfiniteTimeSpan);
+                deadline.Token.ThrowIfCancellationRequested();
+                await InstallZoneAsync(draft, zone, expected, executing, token);
+            }
             var transfer = changes.Any(change => change.ProbeHost != null);
             if (transfer)
             {
@@ -144,10 +151,11 @@ public sealed partial class RouterClient
                     throw Changed();
             }
             deadline.CancelAfter(timeout);
-            bool MatchesResult(string config) => draft.Import is { } wg
+            bool MatchesResult(string config) => zone != null ? ZoneState(zone, config, expected) == 2 :
+                draft.Import is { } wg
                 ? wg.VerifyAndRemoveInterface(config) is { } rest && expected.Matches(rest) : expected.Matches(config);
             var original = new ConfigurationState(draft.Baseline);
-            if (!transfer && (!original.Matches(await DownloadStartupAsync(deadline.Token)) ||
+            if (!transfer && zone == null && (!original.Matches(await DownloadStartupAsync(deadline.Token)) ||
                 !MatchesResult(await ReadRunningAsync(deadline.Token))))
                 throw Changed();
             if (merge != null) await VerifyMergedPathAsync(merge, expectedPaths!, deadline.Token);
@@ -164,6 +172,7 @@ public sealed partial class RouterClient
                 if (MatchesResult(saved))
                 {
                     if (!MatchesResult(await ReadRunningAsync(deadline.Token))) throw Changed();
+                    if (zone != null && !await zone.VerifyAsync(draft, this, true, deadline.Token)) throw Changed();
                     if (transfer) VerifyTransferPaths(changes, await ReadActiveRoutesAsync(deadline.Token));
                     if (cleanup != null || rebuild != null) VerifyPaths(expectedPaths!, await ReadActiveRoutesAsync(deadline.Token));
                     return saved;

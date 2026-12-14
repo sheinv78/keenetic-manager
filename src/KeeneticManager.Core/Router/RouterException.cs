@@ -13,7 +13,9 @@ public enum RouterError
     StateMismatch,
     CommandFailed,
     TunnelUnavailable,
-    TransferRestored
+    TransferRestored,
+    ZonePreflight,
+    ZoneRestored
 }
 
 public sealed class RouterException : Exception

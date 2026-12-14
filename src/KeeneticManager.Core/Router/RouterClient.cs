@@ -158,7 +158,7 @@ public sealed partial class RouterClient : IDisposable
     internal Task<HttpResponseMessage> SendLiveCommandAsync(string command, CancellationToken token)
     {
         var supported = command is "system configuration save" or "dns-proxy debug" or "no dns-proxy debug" ||
-            command.StartsWith("ip route ", StringComparison.Ordinal) ||
+            IsZoneCommand(command) || command.StartsWith("ip route ", StringComparison.Ordinal) ||
             command.StartsWith("no ip route ", StringComparison.Ordinal) ||
             command.StartsWith("interface Wireguard", StringComparison.Ordinal);
         if (!supported || command.Any(c => char.IsControl(c) || c is ';' or '\u2028' or '\u2029'))

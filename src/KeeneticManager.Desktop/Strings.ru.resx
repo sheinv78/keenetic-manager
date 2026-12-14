@@ -381,4 +381,22 @@
   <data name="SameNetworks"><value>Состав сетей не изменился.</value></data>
   <data name="ProfileChanged"><value>Профиль изменился на диске. Загрузите его заново.</value></data>
   <data name="ProfileRefreshed"><value>Снимок обновлён на компьютере. Для изменения маршрутов выберите интерфейс и подготовьте план.</value></data>
+  <data name="Zones"><value>Доменные зоны</value></data>
+  <data name="ZoneIntro"><value>Исключение для действующего VPN. Имена в зоне и её поддоменах пойдут через выбранный выход. Клиенты должны использовать DNS роутера. Основной маршрут, IPv6 и поведение при отказе VPN здесь не настраиваются.</value></data>
+  <data name="ZoneSuffixLabel"><value>Зона без звёздочки</value></data>
+  <data name="ZoneVpnLabel"><value>Основной VPN</value></data>
+  <data name="ZoneDirectLabel"><value>Выход для зоны</value></data>
+  <data name="ZoneExamplesLabel"><value>Введите хотя бы по одному имени внутри и вне зоны, каждое с новой строки. Приложение проверит IPv4 через DNS компьютера и таблицу роутера. Общий IP может затронуть и другие сайты.</value></data>
+  <data name="ZoneGlobalLabel"><value>Правило охватывает всех клиентов политики по умолчанию.</value></data>
+  <data name="ZoneStage"><value>Проверить и подготовить план</value></data>
+  <data name="ZoneSetup"><value>Нужны пустой план, туннель WireGuard, отдельный интерфейс провайдера и полностью распознанные маршруты.</value></data>
+  <data name="ZoneDefault"><value>Проверьте, что выбранный VPN покрывает весь IPv4 и служит единственным действующим выходом по умолчанию, а интерфейс провайдера активен.</value></data>
+  <data name="ZoneSamples"><value>Проверьте зону и имена. Нужны IPv4-ответы для каждого имени и примеры внутри и вне зоны.</value></data>
+  <data name="ZoneShared"><value>Один IP используется внутри и вне зоны. Разделить эти назначения по адресу нельзя.</value></data>
+  <data name="ZoneProtected"><value>Контрольное имя указывает на роутер или сервер VPN.</value></data>
+  <data name="ZoneStatic"><value>Контрольный адрес пересекается со статическим маршрутом. План не создан.</value></data>
+  <data name="ZonePath"><value>Не подтверждён однозначный путь через VPN для контрольных адресов.</value></data>
+  <data name="ZoneExisting"><value>Зона пересекается с другой, имя группы занято или обнаружен неизвестный DNS-маршрут. Проверьте существующие правила.</value></data>
+  <data name="ZonePreflight"><value>Изменились ответы DNS или пути контрольных адресов. Записи не было. Отмените пункт и подготовьте план заново.</value></data>
+  <data name="ZoneRestored"><value>Роутер не подтвердил правило или контрольные пути. Исходная конфигурация проверена, сохранения не было.</value></data>
 </root>

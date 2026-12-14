@@ -110,6 +110,16 @@ The app checks new paths and comments before retiring the original rules. A mism
 
 Assignments are stored in router comments such as `!KM:Google+Telegram`. To change owners, the plan removes the old rule and adds it back with the updated comment. The route may be briefly absent between those commands. Removing the last owner removes the rule. Manually configured routes that cover the service are preserved when disabling it. For older comments such as `!Google`, load the list and choose **Assign matching routes**, then review the proposed assignments. If several services need the same network, add them before disabling the first.
 
+## Domain zones
+
+If the only active default exit already uses WireGuard covering all IPv4 addresses, open **Domain zones** to add an ISP exception such as `.ru`. Choose the current VPN and the ISP interface. Clients on the default policy must use [router DNS](https://support.keenetic.com/skipper/kn-1910/en/51150-dns-based-routes.html). The suffix includes deep subdomains. External resources use their own domain names.
+
+Enter real hostnames inside and outside the zone, one per line. Confirm that the rule affects all default-policy clients and choose **Check and prepare plan**. Run this check from the intended network because the app uses computer DNS. Review the addresses, expected exits and commands. Repeat the preview if IP addresses change. A shared IP with different destinations, a static route covering a sample, overlapping zones or unrecognized DNS routes block the plan.
+
+After approval the app creates a domain group and a DNS route. It verifies the running configuration and active IPv4 paths for the samples before saving. On verification failure it attempts to remove only its own changes in a known configuration state. After lost connectivity, reconnect and inspect both configurations. Remove saved rules through the router's DNS-based routes page.
+
+Tested on a simulator. Single-label support for `ru` needs device verification. DNS caches and encrypted DNS on clients may prevent validation. The checks do not establish actual client egress, IPv6 behavior or coverage of other sites sharing an IP. The default connection and VPN failover settings remain unchanged.
+
 ## Move routes to another WireGuard tunnel
 
 If both tunnels are already configured, open **VPN connections** and select them. To create a tunnel from a client profile, connect to the router and open the same page.

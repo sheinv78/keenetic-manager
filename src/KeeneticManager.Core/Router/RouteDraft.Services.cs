@@ -37,7 +37,7 @@ public sealed partial class RouteDraft
 
     public ServicePlanResult StageLegacyServiceLabels(ServiceProfile profile, string target)
     {
-        if (IsTunnelTransfer) return new(0, target);
+        if (Zone != null || IsTunnelTransfer) return new(0, target);
         if (Rebuild != null) return new(0, Rebuild.Target);
         if (Cleanup != null) return new(0, Cleanup.Items[0].Route.Network);
         if (Merge != null) return new(0, Merge.Network);
@@ -57,7 +57,7 @@ public sealed partial class RouteDraft
 
     public ServicePlanResult StageService(ServiceProfile profile, string target)
     {
-        if (IsTunnelTransfer) return new(0, target);
+        if (Zone != null || IsTunnelTransfer) return new(0, target);
         if (Rebuild != null) return new(0, Rebuild.Target);
         if (Cleanup != null) return new(0, Cleanup.Items[0].Route.Network);
         if (Merge != null) return new(0, Merge.Network);
@@ -126,7 +126,7 @@ public sealed partial class RouteDraft
 
     public ServicePlanResult StageServiceRemoval(string name, string target, IReadOnlyList<ActiveRoute>? active = null)
     {
-        if (IsTunnelTransfer) return new(0, target);
+        if (Zone != null || IsTunnelTransfer) return new(0, target);
         if (Rebuild != null) return new(0, Rebuild.Target);
         if (Cleanup != null) return new(0, Cleanup.Items[0].Route.Network);
         if (Merge != null) return new(0, Merge.Network);
