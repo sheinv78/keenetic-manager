@@ -41,7 +41,11 @@ public partial class MainWindow
         LookupNetwork.IsEnabled = true;
         RegistryStatus.Text = row.Unknown && !LookupNetwork.IsVisible ? T("PrivateNetwork") : row.Evidence;
         CommentInput.Watermark = T("Comment");
-        CommentInput.Text = row.Unknown ? "" : row.Explanation;
+        MatchChoice.ItemsSource = row.Choices;
+        MatchChoice.SelectedIndex = -1;
+        MatchChoice.IsVisible = row.Choices.Length > 1;
+        MatchChoice.PlaceholderText = T("ChooseMatch");
+        CommentInput.Text = row.Choices.Length == 1 ? row.Choices[0] : "";
         StageCommentButton.Content = T("StageAddition");
         StageCommentButton.IsEnabled = CanEditServices && draft!.CanComment(row.Route);
         CommentHint.Text = T(StageCommentButton.IsEnabled ? "CommentReplaceWarning" :

@@ -119,7 +119,7 @@
   <data name="CatalogHeading"><value>IPv4-профили сервисов</value></data>
   <data name="LoadService"><value>Загрузить сети</value></data>
   <data name="ServiceLoading"><value>Загрузка…</value></data>
-  <data name="ServiceSourceHint"><value>«Загрузить сети» читает список RockBlack с GitHub.</value></data>
+  <data name="ServiceSourceHint"><value>Списки сетей и доменов загружаются с GitHub одной ревизией.</value></data>
   <data name="ServiceSnapshot"><value>Сетей в списке: {0} · SHA-256: {1}…</value></data>
   <data name="StageService"><value>Добавить маршруты в план</value></data>
   <data name="ServiceNeedsRouter"><value>Для выбора интерфейса подключитесь к роутеру.</value></data>
@@ -204,7 +204,7 @@
   <data name="CompareOptions"><value>Сравните выходы и параметры со строкой {0}</value></data>
   <data name="SuggestComments"><value>Подобрать комментарии по RockBlack</value></data>
   <data name="ShowConflicts"><value>К совпадающим сетям</value></data>
-  <data name="CommentSummary"><value>{0} · Без комментария: {1} · С совпадениями: {2} · Пропущено строк маршрутов: {3} · Предпросмотр</value></data>
+  <data name="CommentSummary"><value>{0} · Без комментария: {1} · С совпадениями: {2} · Несколько сервисов: {4} · Пропущено: {3}</value></data>
   <data name="SuggestedComment"><value>Предлагаемый комментарий</value></data>
   <data name="NoServiceMatch"><value>Нет совпадений</value></data>
   <data name="ExactPrefix"><value>точное совпадение</value></data>
@@ -265,4 +265,19 @@
   <data name="CleanupPath"><value>Выход {0} · шлюз {1} · метрика {2}</value></data>
   <data name="CleanupSelectRow"><value>Отметить для удаления</value></data>
   <data name="CleanupStale"><value>Конфигурация или действующие пути изменились. Команды не отправлены. Прочитайте роутер заново.</value></data>
+  <data name="CatalogHint"><value>Загрузите каталог RockBlack для доступа ко всем сервисам.</value></data>
+  <data name="CatalogInfo"><value>RockBlack · Сервисов: {0} · Снимок от {1} · {2}</value></data>
+  <data name="GetCatalog"><value>Загрузить каталог</value></data>
+  <data name="RefreshCatalog"><value>Обновить каталог</value></data>
+  <data name="DomainCount"><value> · Доменов: {0} (справочно)</value></data>
+  <data name="ChooseMatch"><value>Выберите совпадение или введите свою подпись</value></data>
+  <data name="ServiceGroup"><value>По сервисам</value></data>
+  <data name="SuggestedGroup"><value>Совпадение сети · {0}</value></data>
+  <data name="OwnerGroup"><value>Привязка · {0}</value></data>
+  <data name="NoOwner"><value>Без привязки</value></data>
+  <data name="PartialGroup"><value>Часть сети · {0}</value></data>
+  <data name="GroupCatalogHint"><value>Показаны привязки из конфигурации. Для поиска совпадений загрузите каталог в разделе «Сервисы».</value></data>
+  <data name="GroupMatchHint"><value>Совпадения по сети не создают привязок. Общий маршрут виден в нескольких группах. Изменение затронет всю сеть.</value></data>
+  <data name="CatalogSearchHint"><value>Поиск по названию сервиса</value></data>
+  <data name="ServiceNotFound"><value>Сервис не найден. Измените запрос.</value></data>
 </root>

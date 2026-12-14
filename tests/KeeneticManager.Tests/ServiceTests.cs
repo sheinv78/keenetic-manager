@@ -184,7 +184,7 @@ public class ServiceTests
     {
         var settings = Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt");
         var window = new MainWindow(settings, address => new RouterClient(address, new SnapshotHandler()),
-            downloadService: (name, _) => Task.FromResult(ServiceProfile.Parse(name, List)));
+            downloadCatalog: _ => Task.FromResult(TestCatalog.Create(List)));
         window.Show();
         try
         {
@@ -196,7 +196,7 @@ public class ServiceTests
             while (!window.FindControl<Grid>("RoutesPage")!.IsVisible)
                 await Task.Delay(10, timeout.Token);
             Click("ServicesPageButton");
-            Click("LoadService");
+            Click("RefreshCatalog");
             window.FindControl<ComboBox>("ServiceExit")!.SelectedItem = "Wireguard0";
             Assert.True(window.FindControl<Button>("StageService")!.IsEnabled);
             Click("StageService");

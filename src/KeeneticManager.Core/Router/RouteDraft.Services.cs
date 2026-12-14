@@ -20,12 +20,12 @@ public sealed partial class RouteDraft
             yield return new(change.Route, change.Route, change);
     }
 
-    private static string[] Owners(StaticRoute? route)
+    public static string[] Owners(StaticRoute? route)
     {
         var comment = route?.Fields.Comment;
         if (comment == null || !comment.StartsWith(OwnerPrefix, StringComparison.Ordinal)) return [];
         var names = comment[OwnerPrefix.Length..].Split('+');
-        return names.All(ServiceProfile.IsValidName) ? names : [];
+        return names.All(name => ServiceProfile.IsValidName(name) || ServiceProfile.IsCatalogId(name)) ? names : [];
     }
 
     public int CountServiceRoutes(string name, string target, bool includeDraft) => includeDraft
@@ -37,18 +37,18 @@ public sealed partial class RouteDraft
     public IEnumerable<string> ServicesOnTunnel(string source) => Report.Routes.Where(r => r.Fields.Exit == source)
         .SelectMany(Owners).Distinct().Order(StringComparer.OrdinalIgnoreCase);
 
-    public bool HasLegacyLabels(string name, string target) => ServiceProfile.Catalog.Contains(name) &&
-        Report.Routes.Any(r => r.Fields.Exit == target && r.Fields.Comment == name);
+    public bool HasLegacyLabels(string name, string target) => ServiceProfile.IsCatalogId(name) &&
+        Report.Routes.Any(r => r.Fields.Exit == target && r.Fields.Comment == ServiceProfile.DisplayLabel(name));
 
     public ServicePlanResult StageLegacyServiceLabels(ServiceProfile profile, string target)
     {
         if (Cleanup != null) return new(0, Cleanup.Items[0].Route.Network);
         if (Merge != null) return new(0, Merge.Network);
         if (Import != null) return new(0, Import.Name);
-        if (!Interfaces.Contains(target) || !ServiceProfile.Catalog.Contains(profile.Name))
+        if (!Interfaces.Contains(target) || !profile.IsCatalog)
             throw new ArgumentException("Unknown catalog service or interface.");
         var networks = profile.Networks.Select(n => n.ToString()).ToHashSet();
-        var selected = Report.Routes.Where(r => r.Fields.Exit == target && r.Fields.Comment == profile.Name &&
+        var selected = Report.Routes.Where(r => r.Fields.Exit == target && r.Fields.Comment == profile.DisplayName &&
             networks.Contains(r.Network)).ToArray();
         foreach (var row in selected)
             if (ambiguous.Contains(row.Network) || row.Fields.Options is not ("" or "auto") || changes.ContainsKey(row.Line))
@@ -105,7 +105,7 @@ public sealed partial class RouteDraft
         if (Cleanup != null) return new(0, Cleanup.Items[0].Route.Network);
         if (Merge != null) return new(0, Merge.Network);
         if (Import != null) return new(0, Import.Name);
-        if (!ServiceProfile.IsValidName(name) || !Interfaces.Contains(target))
+        if (!(ServiceProfile.IsValidName(name) || ServiceProfile.IsCatalogId(name)) || !Interfaces.Contains(target))
             throw new ArgumentException("Unknown service or interface.");
         var selected = new List<ServiceEntry>();
         foreach (var entry in ServiceEntries())

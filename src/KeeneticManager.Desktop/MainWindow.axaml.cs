@@ -18,7 +18,7 @@ public partial class MainWindow : Window
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KeeneticManager", "router-address.txt");
     private readonly string addressFile;
     private readonly Func<Uri, RouterClient> createClient;
-    private readonly Func<string, CancellationToken, Task<ServiceProfile>> downloadService;
+    private readonly Func<CancellationToken, Task<RockBlackCatalog>> downloadCatalog;
     private readonly IReconnectStore? reconnectStore;
     private bool reconnectStorageError;
     private (Uri Address, string Username)? savedLoginIdentity;
@@ -43,10 +43,10 @@ public partial class MainWindow : Window
     }
 
     internal MainWindow(string addressFile, Func<Uri, RouterClient>? createClient = null, IReconnectStore? reconnectStore = null,
-        Func<string, CancellationToken, Task<ServiceProfile>>? downloadService = null)
+        Func<CancellationToken, Task<RockBlackCatalog>>? downloadCatalog = null)
     {
         this.addressFile = addressFile;
-        this.downloadService = downloadService ?? ServiceProfile.DownloadAsync;
+        this.downloadCatalog = downloadCatalog ?? RockBlackCatalog.DownloadAsync;
         this.reconnectStore = reconnectStore;
         this.createClient = createClient ?? (address => new RouterClient(address));
         InitializeComponent();
@@ -79,6 +79,10 @@ public partial class MainWindow : Window
         PreviewCleanup.Click += (_, _) => PreviewSelectedCleanup();
         SuggestComments.Click += async (_, _) => await ToggleCommentsAsync();
         InitializeServices();
+        MatchChoice.SelectionChanged += (_, _) =>
+        {
+            if (MatchChoice.SelectedItem is string label) CommentInput.Text = label;
+        };
         InitializeVpn();
         ShowConfiguration.Click += (_, _) =>
         {
@@ -111,6 +115,7 @@ public partial class MainWindow : Window
         Closed += (_, _) =>
         {
             activeRead?.Cancel();
+            groupingRead?.Cancel();
             serviceRead?.Cancel();
             rangeRead?.Cancel();
             registryRead?.Cancel();
@@ -615,12 +620,14 @@ public partial class MainWindow : Window
 
     private void RefreshRows()
     {
+        UpdateServiceGrouping();
         var term = Search.Text?.Trim() ?? "";
         var rows = report?.Routes;
         if (rows is not null && (term.Length > 0 || Duplicates.IsChecked == true))
             rows = rows.Where(r => (Duplicates.IsChecked != true || r.FirstOccurrence.HasValue) &&
                 (r.Network.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                 r.Parameters.Contains(term, StringComparison.OrdinalIgnoreCase))).ToArray();
+                 r.Parameters.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                 RouteGroup.SelectedIndex == 3 && ServiceGroups(r).Any(group => group.Contains(term, StringComparison.OrdinalIgnoreCase)))).ToArray();
         SetRouteRows(rows);
         Status.Text = notice != null ? T(notice) : report == null ? T("Initial") :
             string.Format(culture, T("Result"), fileName, report.Routes.Count, repeatCount, report.Skipped, rows!.Count);

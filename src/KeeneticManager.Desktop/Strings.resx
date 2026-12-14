@@ -119,7 +119,7 @@
   <data name="CatalogHeading"><value>Service IPv4 profiles</value></data>
   <data name="LoadService"><value>Load networks</value></data>
   <data name="ServiceLoading"><value>Loading…</value></data>
-  <data name="ServiceSourceHint"><value>Load networks reads the RockBlack list from GitHub.</value></data>
+  <data name="ServiceSourceHint"><value>Network and domain lists come from a single GitHub revision.</value></data>
   <data name="ServiceSnapshot"><value>Networks in the list: {0} · SHA-256: {1}…</value></data>
   <data name="StageService"><value>Add routes to plan</value></data>
   <data name="ServiceNeedsRouter"><value>Connect to the router to choose an interface.</value></data>
@@ -204,7 +204,7 @@
   <data name="CompareOptions"><value>Compare paths and options with line {0}</value></data>
   <data name="SuggestComments"><value>Suggest comments from RockBlack</value></data>
   <data name="ShowConflicts"><value>Back to matching prefixes</value></data>
-  <data name="CommentSummary"><value>{0} · Unlabeled: {1} · With matches: {2} · Skipped route lines: {3} · Preview only</value></data>
+  <data name="CommentSummary"><value>{0} · Unlabeled: {1} · With matches: {2} · Multiple services: {4} · Skipped: {3}</value></data>
   <data name="SuggestedComment"><value>Suggested comment</value></data>
   <data name="NoServiceMatch"><value>No matches</value></data>
   <data name="ExactPrefix"><value>exact prefix</value></data>
@@ -265,4 +265,19 @@
   <data name="CleanupPath"><value>Exit {0} · gateway {1} · metric {2}</value></data>
   <data name="CleanupSelectRow"><value>Select for removal</value></data>
   <data name="CleanupStale"><value>Configuration or active paths changed. No commands sent. Read the router again.</value></data>
+  <data name="CatalogHint"><value>Download the RockBlack catalog for all services.</value></data>
+  <data name="CatalogInfo"><value>RockBlack · {0} services · snapshot {1} · {2}</value></data>
+  <data name="GetCatalog"><value>Download catalog</value></data>
+  <data name="RefreshCatalog"><value>Refresh catalog</value></data>
+  <data name="DomainCount"><value> · Domains: {0} (information only)</value></data>
+  <data name="ChooseMatch"><value>Choose a matching service or enter your own label</value></data>
+  <data name="ServiceGroup"><value>By service</value></data>
+  <data name="SuggestedGroup"><value>Range match · {0}</value></data>
+  <data name="OwnerGroup"><value>Assigned · {0}</value></data>
+  <data name="NoOwner"><value>Unassigned</value></data>
+  <data name="PartialGroup"><value>Partial match · {0}</value></data>
+  <data name="GroupCatalogHint"><value>Showing configured assignments. Download the catalog in Services to find range matches.</value></data>
+  <data name="GroupMatchHint"><value>Matching ranges do not create assignments. Shared routes appear in multiple groups. Changes affect the entire route.</value></data>
+  <data name="CatalogSearchHint"><value>Search by service name</value></data>
+  <data name="ServiceNotFound"><value>No matching service. Try another name.</value></data>
 </root>

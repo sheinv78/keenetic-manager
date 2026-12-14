@@ -7,10 +7,30 @@ namespace KeeneticManager.Core;
 
 public sealed class ServiceProfile
 {
-    public static IReadOnlyList<string> Catalog { get; } = Array.AsReadOnly(new[] { "Google", "Telegram", "YouTube" });
-    private static readonly HttpClient CatalogClient = new() { MaxResponseContentBufferSize = 4 * 1024 * 1024 };
-
+    public static IReadOnlyList<string> LegacyCatalogNames { get; } = Array.AsReadOnly(new[] { "Google", "Telegram", "YouTube" });
     public string Name { get; }
+    public string DisplayName => DisplayLabel(Name);
+    public IReadOnlyList<string> Domains { get; private init; } = [];
+    public bool IsCatalog => IsCatalogId(Name);
+
+    // Точка запрещена в пользовательских именах. Экранируем также разделитель владельцев «+».
+    internal static string CatalogId(string folder)
+    {
+        if (LegacyCatalogNames.Contains(folder)) return folder;
+        if (folder.Length == 0 || !folder.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or ' ' or '+' or '(' or ')' or '.'))
+            throw new InvalidDataException("Unexpected service folder.");
+        var key = "RB." + string.Concat(folder.Select(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' ? c.ToString() : $".{(int)c:X2}"));
+        if (key.Length > 48) throw new InvalidDataException("Service identifier too long.");
+        return key;
+    }
+
+    public static bool IsCatalogId(string name) => LegacyCatalogNames.Contains(name) ||
+        name.StartsWith("RB.", StringComparison.Ordinal) && name.Length is > 3 and <= 48 &&
+        name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.');
+
+    public static string DisplayLabel(string name) => IsCatalogId(name) && name.StartsWith("RB.", StringComparison.Ordinal)
+        ? name[3..].Replace(".20", " ").Replace(".2B", "+").Replace(".28", "(").Replace(".29", ")").Replace(".2E", ".")
+        : name;
     public string Fingerprint { get; }
     public IReadOnlyList<IPNetwork> Networks { get; }
     internal static bool IsValidName(string name) => name.Length is > 0 and <= 48 &&
@@ -23,30 +43,15 @@ public sealed class ServiceProfile
         Networks = networks;
     }
 
-    public static async Task<ServiceProfile> DownloadAsync(string name, CancellationToken token)
+    internal static ServiceProfile Parse(string name, string content, string[]? domains = null)
     {
-        if (!Catalog.Contains(name)) throw new ArgumentOutOfRangeException(nameof(name));
-        var path = name switch
-        {
-            "Google" => "Google/All_Google.bat",
-            "Telegram" => "Telegram/telegram.bat",
-            "YouTube" => "Youtube/Youtube.bat",
-            _ => throw new ArgumentOutOfRangeException(nameof(name))
-        };
-        var url = $"https://raw.githubusercontent.com/RockBlack-VPN/ip-address/main/Global/{path}";
-        var content = await CatalogClient.GetStringAsync(url, token).ConfigureAwait(false);
-        return Parse(name, content);
-    }
-
-    internal static ServiceProfile Parse(string name, string content)
-    {
-        if (!Catalog.Contains(name)) throw new ArgumentOutOfRangeException(nameof(name));
+        if (!IsCatalogId(name)) throw new ArgumentOutOfRangeException(nameof(name));
         var networks = new HashSet<IPNetwork>();
         using var reader = new StringReader(content);
         while (reader.ReadLine() is { } line)
         {
             line = line.Trim();
-            if (line.Length == 0 || line.StartsWith('#')) continue;
+            if (line.Length == 0 || line.StartsWith('#') || line.StartsWith("REM ", StringComparison.OrdinalIgnoreCase)) continue;
             var words = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
             if (words.Length != 6 || !words[0].Equals("route", StringComparison.OrdinalIgnoreCase) ||
                 !words[1].Equals("add", StringComparison.OrdinalIgnoreCase) ||
@@ -57,12 +62,12 @@ public sealed class ServiceProfile
                 throw new InvalidDataException("Invalid service network.");
             networks.Add(IPNetwork.Parse(row.Network));
         }
-        return Create(name, content, networks);
+        return Create(name, content, networks, domains);
     }
 
     public static ServiceProfile FromNetworks(string name, string content)
     {
-        if (!IsValidName(name) || Catalog.Contains(name, StringComparer.OrdinalIgnoreCase))
+        if (!IsValidName(name) || LegacyCatalogNames.Contains(name, StringComparer.OrdinalIgnoreCase))
             throw new InvalidDataException("Invalid custom service name.");
         var networks = new HashSet<IPNetwork>();
         using var reader = new StringReader(content);
@@ -78,7 +83,7 @@ public sealed class ServiceProfile
         return Create(name, content, networks);
     }
 
-    private static ServiceProfile Create(string name, string content, HashSet<IPNetwork> networks)
+    private static ServiceProfile Create(string name, string content, HashSet<IPNetwork> networks, string[]? domains = null)
     {
         if (networks.Count == 0) throw new InvalidDataException("Empty service profile.");
         var ordered = networks.OrderBy(n => Start(n)).ThenBy(n => n.PrefixLength);
@@ -86,10 +91,15 @@ public sealed class ServiceProfile
         foreach (var network in ordered)
             if (distinct.Count == 0 || !distinct[^1].Contains(network.BaseAddress))
                 distinct.Add(network);
-        return new ServiceProfile(name, content, distinct.AsReadOnly());
+        return new ServiceProfile(name, content, distinct.AsReadOnly()) { Domains = Array.AsReadOnly(domains ?? []) };
     }
 
-    internal static uint Start(IPNetwork network) => BinaryPrimitives.ReadUInt32BigEndian(network.BaseAddress.GetAddressBytes());
+    internal static uint Start(IPNetwork network)
+    {
+        Span<byte> bytes = stackalloc byte[4];
+        if (!network.BaseAddress.TryWriteBytes(bytes, out _)) throw new ArgumentException("Expected IPv4.", nameof(network));
+        return BinaryPrimitives.ReadUInt32BigEndian(bytes);
+    }
 
     internal bool Overlaps(IPNetwork network)
     {

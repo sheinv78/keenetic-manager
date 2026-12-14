@@ -1,10 +1,31 @@
+using Avalonia.Controls;
+using Avalonia.Controls.Templates;
 using KeeneticManager.Core;
 
 namespace KeeneticManager.Desktop;
 
 public partial class MainWindow
 {
+    private RockBlackCatalog? catalog;
+    private IReadOnlyDictionary<string, ServiceProfile> catalogProfiles = new Dictionary<string, ServiceProfile>();
+    private IEnumerable<string> CatalogNames => catalog == null ? ServiceProfile.LegacyCatalogNames : catalogProfiles.Keys;
     private CancellationTokenSource? serviceRead;
+
+    private string CatalogInfo => catalog == null ? T("CatalogHint") :
+        string.Format(culture, T("CatalogInfo"), catalog.Profiles.Count, catalog.Date.ToString("d", culture), catalog.Revision[..12]);
+
+    private void AcceptCatalog(RockBlackCatalog snapshot)
+    {
+        if (catalog != null) ResetComments();
+        catalog = snapshot;
+        catalogProfiles = snapshot.Profiles.ToDictionary(profile => profile.Name);
+        catalogUnavailable = false;
+        RefreshRows();
+        RefreshServiceNames();
+        if (CatalogService.SelectedItem is string selected && !customProfiles.ContainsKey(selected))
+            serviceProfile = catalogProfiles.GetValueOrDefault(selected);
+        RenderServices();
+    }
     private ServiceProfile? serviceProfile;
     private string? serviceMessage;
     private string? conflictingNetwork;
@@ -12,9 +33,12 @@ public partial class MainWindow
     private string? customMessage;
     private string ProfilesDirectory => addressFile + ".profiles";
 
+    private IEnumerable<string> AllServiceNames => CatalogNames.Concat(customProfiles.Keys.Order())
+        .Concat(draft?.ConfiguredServiceNames ?? []).Distinct();
+
     private void RefreshServiceNames()
     {
-        var current = CatalogService.SelectedItem as string;
+
         try
         {
             customProfiles.Clear();
@@ -23,11 +47,18 @@ public partial class MainWindow
                     customProfiles.TryAdd(Path.GetFileNameWithoutExtension(path)[8..], path);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { customMessage = "ProfileStorageError"; }
-        var names = ServiceProfile.Catalog.Concat(customProfiles.Keys.Order()).Concat(draft?.ConfiguredServiceNames ?? [])
-            .Distinct().ToArray();
+        FilterServiceNames();
+    }
+
+    private void FilterServiceNames()
+    {
+        var current = CatalogService.SelectedItem as string;
+        var query = CatalogSearch.Text?.Trim() ?? "";
+        var names = AllServiceNames.Where(name =>
+            ServiceProfile.DisplayLabel(name).Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
         if (CatalogService.Items.Cast<string>().SequenceEqual(names)) return;
         CatalogService.ItemsSource = names;
-        CatalogService.SelectedItem = current != null && names.Contains(current) ? current : names[0];
+        CatalogService.SelectedItem = current != null && names.Contains(current) ? current : names.FirstOrDefault();
     }
 
     private void CreateCustomProfile()
@@ -38,7 +69,7 @@ public partial class MainWindow
         {
             var profile = ServiceProfile.FromNetworks(name, content);
             RefreshServiceNames();
-            if (CatalogService.Items.Cast<string>().Contains(name, StringComparer.OrdinalIgnoreCase))
+            if (AllServiceNames.Contains(name, StringComparer.OrdinalIgnoreCase))
             {
                 customMessage = "ProfileNameUsed";
                 RenderServices();
@@ -53,6 +84,7 @@ public partial class MainWindow
                 File.Move(temp, path);
             }
             finally { File.Delete(temp); }
+            CatalogSearch.Text = "";
             RefreshServiceNames();
             CatalogService.SelectedItem = name;
             serviceProfile = profile;
@@ -68,22 +100,27 @@ public partial class MainWindow
     private void InitializeServices()
     {
         ServicesPageButton.Click += (_, _) => { RefreshServiceNames(); ShowPage("services"); };
-        CatalogService.ItemsSource = ServiceProfile.Catalog;
+        CatalogService.ItemTemplate = new FuncDataTemplate<string>((name, _) => new TextBlock
+        {
+            Text = ServiceProfile.IsCatalogId(name) ? ServiceProfile.DisplayLabel(name) + " · RockBlack" : name
+        });
+        CatalogSearch.TextChanged += (_, _) => FilterServiceNames();
+        CatalogService.ItemsSource = CatalogNames;
         CatalogService.SelectedIndex = 0;
         CatalogService.SelectionChanged += (_, _) =>
         {
-            serviceRead?.Cancel();
-            serviceProfile = null;
+            serviceProfile = CatalogService.SelectedItem is string key ? catalogProfiles.GetValueOrDefault(key) : null;
             serviceMessage = null;
             RenderServices();
         };
         ServiceExit.SelectionChanged += (_, _) => { serviceMessage = null; RenderServices(); };
         LoadService.Click += async (_, _) => await LoadServiceAsync();
+        RefreshCatalog.Click += async (_, _) => await LoadServiceAsync(refreshCatalog: true);
         SaveCustomService.Click += (_, _) => CreateCustomProfile();
         AdoptService.Click += (_, _) =>
         {
             if (!CanEditServices || serviceProfile == null || ServiceExit.SelectedItem is not string target ||
-                !ServiceProfile.Catalog.Contains(serviceProfile.Name)) return;
+                !serviceProfile.IsCatalog) return;
             var result = draft!.StageLegacyServiceLabels(serviceProfile, target);
             conflictingNetwork = result.Conflict;
             serviceMessage = result.Conflict != null ? "ServiceConflict" : result.Added == 0 ? "NoLegacyMatches" : null;
@@ -113,26 +150,32 @@ public partial class MainWindow
         };
     }
 
-    private async Task LoadServiceAsync()
+    private async Task LoadServiceAsync(bool refreshCatalog = false)
     {
-        if (serviceRead != null || CatalogService.SelectedItem is not string name ||
-            !ServiceProfile.Catalog.Contains(name) && !customProfiles.ContainsKey(name)) return;
+        var name = CatalogService.SelectedItem as string ?? "";
+        if (serviceRead != null || !refreshCatalog && !customProfiles.ContainsKey(name)) return;
         using var request = new CancellationTokenSource();
         serviceRead = request;
         serviceMessage = null;
         RenderServices();
         try
         {
-            var profile = customProfiles.TryGetValue(name, out var path)
-                ? ServiceProfile.FromNetworks(name, await File.ReadAllTextAsync(path, request.Token))
-                : await downloadService(name, request.Token);
-            if (!request.IsCancellationRequested) serviceProfile = profile;
+            if (!refreshCatalog && customProfiles.TryGetValue(name, out var path))
+            {
+                var profile = ServiceProfile.FromNetworks(name, await File.ReadAllTextAsync(path, request.Token));
+                if (!request.IsCancellationRequested && Equals(CatalogService.SelectedItem, name)) serviceProfile = profile;
+            }
+            else
+            {
+                var snapshot = await downloadCatalog(request.Token);
+                if (!request.IsCancellationRequested) AcceptCatalog(snapshot);
+            }
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
         catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or UnauthorizedAccessException or OperationCanceledException)
         {
             if (!request.IsCancellationRequested)
-                serviceMessage = customProfiles.ContainsKey(name) ? "ProfileStorageError" : "ServiceReadError";
+                serviceMessage = !refreshCatalog && customProfiles.ContainsKey(name) ? "ProfileStorageError" : "CatalogUnavailable";
         }
         finally
         {
@@ -149,11 +192,19 @@ public partial class MainWindow
         ServicesPageButton.Content = T("Services");
         CatalogHeading.Text = T("CatalogHeading");
         ServiceExitTitle.Text = T("OutboundInterface");
-        LoadService.Content = T(serviceRead == null ? "LoadService" : "ServiceLoading");
+        CatalogDetails.Text = CatalogInfo;
+        CatalogSearch.Watermark = T("CatalogSearchHint");
+        CatalogSearch.IsVisible = catalog != null;
+        CatalogSearch.IsEnabled = CatalogService.IsEnabled = SaveCustomService.IsEnabled = serviceRead == null;
+        RefreshCatalog.IsEnabled = serviceRead == null && commentRead == null;
+        RefreshCatalog.Content = T(serviceRead != null ? "ServiceLoading" : catalog == null ? "GetCatalog" : "RefreshCatalog");
+        LoadService.Content = T("LoadService");
         var name = CatalogService.SelectedItem as string;
-        LoadService.IsEnabled = serviceRead == null && name != null && (ServiceProfile.Catalog.Contains(name) || customProfiles.ContainsKey(name));
-        CatalogSummary.Text = serviceProfile == null ? T(name != null && !ServiceProfile.Catalog.Contains(name) ? "CustomSourceHint" : "ServiceSourceHint") :
-            string.Format(culture, T("ServiceSnapshot"), serviceProfile.Networks.Count, serviceProfile.Fingerprint[..12]);
+        LoadService.IsVisible = name != null && customProfiles.ContainsKey(name);
+        LoadService.IsEnabled = serviceRead == null && name != null && (CatalogNames.Contains(name) || customProfiles.ContainsKey(name));
+        CatalogSummary.Text = name == null ? T("ServiceNotFound") : serviceProfile == null ? T(name != null && !CatalogNames.Contains(name) ? "CustomSourceHint" : "ServiceSourceHint") :
+            string.Format(culture, T("ServiceSnapshot"), serviceProfile.Networks.Count, serviceProfile.Fingerprint[..12]) +
+            (serviceProfile.IsCatalog ? string.Format(culture, T("DomainCount"), serviceProfile.Domains.Count) : "");
         ServiceExit.ItemsSource = draft?.Interfaces;
         StageService.Content = T("StageService");
         DisableService.Content = T("DisableService");

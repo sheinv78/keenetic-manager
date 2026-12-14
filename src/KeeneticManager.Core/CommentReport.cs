@@ -38,7 +38,7 @@ public sealed record CommentReport(IReadOnlyList<CommentSuggestion> Rows, int Sk
     private static ulong Size(IPNetwork network) => 1UL << (32 - network.PrefixLength);
     private static ulong End(IPNetwork network) => ServiceProfile.Start(network) + Size(network);
 
-    private static ServiceMatch? Match(ServiceProfile profile, IPNetwork route)
+    internal static ServiceMatch? Match(ServiceProfile profile, IPNetwork route)
     {
         // Профиль уже отсортирован и очищен от вложенных сетей.
         var networks = profile.Networks;
@@ -51,6 +51,7 @@ public sealed record CommentReport(IReadOnlyList<CommentSuggestion> Rows, int Sk
             else high = middle;
         }
 
+        if (low == networks.Count || ServiceProfile.Start(networks[low]) >= end) return null;
         ulong covered = 0;
         var hits = new List<IPNetwork>();
         for (int i = low; i < networks.Count; i++)
@@ -65,6 +66,6 @@ public sealed record CommentReport(IReadOnlyList<CommentSuggestion> Rows, int Sk
         var kind = covered < Size(route) ? CoverageKind.PartialCoverage :
             hits.Count > 1 ? CoverageKind.CombinedPrefixes :
             hits[0].PrefixLength == route.PrefixLength ? CoverageKind.ExactPrefix : CoverageKind.WiderPrefix;
-        return new(profile.Name, kind, covered, Size(route), hits);
+        return new(profile.DisplayName, kind, covered, Size(route), hits);
     }
 }

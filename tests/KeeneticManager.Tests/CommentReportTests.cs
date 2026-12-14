@@ -65,15 +65,10 @@ public class CommentReportTests
     [AvaloniaFact]
     public async Task Preview_requires_a_complete_catalog_and_can_retry_without_changing_routes()
     {
-        var requests = new List<string>();
-        var fail = true;
+        int requests = 0;
         var window = new MainWindow(Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt"),
-            downloadService: (name, _) =>
-            {
-                requests.Add(name);
-                if (fail && name == "Telegram") return Task.FromException<ServiceProfile>(new HttpRequestException());
-                return Task.FromResult(ServiceProfile.Parse(name, "route add 192.0.2.0 mask 255.255.255.128 0.0.0.0"));
-            });
+            downloadCatalog: _ => ++requests == 1 ? Task.FromException<RockBlackCatalog>(new HttpRequestException()) :
+                Task.FromResult(TestCatalog.Create("route add 192.0.2.0 mask 255.255.255.128 0.0.0.0")));
         window.Show();
         try
         {
@@ -83,19 +78,18 @@ public class CommentReportTests
             var button = window.FindControl<Button>("SuggestComments")!;
             var rows = window.FindControl<ItemsControl>("AnalysisRows")!;
             void Click() => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Assert.Empty(requests);
+            Assert.Equal(0, requests);
             Click();
             Assert.Contains("GitHub", window.FindControl<TextBlock>("CatalogStatus")!.Text);
             Assert.Equal(0, rows.ItemCount);
-            fail = false;
-            requests.Clear();
+            Assert.Equal(1, requests);
             Click();
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             while (!button.IsEnabled) await Task.Delay(10, timeout.Token);
-            Assert.Equal(ServiceProfile.Catalog, requests);
+            Assert.Equal(2, requests);
             Assert.Equal(1, rows.ItemCount);
             var preview = Assert.IsType<MainWindow.AnalysisRow>(rows.Items[0]);
-            foreach (var name in ServiceProfile.Catalog) Assert.Contains(name, preview.Explanation);
+            foreach (var name in ServiceProfile.LegacyCatalogNames) Assert.Contains(name, preview.Explanation);
             Assert.Contains("50%", preview.Evidence);
             Assert.Contains("128/256", preview.Evidence);
             Click();

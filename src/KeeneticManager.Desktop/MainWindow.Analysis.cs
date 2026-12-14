@@ -13,6 +13,7 @@ public partial class MainWindow
     {
         public string DisplayNetwork { get; init; } = Route.Network;
         public string DisplayExit { get; init; } = Route.Fields.Exit;
+        public string[] Choices { get; init; } = [];
         public RouteMerge? Merge { get; init; }
         public SelectableRoute? CleanupChoice { get; init; }
 
@@ -47,10 +48,15 @@ public partial class MainWindow
         RenderRangeControls();
         try
         {
-            var profiles = await Task.WhenAll(ServiceProfile.Catalog.Select(name => downloadService(name, request.Token)));
+            var snapshotCatalog = catalog ?? await downloadCatalog(request.Token);
+            request.Token.ThrowIfCancellationRequested();
+            var profiles = snapshotCatalog.Profiles;
             var result = await Task.Run(() => CommentReport.Read(new StringReader(snapshot), profiles, request.Token), request.Token);
             if (!request.IsCancellationRequested && ReferenceEquals(snapshot, configurationText))
+            {
+                if (catalog == null) AcceptCatalog(snapshotCatalog);
                 comments = result;
+            }
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or OperationCanceledException)
         {
@@ -61,6 +67,7 @@ public partial class MainWindow
             if (commentRead == request)
             {
                 commentRead = null;
+                RenderServices();
                 RenderAnalysis();
             }
         }
@@ -71,7 +78,7 @@ public partial class MainWindow
         SuggestComments.IsEnabled = configurationText != null && commentRead == null;
         SuggestComments.Content = T(commentRead != null ? "ServiceLoading" : comments == null ? "SuggestComments" : "ShowConflicts");
         CatalogStatus.IsVisible = configurationText != null;
-        CatalogStatus.Text = catalogUnavailable ? T("CatalogUnavailable") : "RockBlack · " + string.Join(" · ", ServiceProfile.Catalog);
+        CatalogStatus.Text = catalogUnavailable ? T("CatalogUnavailable") : CatalogInfo;
         AnalysisReason.Text = T(comments == null ? "Reason" : "SuggestedComment");
     }
 
@@ -90,7 +97,7 @@ public partial class MainWindow
         if (comments != null)
         {
             AnalysisStatus.Text = string.Format(culture, T("CommentSummary"), fileName, comments.Rows.Count,
-                comments.Rows.Count(row => row.Matches.Count != 0), comments.Skipped);
+                comments.Rows.Count(row => row.Matches.Count != 0), comments.Skipped, comments.Rows.Count(row => row.Matches.Count > 1));
             AnalysisRows.ItemsSource = comments.Rows.Select(CommentRow).ToArray();
             return;
         }
@@ -116,11 +123,12 @@ public partial class MainWindow
 
     private AnalysisRow CommentRow(CommentSuggestion row)
     {
-        var label = row.Matches.Count == 0 ? T("NoServiceMatch") : string.Join(" + ", row.Matches.Select(match =>
-            match.Kind == CoverageKind.PartialCoverage ? string.Format(culture, T("PartialLabel"), match.Name) : match.Name));
+        var choices = row.Matches.Select(match =>
+            match.Kind == CoverageKind.PartialCoverage ? string.Format(culture, T("PartialLabel"), match.Name) : match.Name).ToArray();
+        var label = choices.Length == 0 ? T("NoServiceMatch") : string.Join(" + ", choices);
         return new(row.Route, row.Source, row.Policy ?? T("MainTable"), row.Metric?.ToString(culture) ?? "—", label,
             string.Join(Environment.NewLine, row.Matches.Select(FormatMatch)),
-            string.Join(Environment.NewLine, row.Matches.Select(match => match.Name + " · " + string.Join(", ", match.Networks))), T("InspectComment"), row.Matches.Count == 0);
+            string.Join(Environment.NewLine, row.Matches.Select(match => match.Name + " · " + string.Join(", ", match.Networks))), T("InspectComment"), row.Matches.Count == 0) { Choices = choices };
     }
 
     private string FormatMatch(ServiceMatch match)

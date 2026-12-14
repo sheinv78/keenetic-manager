@@ -197,7 +197,7 @@ public class RouteApplyTests
         var router = new TestRouter();
         var window = new MainWindow(Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt"),
             address => new RouterClient(address, router),
-            downloadService: (name, _) => Task.FromResult(KeeneticManager.Core.ServiceProfile.Parse(name,
+            downloadCatalog: _ => Task.FromResult(TestCatalog.Create(
                 "route add 9.141.0.0 mask 255.255.0.0 0.0.0.0")));
         window.Show();
         try
@@ -216,7 +216,9 @@ public class RouteApplyTests
             rows.GetVisualDescendants().OfType<Button>().Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.False(window.FindControl<Button>("LookupNetwork")!.IsVisible);
             var input = window.FindControl<TextBox>("CommentInput")!;
-            Assert.Contains("Google", input.Text);
+            Assert.True(string.IsNullOrEmpty(input.Text));
+            window.FindControl<ComboBox>("MatchChoice")!.SelectedItem = "Google";
+            Assert.Equal("Google", input.Text);
             input.Text = "Example";
             Assert.True(window.FindControl<Button>("StageCommentButton")!.IsEnabled);
             Click("StageCommentButton");

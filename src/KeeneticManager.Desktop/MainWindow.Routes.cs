@@ -79,6 +79,7 @@ public partial class MainWindow
         GroupNone.Content = T("None");
         GroupExit.Content = OrderExit.Content = ExitTitle.Text = T("Exit");
         GroupComment.Content = CommentTitle.Text = T("Comment");
+        GroupService.Content = T("ServiceGroup");
         OrderLine.Content = T("Line");
         OrderNetwork.Content = T("Network");
         OrderPrefix.Content = T("Prefix");
@@ -105,12 +106,25 @@ public partial class MainWindow
             row => row.Network, row => row.Fields.Exit);
         if (RouteGroup.SelectedIndex <= 0)
             return selectingRoutes ? ordered.Select(MakeSelectable).ToArray() : ordered as IReadOnlyList<StaticRoute> ?? ordered.ToArray();
-        var groups = ordered.GroupBy(r => RouteGroup.SelectedIndex == 1 ? r.Fields.Exit : r.Fields.Comment);
+        var query = Search.Text?.Trim() ?? "";
+        var groups = RouteGroup.SelectedIndex == 3
+            ? ordered.SelectMany(route => ServiceGroups(route).Select(key => (key, route)))
+                .Where(item => query.Length == 0 || item.key.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                    item.route.Network.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                    item.route.Parameters.Contains(query, StringComparison.OrdinalIgnoreCase))
+                .GroupBy(item => item.key, item => item.route)
+            : ordered.GroupBy(r => RouteGroup.SelectedIndex == 1 ? r.Fields.Exit : r.Fields.Comment);
+        // Общая сеть встречается в нескольких группах, отметка у неё одна.
+        var shared = new Dictionary<int, SelectableRoute>();
         var result = new List<object>();
         foreach (var group in groups.OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
         {
             var label = group.Key.Length == 0 ? T("Unlabelled") : group.Key;
-            var choices = selectingRoutes ? group.Select(MakeSelectable).ToArray() : [];
+            var choices = selectingRoutes ? group.Select(route =>
+            {
+                if (!shared.TryGetValue(route.Line, out var choice)) shared[route.Line] = choice = MakeSelectable(route);
+                return choice;
+            }).ToArray() : [];
             result.Add(new RouteGroupHeading($"{label} · {group.Count()}", choices, T("SelectGroup")));
             if (selectingRoutes)
                 result.AddRange(choices);
