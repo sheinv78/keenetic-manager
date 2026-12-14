@@ -420,7 +420,7 @@
   <data name="ResolverNetwork"><value>Could not connect or read the response.</value></data>
   <data name="ResolverUnsupported"><value>No changes made. Check the endpoint, DNS proxy diagnostics, existing servers and filtering profiles.</value></data>
   <data name="ResolverPreflight"><value>The repeated computer check failed. Settings unchanged.</value></data>
-  <data name="ResolverRestored"><value>Verified on this computer only. The router did not confirm the new server. Original configuration verified, nothing saved.</value></data>
+  <data name="ResolverRestored"><value>The router did not confirm the DNS changes. Original settings restored and verified without saving.</value></data>
   <data name="ResolverPrevious"><value>Current DNS proxy servers</value></data>
   <data name="Updates"><value>List updates</value></data>
   <data name="UpdatesIntro"><value>Checks download the RockBlack catalog from GitHub. Review changed versions before accepting. Router writes require a separate plan.</value></data>
@@ -452,9 +452,10 @@
   <data name="ImportSources"><value>Import from HAR or DNS log</value></data>
   <data name="LocalProfile"><value>Custom service</value></data>
   <data name="CreateService"><value>+ Create service</value></data>
-  <data name="ResolverOnly"><value>Use only encrypted DNS for the system profile</value></data>
+  <data name="ResolverOnly"><value>Disable plain DNS on external connections</value></data>
   <data name="ResolverBootstrap"><value>Use an HTTPS URL with an IPv4 address or choose DoT to avoid a bootstrap DNS lookup.</value></data>
-  <data name="ResolverStrictWarning"><value>The system profile will intercept plain DNS requests. Use a server IP address. DNS may stop working if the server fails. Other profiles and apps using their own DoH are outside this setting.</value></data>
+  <data name="ResolverStrictWarning"><value>Review ISP and VPN DNS settings, removal of bound DNS addresses and system profile interception in the plan. Use a server IP address. Sites may stop loading if the server fails. Apps using their own DoH are outside this setting.</value></data>
   <data name="BuilderTitle"><value>New service</value></data>
   <data name="ChooseExit"><value>Choose an interface</value></data>
+  <data name="ResolverNoChanges"><value>The saved configuration needs no changes for this plan.</value></data>
 </root>

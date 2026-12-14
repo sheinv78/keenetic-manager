@@ -69,7 +69,7 @@ internal sealed record ProxyCounters(long Incoming, long Forwarded,
                 !long.TryParse(parts[4], out var negative) || negative < 0 ||
                 !servers.TryAdd(new(ip, port), (sent, answers, negative))) throw Unsupported();
         }
-        if (servers.Count == 0 || servers.Keys.Count(s => IPAddress.IsLoopback(s.Address)) != (expected == null ? 0 : 1))
+        if (!table || servers.Keys.Count(s => IPAddress.IsLoopback(s.Address)) != (expected == null ? 0 : 1))
             throw Unsupported();
         return new(Counter("Total incoming requests:"), Counter("Proxy requests sent:"), servers);
     }

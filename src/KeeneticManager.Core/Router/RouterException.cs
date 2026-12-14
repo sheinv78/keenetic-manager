@@ -18,6 +18,7 @@ public enum RouterError
     ZoneRestored,
     ResolverUnsupported,
     ResolverPreflight,
+    ResolverNoChanges,
     ResolverRestored
 }
 

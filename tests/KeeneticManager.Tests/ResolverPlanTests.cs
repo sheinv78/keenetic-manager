@@ -230,12 +230,176 @@ public class ResolverPlanTests
         Assert.Equal([resolver.AddCommand, RouteDraft.InterceptCommand, Save], device.Commands);
     }
 
-    private sealed class Device(EncryptedResolver resolver, string fault = "") : HttpMessageHandler
+    [AvaloniaFact]
+    public async Task Strict_plan_shows_external_dns_commands_before_any_write()
     {
-        private bool installed, queried, intercept;
+        var path = Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt");
+        var device = new Device(Dot, dialUp: true, existing: true);
+        var window = new MainWindow(path, device.Client);
+        window.Show();
+        try
+        {
+            void Click(string name) => window.FindControl<Button>(name)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            window.FindControl<TextBox>("Address")!.Text = Address.ToString();
+            window.FindControl<TextBox>("Password")!.Text = "example";
+            Click("ConnectButton");
+            while (!window.FindControl<Grid>("RoutesPage")!.IsVisible) await Task.Delay(10, timeout.Token);
+            Click("ResolverPageButton");
+            window.FindControl<ComboBox>("ResolverKind")!.SelectedIndex = 1;
+            window.FindControl<TextBox>("ResolverIp")!.Text = Dot.Server!.Address.ToString();
+            window.FindControl<TextBox>("ResolverName")!.Text = Dot.Name;
+            window.FindControl<CheckBox>("ResolverOnly")!.IsChecked = true;
+            Click("ResolverTest");
+            Click("ResolverStage");
+            var list = window.FindControl<ListBox>("PlanList")!;
+            while (list.ItemCount == 0) await Task.Delay(10, timeout.Token);
+            var plan = Assert.IsType<PlanRow>(list.Items[0]);
+            Assert.Contains(DisablePpp + "\n" + DisableV6, plan.Commands);
+            Assert.DoesNotContain(Dot.AddCommand, plan.Commands);
+            Assert.Empty(device.Commands);
+        }
+        finally { window.Close(); File.Delete(path); }
+    }
+
+    [Fact]
+    public void Mixed_uplinks_skip_lan_and_already_disabled_sources()
+    {
+        const string config = """
+            interface Bridge0
+                security-level private
+                ip address dhcp
+                ipv6 name-servers auto
+            interface GigabitEthernet0
+                security-level public
+                ip address dhcp
+                ipv6 name-servers auto
+            interface GigabitEthernet1
+                ip address dhcp
+                ip global 100
+                ip dhcp client no name-servers
+            interface PPPoE0
+                ipcp no name-servers
+            interface OpenVPN0
+                security-level public
+            interface Wireguard1
+                rename Office
+                ip address 10.0.0.1 255.255.255.0
+                wireguard peer example
+                    description "Local"
+            interface IKEv2Client0
+                ip global 50
+            interface UsbQmi0
+                security-level public
+            ip name-server 203.0.113.2 "" on Office
+            ipv6 name-server 2001:db8::2 "" on Office
+            """;
+        var draft = new RouteDraft(Address, config);
+        var plan = new ResolverPlan(draft, Dot, true);
+        Assert.Equal([Dot.AddCommand, "interface GigabitEthernet0 no ip dhcp client name-servers",
+            "interface GigabitEthernet0 no ipv6 name-servers auto", "interface IKEv2Client0 no ipsec name-servers",
+            "interface OpenVPN0 no openvpn name-servers", "interface UsbQmi0 no mobile name-servers",
+            "interface Wireguard1 no ip name-servers", "no ip name-server 203.0.113.2 \"\" on Office",
+            "no ipv6 name-server 2001:db8::2 \"\" on Office", RouteDraft.InterceptCommand],
+            plan.Steps.Select(s => s.Command));
+        var expected = config.ReplaceLineEndings("\n").Replace("ip address dhcp\n    ipv6 name-servers auto\ninterface GigabitEthernet1",
+                "ip address dhcp\n    ip dhcp client no name-servers\ninterface GigabitEthernet1")
+            .Replace("interface OpenVPN0", "interface OpenVPN0\n    no openvpn name-servers")
+            .Replace("    rename Office", "    rename Office\n    ip no name-servers")
+            .Replace("    ip global 50", "    ip global 50\n    ipsec no name-servers")
+            .Replace("interface UsbQmi0", "interface UsbQmi0\n    mobile no name-servers")
+            .Split("\nip name-server")[0] + "\n" + Dot.AddCommand + "\n" + RouteDraft.InterceptCommand;
+        var original = new RouterClient.ConfigurationState(config);
+        Assert.True(plan.Matches(expected, plan.Steps.Count, original));
+        Assert.False(plan.Matches(expected.Replace("ip no name-servers", "ip name-servers"), plan.Steps.Count, original));
+        Assert.False(plan.Matches(expected.Replace("ipv6 name-servers auto", ""), plan.Steps.Count, original));
+    }
+
+    [Fact]
+    public void Vlan_and_wifi_uplinks_are_distinct_from_local_access_points()
+    {
+        const string config = """
+            interface GigabitEthernet0/Vlan2
+                ip address dhcp
+                ip global 200
+            interface WifiMaster0/WifiStation0
+                security-level public
+                ip address dhcp
+            interface WifiMaster0/AccessPoint0
+                security-level private
+            interface PPPoE0
+            exit
+            """;
+        var plan = new ResolverPlan(new RouteDraft(Address, config), Dot, true);
+        Assert.Equal([Dot.AddCommand, "interface GigabitEthernet0/Vlan2 no ip dhcp client name-servers",
+            "interface PPPoE0 no ipcp name-servers", "interface WifiMaster0/WifiStation0 no ip dhcp client name-servers",
+            RouteDraft.InterceptCommand], plan.Steps.Select(s => s.Command));
+    }
+
+    [Fact]
+    public void Existing_strict_configuration_does_not_repeat_commands()
+    {
+        var config = "interface PPPoE0\n    ipcp no name-servers\nexit\n" + Dot.AddCommand + "\n" + RouteDraft.InterceptCommand;
+        var ex = Assert.Throws<RouterException>(() => new ResolverPlan(new RouteDraft(Address, config), Dot, true));
+        Assert.Equal(RouterError.ResolverNoChanges, ex.Kind);
+    }
+
+    private const string DialUp = "interface PPPoE0\n    ip global 100\n    ipv6 name-servers auto\nexit\n";
+    private const string DisablePpp = "interface PPPoE0 no ipcp name-servers";
+    private const string DisableV6 = "interface PPPoE0 no ipv6 name-servers auto";
+    private const string RestorePpp = "interface PPPoE0 ipcp name-servers";
+    private const string RestoreV6 = "interface PPPoE0 ipv6 name-servers auto";
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Strict_mode_disables_interface_dns_without_replacing_an_existing_server(bool existing)
+    {
+        var device = new Device(Dot, dialUp: true, existing: existing);
+        using var client = device.Client(Address);
+        var draft = new RouteDraft(Address, device.Saved);
+        await client.PrepareResolverAsync(draft, Dot, default, true);
+        Assert.Empty(device.Commands);
+        Assert.Equal(existing ? new[] { DisablePpp, DisableV6, RouteDraft.InterceptCommand }
+            : [Dot.AddCommand, DisablePpp, DisableV6, RouteDraft.InterceptCommand], draft.ResolverCommands);
+        var saved = await client.ApplyRoutesAsync(draft, null, default);
+        Assert.Equal(draft.ResolverCommands.Append(Save), device.Commands);
+        Assert.Contains("ipcp no name-servers", saved);
+        Assert.DoesNotContain("ipv6 name-servers auto", saved);
+        Assert.Contains(Dot.Upstream, saved);
+    }
+
+    [Theory]
+    [InlineData("network", false)]
+    [InlineData("network", true)]
+    [InlineData("lost-v6", false)]
+    [InlineData("rejected-v6", true)]
+    public async Task Failed_uplink_changes_restore_the_exact_previous_configuration(string fault, bool existing)
+    {
+        var device = new Device(Dot, fault, true, existing);
+        var initial = device.Saved;
+        using var client = device.Client(Address);
+        var draft = new RouteDraft(Address, initial);
+        await client.PrepareResolverAsync(draft, Dot, default, true);
+        var error = await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(draft, null, default));
+        Assert.Equal(RouterError.ResolverRestored, error.Kind);
+        Assert.Equal(initial, device.Running);
+        Assert.Equal(initial, device.Saved);
+        Assert.DoesNotContain(Save, device.Commands);
+        Assert.Equal(!existing, device.Commands.Contains(Dot.RemoveCommand));
+        Assert.Equal(fault != "rejected-v6", device.Commands.Contains(RestoreV6));
+        Assert.Contains(RestorePpp, device.Commands);
+    }
+
+    private sealed class Device(EncryptedResolver resolver, string fault = "", bool dialUp = false, bool existing = false) : HttpMessageHandler
+    {
+        private bool installed = existing, queried, intercept, pppDisabled, ipv6Disabled;
         public int Checks { get; private set; }
-        public string Saved { get; private set; } = Baseline;
-        public string Running => (installed ? Baseline.Replace("\n    route", "\n    " + resolver.Upstream + (intercept ? "\n    intercept enable" : "") + "\n    route") : Baseline)
+        public string Saved { get; private set; } = (dialUp ? DialUp : "") +
+            (existing ? Baseline.Replace("\n    route", "\n    " + resolver.Upstream + "\n    route") : Baseline);
+        public string Running => (dialUp ? DialUp.Replace("    ipv6 name-servers auto\n",
+            (pppDisabled ? "    ipcp no name-servers\n" : "") + (ipv6Disabled ? "" : "    ipv6 name-servers auto\n")) : "")
+            + (installed ? Baseline.Replace("\n    route", "\n    " + resolver.Upstream + (intercept ? "\n    intercept enable" : "") + "\n    route") : Baseline)
             + (fault == "stale" || installed && fault == "other-edit" ? "\nforeign" : "");
         public List<string> Commands { get; } = [];
 
@@ -269,7 +433,7 @@ public class ResolverPlanTests
             var text = $"Total incoming requests: {received}\nProxy requests sent: {forwarded}\nDNS Servers\n" +
                 "Ip Port R.Sent A.Rcvd NX.Rcvd\n";
             var source = fault == "changed-servers" && Checks > 1 ? "192.0.2.5" : "192.0.2.4";
-            if (!installed || fault == "plaintext") text += $"{source} 53 {plain} {plain} 0\n";
+            if (!installed || fault == "plaintext" || dialUp && !pppDisabled) text += $"{source} 53 {plain} {plain} 0\n";
             var result = new Dictionary<string, object>();
             if (installed)
             {
@@ -302,6 +466,14 @@ public class ResolverPlanTests
                         else if (command == resolver.RemoveCommand) installed = false;
                         else if (command == RouteDraft.InterceptCommand) intercept = fault != "reject-intercept";
                         else if (command == "no " + RouteDraft.InterceptCommand) intercept = false;
+                        else if (command == DisablePpp) pppDisabled = true;
+                        else if (command == RestorePpp) pppDisabled = false;
+                        else if (command == RestoreV6) ipv6Disabled = false;
+                        else if (command == DisableV6)
+                        {
+                            ipv6Disabled = fault != "rejected-v6";
+                            if (fault == "lost-v6") throw new HttpRequestException();
+                        }
                         else if (command == Save) Saved = Running;
                         else Assert.Fail("Unexpected command.");
                     }

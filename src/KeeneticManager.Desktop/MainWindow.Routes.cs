@@ -307,7 +307,7 @@ public partial class MainWindow
         PlanList.ItemsSource = draft?.Resolver is { } resolver ? new[] { new PlanRow(0,
             $"{T("ResolverTitle")} · {resolver.Protocol} · {resolver.Label}",
             T("ResolverPrevious") + " · " + string.Join(", ", draft.PreviousResolvers) + "\n" +
-            resolver.AddCommand + "\n" + (draft.AddDnsIntercept ? RouteDraft.InterceptCommand + "\n" : "") +
+            string.Join("\n", draft.ResolverCommands) + "\n" +
             T(draft.SecureDnsOnly ? "ResolverStrictWarning" : "ResolverWarning"), T("Undo")) } :
             draft?.Zone is { } zone ? new[] { FormatZone(zone) } :
             draft?.Rebuild is { } rebuild ? new[] { FormatServiceRebuild(rebuild) } :

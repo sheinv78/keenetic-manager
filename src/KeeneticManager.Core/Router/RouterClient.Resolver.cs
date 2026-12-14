@@ -8,42 +8,21 @@ namespace KeeneticManager.Core.Router;
 public sealed partial class RouteDraft
 {
     public const string InterceptCommand = "dns-proxy intercept enable";
-    public bool SecureDnsOnly { get; private set; }
-    public bool AddDnsIntercept { get; private set; }
-
-    public EncryptedResolver? Resolver { get; private set; }
+    internal ResolverPlan? DnsPlan { get; private set; }
+    public bool SecureDnsOnly => DnsPlan?.SecureOnly == true;
+    public bool AddDnsIntercept => DnsPlan?.Intercept == true;
+    public EncryptedResolver? Resolver => DnsPlan?.Resolver;
+    public IEnumerable<string> ResolverCommands => DnsPlan?.Steps.Select(step => step.Command) ?? [];
     public IReadOnlyList<string> PreviousResolvers { get; private set; } = [];
     internal bool CanAddResolver => PlanCount == 0 && !Baseline.Split('\n').Any(line =>
         line.Contains("tls upstream", StringComparison.OrdinalIgnoreCase) ||
         line.Contains("https upstream", StringComparison.OrdinalIgnoreCase));
 
-    internal void StageResolver(EncryptedResolver resolver, ProxyCounters current, bool secureOnly)
+    internal void StageResolver(ResolverPlan plan, ProxyCounters current)
     {
-        if (!CanAddResolver) throw new RouterException(RouterError.ResolverUnsupported, "Cannot add this upstream.");
-        bool hasIntercept = false;
-        if (secureOnly)
-        {
-            bool proxy = false;
-            using var reader = new StringReader(Baseline);
-            while (reader.ReadLine() is { } line)
-            {
-                if (string.IsNullOrWhiteSpace(line)) continue;
-                if (!char.IsWhiteSpace(line[0])) proxy = line.TrimEnd() == "dns-proxy";
-                var command = line.Trim();
-                if (command == InterceptCommand || proxy && command == "intercept enable")
-                    hasIntercept = true;
-                if (proxy && command.StartsWith("filter ", StringComparison.Ordinal) ||
-                    command.StartsWith("dns-proxy filter ", StringComparison.Ordinal) ||
-                    command.Contains("dns53 upstream", StringComparison.Ordinal) ||
-                    command.StartsWith("ip name-server ", StringComparison.Ordinal) ||
-                    command.StartsWith("ipv6 name-server ", StringComparison.Ordinal))
-                    throw new RouterException(RouterError.ResolverUnsupported, "Conflicting DNS policy.");
-            }
-        }
-        SecureDnsOnly = secureOnly;
-        AddDnsIntercept = secureOnly && !hasIntercept;
+        if (PlanCount != 0) throw new RouterException(RouterError.ResolverUnsupported, "Plan changed.");
         PreviousResolvers = current.Endpoints;
-        Resolver = resolver;
+        DnsPlan = plan;
     }
 }
 
@@ -89,18 +68,18 @@ public sealed partial class RouterClient
 
     public async Task<ResolverCheck> PrepareResolverAsync(RouteDraft draft, EncryptedResolver resolver, CancellationToken token, bool secureOnly = false)
     {
-        if (secureOnly && resolver.Url is { HostNameType: not UriHostNameType.IPv4 } ||
-            !SupportsLocalDnsCheck || !CanUseUpstream(resolver) || draft.Address != baseAddress || !draft.CanAddResolver)
+        if (!SupportsLocalDnsCheck || !CanUseUpstream(resolver) || draft.Address != baseAddress)
             throw new RouterException(RouterError.ResolverUnsupported, "Cannot verify the DNS proxy.");
+        var plan = new ResolverPlan(draft, resolver, secureOnly);
         var result = await CheckResolver(resolver, token);
         if (result.Error != null) return result;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(timeout);
         try
         {
-            var current = await ReadProxyAsync(null, deadline.Token);
+            var current = await ReadProxyAsync(plan.AddResolver ? null : resolver, deadline.Token);
             token.ThrowIfCancellationRequested();
-            draft.StageResolver(resolver, current, secureOnly);
+            draft.StageResolver(plan, current);
             return result;
         }
         catch (JsonException) { throw new RouterException(RouterError.ResolverUnsupported, "Unknown DNS proxy response."); }
@@ -108,92 +87,70 @@ public sealed partial class RouterClient
             ex is OperationCanceledException && !token.IsCancellationRequested) { throw TransportError(ex); }
     }
 
-    private static bool ResolverInstalled(EncryptedResolver resolver, string config, ConfigurationState baseline, bool intercept)
-    {
-        var lines = config.ReplaceLineEndings("\n").Split('\n').ToList();
-        if (intercept && !lines.Remove(RouteDraft.InterceptCommand))
-        {
-            int start = lines.IndexOf("dns-proxy");
-            if (start < 0) return false;
-            var command = lines.Skip(start + 1).TakeWhile(line => line.StartsWith(' '))
-                .FirstOrDefault(line => line.Trim() == "intercept enable");
-            if (command == null) return false;
-            lines.RemoveAt(lines.IndexOf(command, start + 1));
-        }
-        if (lines.Remove(resolver.AddCommand)) return baseline.Matches(string.Join('\n', lines));
-        int section = lines.IndexOf("dns-proxy");
-        if (section < 0) return false;
-        for (int i = section + 1; i < lines.Count && lines[i].StartsWith(' '); i++)
-        {
-            if (lines[i].Trim() != resolver.Upstream) continue;
-            lines.RemoveAt(i);
-            if (baseline.Matches(string.Join('\n', lines))) return true;
-            if (section + 1 >= lines.Count || lines[section + 1] is not ("exit" or "!")) return false;
-            lines.RemoveRange(section, 2);
-            return baseline.Matches(string.Join('\n', lines));
-        }
-        return false;
-    }
-
-    private async Task InstallResolverAsync(EncryptedResolver resolver, IReadOnlyList<string> previous, ConfigurationState original, bool intercept,
+    private async Task InstallResolverAsync(ResolverPlan plan, IReadOnlyList<string> previous, ConfigurationState original,
         Action<string>? executing, CancellationToken token)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
         var ct = limit.Token;
+        var resolver = plan.Resolver;
         if (!SupportsLocalDnsCheck || !CanUseUpstream(resolver) || (await CheckResolver(resolver, ct)).Error != null)
             throw new RouterException(RouterError.ResolverPreflight, "Encrypted DNS check failed.");
         limit.CancelAfter(timeout);
-        var current = await ReadProxyAsync(null, ct);
-        if (!current.Endpoints.SequenceEqual(previous)) throw Changed();
-        async Task<int> State(CancellationToken cancellation)
+        var prior = plan.AddResolver ? null : resolver;
+        if (!(await ReadProxyAsync(prior, ct)).Endpoints.SequenceEqual(previous)) throw Changed();
+
+        async Task<string> Running(CancellationToken cancellation)
         {
             if (!original.Matches(await DownloadStartupAsync(cancellation))) throw Changed();
-            var running = await ReadRunningAsync(cancellation);
-            if (original.Matches(running)) return 0;
-            if (ResolverInstalled(resolver, running, original, false)) return 1;
-            return intercept && ResolverInstalled(resolver, running, original, true) ? 2 : throw Changed();
+            return await ReadRunningAsync(cancellation);
         }
-        if (await State(ct) != 0) throw Changed();
+
+        if (!original.Matches(await Running(ct))) throw Changed();
+        int confirmed = 0;
+        bool sent = false;
         try
         {
-            executing?.Invoke(resolver.Protocol + " · " + resolver.Label);
-            await ExecuteAsync(resolver.AddCommand, ct, resolver);
-            if (await State(ct) != 1) throw Changed();
-            if (intercept)
+            foreach (var step in plan.Steps)
             {
-                if ((await ReadProxyAsync(resolver, ct)).Servers.Count != 1) throw Changed();
-                executing?.Invoke(RouteDraft.InterceptCommand);
-                await ExecuteAsync(RouteDraft.InterceptCommand, ct, resolver);
-                if (await State(ct) != 2) throw Changed();
+                if (step.Command == RouteDraft.InterceptCommand && (await ReadProxyAsync(resolver, ct)).Servers.Count != 1)
+                    throw Changed();
+                limit.CancelAfter(timeout);
+                executing?.Invoke(step.Command);
+                sent = true;
+                await ExecuteAsync(step.Command, ct, plan);
+                if (!plan.Matches(await Running(ct), confirmed + 1, original)) throw Changed();
+                confirmed++;
+                sent = false;
+                // До отключения источников проверяем, что роутер распознал защищённый сервер.
+                if (confirmed == 1 && plan.AddResolver && plan.Steps.Count > 1)
+                    await ReadProxyAsync(resolver, ct);
             }
             var before = await ReadProxyAsync(resolver, ct);
             if (before.Servers.Keys.Any(endpoint => !IPAddress.IsLoopback(endpoint.Address))) throw Changed();
             await QueryProxy(IPAddress.Parse(baseAddress.Host), ct);
             var after = await ReadProxyAsync(resolver, ct);
-            if (!before.ConfirmsSingleAnswer(after) || await State(ct) != (intercept ? 2 : 1)) throw Changed();
+            if (!before.ConfirmsSingleAnswer(after) || !plan.Matches(await Running(ct), confirmed, original)) throw Changed();
         }
-        catch (Exception ex) when (!token.IsCancellationRequested && ex is RouterException or JsonException or
-            IOException or InvalidDataException or SocketException or HttpRequestException or OperationCanceledException)
+        catch (Exception ex) when (ex is RouterException or JsonException or IOException or InvalidDataException or
+            SocketException or HttpRequestException or OperationCanceledException)
         {
-            using var recovery = CancellationTokenSource.CreateLinkedTokenSource(token);
-            recovery.CancelAfter(timeout);
-            var state = await State(recovery.Token);
-            if (state == 2)
+            using var recovery = new CancellationTokenSource(timeout);
+            var current = await Running(recovery.Token);
+            // Ответ мог потеряться после исполнения. Откатываем только распознанное состояние.
+            if (sent && plan.Matches(current, confirmed + 1, original)) confirmed++;
+            else if (!plan.Matches(current, confirmed, original)) throw Changed();
+            while (confirmed > 0)
             {
-                const string disable = "no " + RouteDraft.InterceptCommand;
-                executing?.Invoke(disable);
-                await ExecuteAsync(disable, recovery.Token, resolver);
-                state = await State(recovery.Token);
-                if (state != 1) throw Changed();
+                recovery.CancelAfter(timeout);
+                var undo = plan.Steps[confirmed - 1].Undo;
+                executing?.Invoke(undo);
+                await ExecuteAsync(undo, recovery.Token, plan);
+                confirmed--;
+                if (!plan.Matches(await Running(recovery.Token), confirmed, original)) throw Changed();
             }
-            if (state == 1)
-            {
-                executing?.Invoke("− " + resolver.Protocol + " · " + resolver.Label);
-                await ExecuteAsync(resolver.RemoveCommand, recovery.Token, resolver);
-                if (await State(recovery.Token) != 0) throw Changed();
-                var restored = await ReadProxyAsync(null, recovery.Token);
-                if (!restored.Endpoints.SequenceEqual(previous)) throw Changed();
-            }
+            var restored = await ReadProxyAsync(prior, recovery.Token);
+            if (!restored.Endpoints.SequenceEqual(previous)) throw Changed();
+            token.ThrowIfCancellationRequested();
             throw new RouterException(RouterError.ResolverRestored, "Unconfirmed upstream. Original settings verified.");
         }
     }

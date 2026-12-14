@@ -420,7 +420,7 @@
   <data name="ResolverNetwork"><value>Не удалось подключиться или прочитать ответ.</value></data>
   <data name="ResolverUnsupported"><value>Изменений нет. Проверьте адрес, диагностику DNS-прокси, другие серверы и профили фильтрации.</value></data>
   <data name="ResolverPreflight"><value>Повторная проверка с компьютера не прошла. Настройки не изменены.</value></data>
-  <data name="ResolverRestored"><value>Проверено только с компьютера. Новый сервер не подтверждён роутером. Исходная конфигурация проверена, сохранения не было.</value></data>
+  <data name="ResolverRestored"><value>Роутер не подтвердил изменения DNS. Исходные настройки восстановлены и проверены без сохранения.</value></data>
   <data name="ResolverPrevious"><value>Текущие серверы DNS-прокси</value></data>
   <data name="Updates"><value>Обновления списков</value></data>
   <data name="UpdatesIntro"><value>Проверка загружает каталог RockBlack с GitHub. Новые версии с изменениями требуют подтверждения. Для записи на роутер нужен отдельный план.</value></data>
@@ -452,9 +452,10 @@
   <data name="ImportSources"><value>Импорт из HAR или журнала DNS</value></data>
   <data name="LocalProfile"><value>Свой сервис</value></data>
   <data name="CreateService"><value>+ Создать сервис</value></data>
-  <data name="ResolverOnly"><value>Только защищённый DNS для системного профиля</value></data>
+  <data name="ResolverOnly"><value>Отключить обычный DNS на внешних подключениях</value></data>
   <data name="ResolverBootstrap"><value>Введите HTTPS-адрес с IPv4 вместо домена или выберите DoT. Так не потребуется предварительный DNS-запрос.</value></data>
-  <data name="ResolverStrictWarning"><value>Системный профиль перехватит обычные DNS-запросы. Нужен IP-адрес сервера. Без ответа DNS может перестать работать. Другие профили и собственный DoH приложений не охватываются.</value></data>
+  <data name="ResolverStrictWarning"><value>Проверьте в плане отключение DNS провайдера и VPN, удаление привязанных DNS-адресов и перехват обычных запросов системного профиля. Нужен IP-адрес сервера. При его отказе сайты могут перестать открываться. Собственный DoH приложений не охватывается.</value></data>
   <data name="BuilderTitle"><value>Новый сервис</value></data>
   <data name="ChooseExit"><value>Выберите выход</value></data>
+  <data name="ResolverNoChanges"><value>В сохранённой конфигурации нет изменений для этого плана.</value></data>
 </root>

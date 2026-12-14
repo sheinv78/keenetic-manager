@@ -146,13 +146,17 @@ The default background interval is 24 hours. Change it or turn scheduling off. M
 
 ## Encrypted DNS
 
-**Use only encrypted DNS for the system profile** adds plain transit DNS interception (`dns-proxy intercept enable`) to the plan unless already enabled. Use an IPv4 URL for DoH or an IPv4 address and certificate name for DoT. Conflicting filtering profiles or static DNS servers may prevent staging. The app verifies a single active encrypted upstream and a DNS proxy response before saving. Resolution may fail if that server goes offline. This check cannot guarantee future network behavior or cover other profiles, client VPNs or apps using their own DoH.
-
 Open **Encrypted DNS** to test a server without connecting to a router. For DoH enter an HTTPS URL with a path, without credentials or a query string. For DoT enter an IPv4 address, port (normally 853) and TLS server name. Avoid URLs containing secrets. Choose **Test from computer** to validate TLS and request an A record for `example.org`. DoH also checks the HTTP status and media type and rejects redirects.
 
-To add the first encrypted server, connect locally using a private router IPv4 address with the required [Keenetic component](https://support.keenetic.com/starter/kn-1121/en/25049-dot-and-doh-proxy-servers-for-dns-requests-encryption.html) already installed. The app does not install components or reboot the router. After a successful test, choose **Check diagnostics and prepare plan**. Review the current proxy servers and proposed command. The router may stop using plain DNS servers. Their settings are preserved but automatic fallback is not guaranteed.
+Connect locally using a private router IPv4 address with the required [Keenetic component](https://support.keenetic.com/starter/kn-1121/en/25049-dot-and-doh-proxy-servers-for-dns-requests-encryption.html) already installed. The app does not install components or reboot the router. By default the plan adds the first encrypted upstream and preserves DNS settings on the connections.
 
-After approval, the app repeats the computer test and checks the configuration and current servers. It adds the new server temporarily and queries the router DNS proxy over TCP port 53. Saving requires clear attribution to the new server using proxy diagnostics. A cached answer, concurrent traffic or an unconfirmed upstream triggers an attempt to remove the change if the configuration still matches. After a connection loss inspect both running and saved settings.
+**Disable plain DNS on external connections** expands the plan. Use an IPv4 URL for DoH or an IPv4 address and certificate name for DoT. You can also enter the exact settings of the sole existing encrypted upstream. After the computer test, choose **Check diagnostics and prepare plan** and review each command.
+
+- For recognized external connections the app disables DNS learned through DHCP, IPCP, OpenVPN, IPsec or a mobile operator. Other IP interfaces use the IPv4 DNS acceptance setting. Automatic IPv6 DNS is disabled where enabled.
+- Private and protected interfaces are excluded. Manual IPv4 and IPv6 servers are removed only when explicitly bound to a recognized external interface without a domain restriction. Global servers, ambiguous aliases, unsupported formats or conflicting filter profiles block staging.
+- The system profile intercepts plain transit DNS requests. If the encrypted server goes offline, name resolution may stop. There is no automatic restoration of ISP DNS.
+
+After approval the app verifies each change. Saving requires a single active encrypted upstream and a confirmed reply through the router DNS proxy over TCP port 53. On failure it attempts to undo its own steps in reverse order while the state remains recognizable. After a connection loss inspect both running and saved settings. Repeat the check after adding a connection or changing DNS settings.
 
 Computer checks were tested with local TLS servers, configuration and recovery on a simulator. Device compatibility needs separate verification. This workflow does not guarantee strict isolation across policies, cold starts or protection for clients using their own DNS. Missing diagnostics block changes.
 

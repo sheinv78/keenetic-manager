@@ -15,8 +15,8 @@ public sealed partial class RouterClient
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         try
         {
-            var resolver = draft.Resolver;
-            bool intercept = draft.AddDnsIntercept;
+            var dnsPlan = draft.DnsPlan;
+            var resolver = dnsPlan?.Resolver;
             var zone = draft.Zone;
             var rebuild = draft.Rebuild;
             var cleanup = draft.Cleanup;
@@ -92,11 +92,11 @@ public sealed partial class RouterClient
                 if (!available) throw new RouterException(RouterError.TunnelUnavailable, "The target tunnel did not pass the preflight probe.");
             }
 
-            if (resolver != null)
+            if (dnsPlan != null)
             {
                 deadline.CancelAfter(Timeout.InfiniteTimeSpan);
                 deadline.Token.ThrowIfCancellationRequested();
-                await InstallResolverAsync(resolver, draft.PreviousResolvers, expected, intercept, executing, token);
+                await InstallResolverAsync(dnsPlan, draft.PreviousResolvers, expected, executing, token);
             }
             if (zone != null)
             {
@@ -159,7 +159,7 @@ public sealed partial class RouterClient
                     throw Changed();
             }
             deadline.CancelAfter(timeout);
-            bool MatchesResult(string config) => resolver != null ? ResolverInstalled(resolver, config, expected, intercept) :
+            bool MatchesResult(string config) => dnsPlan != null ? dnsPlan.Matches(config, dnsPlan.Steps.Count, expected) :
                 zone != null ? ZoneState(zone, config, expected) == 2 :
                 draft.Import is { } wg
                 ? wg.VerifyAndRemoveInterface(config) is { } rest && expected.Matches(rest) : expected.Matches(config);
@@ -249,9 +249,9 @@ public sealed partial class RouterClient
         if (remaining.Count != 0) throw Changed();
     }
 
-    private async Task ExecuteAsync(string command, CancellationToken token, EncryptedResolver? resolver = null)
+    private async Task ExecuteAsync(string command, CancellationToken token, ResolverPlan? plan = null)
     {
-        using var response = await SendLiveCommandAsync(command, token, resolver);
+        using var response = await SendLiveCommandAsync(command, token, plan);
         EnsureSuccess(response);
         using var result = await response.Content.ReadFromJsonAsync<JsonDocument>(token);
         if (result?.RootElement.ValueKind != JsonValueKind.Object ||

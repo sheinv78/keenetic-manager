@@ -98,7 +98,11 @@ public partial class MainWindow
         }
         catch (InvalidDataException) { resolverIssue = "ResolverInvalid"; }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
-        catch (RouterException) { if (!request.IsCancellationRequested) resolverIssue = "ResolverUnsupported"; }
+        catch (RouterException ex)
+        {
+            if (!request.IsCancellationRequested)
+                resolverIssue = ex.Kind == RouterError.ResolverNoChanges ? "ResolverNoChanges" : "ResolverUnsupported";
+        }
         finally
         {
             resolverRead = null;
