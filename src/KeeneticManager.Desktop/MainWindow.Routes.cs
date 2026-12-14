@@ -308,7 +308,7 @@ public partial class MainWindow
     {
         var title = string.Format(culture, T("ServiceRebuild"), plan.Target, plan.Before, plan.After);
         if (plan.VerifiedIntervals > 0)
-            title = string.Format(culture, T("OptimizationCounts"), plan.Before, plan.After);
+            title = OptimizationCounts(plan);
         if (plan.UpdatedService != null)
             title = $"{ServiceProfile.DisplayLabel(plan.UpdatedService)} → {ExitLabel(plan.Target)} · " +
                 string.Format(culture, T("ServicePlanCount"), plan.Steps.Count);

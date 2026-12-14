@@ -300,7 +300,9 @@
   <data name="RouteDiagnostics"><value>Подробная проверка</value></data>
   <data name="BackToOptimization"><value>← К оптимизации</value></data>
   <data name="RetryOptimization"><value>Проверить снова</value></data>
-  <data name="OptimizationCounts"><value>Сократить число маршрутов · {0} → {1}</value></data>
+  <data name="RouteReductionOne"><value>Сокращение на {0} маршрут</value></data>
+  <data name="RouteReductionFew"><value>Сокращение на {0} маршрута</value></data>
+  <data name="RouteReductionMany"><value>Сокращение на {0} маршрутов</value></data>
   <data name="OptimizationOffline"><value>Для проверки подключитесь к роутеру</value></data>
   <data name="OptimizationIncomplete"><value>Не все маршруты удалось прочитать</value></data>
   <data name="OptimizationUnavailable"><value>Проверка пока недоступна</value></data>

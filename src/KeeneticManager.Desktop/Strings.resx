@@ -300,7 +300,9 @@
   <data name="RouteDiagnostics"><value>Detailed checks</value></data>
   <data name="BackToOptimization"><value>← Back to optimization</value></data>
   <data name="RetryOptimization"><value>Check again</value></data>
-  <data name="OptimizationCounts"><value>Reduce routes · {0} → {1}</value></data>
+  <data name="RouteReductionOne"><value>Reduction of {0} route</value></data>
+  <data name="RouteReductionFew"><value>Reduction of {0} routes</value></data>
+  <data name="RouteReductionMany"><value>Reduction of {0} routes</value></data>
   <data name="OptimizationOffline"><value>Connect to the router to check routes</value></data>
   <data name="OptimizationIncomplete"><value>Some routes could not be read</value></data>
   <data name="OptimizationUnavailable"><value>Route check is currently unavailable</value></data>

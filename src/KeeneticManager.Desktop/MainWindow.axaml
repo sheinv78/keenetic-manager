@@ -774,10 +774,13 @@
                       <ItemsControl.ItemTemplate>
                         <DataTemplate>
                           <Border BorderBrush="#E0E8E7" BorderThickness="0,1,0,0" Padding="0,10">
-                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="20">
-                              <TextBlock Text="{Binding Interface}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Interface}"/>
-                              <TextBlock Grid.Column="1" Text="{Binding Counts}"/>
-                              <TextBlock Grid.Column="2" Text="{Binding Reduction}" FontWeight="SemiBold" Foreground="#00664C"/>
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                              <StackPanel>
+                                <TextBlock Text="{Binding Interface}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Interface}"/>
+                                <TextBlock Text="{Binding Reduction}" IsVisible="{Binding Reduction, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                           TextWrapping="Wrap" Foreground="#52666B"/>
+                              </StackPanel>
+                              <TextBlock Grid.Column="1" Text="{Binding Counts}" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="#00664C"/>
                             </Grid>
                           </Border>
                         </DataTemplate>

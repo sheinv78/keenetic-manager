@@ -4,7 +4,7 @@ namespace KeeneticManager.Desktop;
 
 public partial class MainWindow
 {
-    private sealed record ExitSavings(string Interface, string Counts, string Reduction);
+    private sealed record ExitSavings(string Interface, string Counts, string? Reduction);
 
     private CancellationTokenSource? optimizationRead;
     private RouteDraft? optimizationPreview;
@@ -81,6 +81,21 @@ public partial class MainWindow
         }
     }
 
+    private string RouteReduction(int count)
+    {
+        var key = culture.TwoLetterISOLanguageName == "ru" ? (count % 100) switch
+        {
+            >= 11 and <= 14 => "RouteReductionMany",
+            _ when count % 10 == 1 => "RouteReductionOne",
+            _ when count % 10 is >= 2 and <= 4 => "RouteReductionFew",
+            _ => "RouteReductionMany"
+        } : count == 1 ? "RouteReductionOne" : "RouteReductionMany";
+        return string.Format(culture, T(key), count);
+    }
+
+    private string OptimizationCounts(ServiceRebuild plan) =>
+        $"{RouteReduction(plan.Before - plan.After)} · {plan.Before} → {plan.After}";
+
     private string OptimizationHintFor(ServiceRebuild plan) =>
         T(plan.Steps.All(step => step.Target == null) ? "OptimizationCovered" : "OptimizationPlanHint");
 
@@ -101,18 +116,20 @@ public partial class MainWindow
         var plan = state == "OptimizationReady" ? optimizationPreview?.Rebuild : null;
         OptimizationProgress.IsVisible = optimizationRead != null;
         OptimizationTitle.Text = plan == null ? T(state ?? "OptimizationChecking")
-            : string.Format(culture, T("OptimizationCounts"), plan.Before, plan.After);
+            : OptimizationCounts(plan);
         OptimizationHint.Text = plan != null ? OptimizationHintFor(plan) :
             T(state == "OptimizationNone" ? "OptimizationNoChanges" : "OptimizationExplanation");
         StageOptimization.Content = T("StageAddition");
         StageOptimization.IsVisible = OptimizationExits.IsVisible = plan != null;
         RetryOptimization.Content = T("RetryOptimization");
         RetryOptimization.IsVisible = optimizationRead == null && connected && state is not ("ServicePendingPlan" or "OptimizationIncomplete");
-        OptimizationExits.ItemsSource = plan?.Steps.GroupBy(step => step.Route.Fields.Exit).Select(group =>
+        var exits = plan?.Steps.ToLookup(step => step.Route.Fields.Exit);
+        OptimizationExits.ItemsSource = exits?.Select(group =>
         {
             int before = draft!.Report.Routes.Count(route => route.Fields.Exit == group.Key);
             int saved = group.Count(step => step.Target == null) - group.Count(step => step.IsAddition);
-            return new ExitSavings(ExitLabel(group.Key), $"{before} → {before - saved}", $"−{saved}");
+            return new ExitSavings(ExitLabel(group.Key), $"{before} → {before - saved}",
+                exits.Count > 1 ? RouteReduction(saved) : null);
         }).ToArray();
     }
 }

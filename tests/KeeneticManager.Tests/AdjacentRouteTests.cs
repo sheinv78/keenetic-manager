@@ -198,10 +198,53 @@ public class AdjacentRouteTests
         Assert.DoesNotContain(Save, device.Commands);
     }
 
-    private sealed class Device(string? fault = null) : HttpMessageHandler
+    [AvaloniaTheory]
+    [InlineData("ru", 1, "Сокращение на 1 маршрут")]
+    [InlineData("ru", 11, "Сокращение на 11 маршрутов")]
+    [InlineData("ru", 14, "Сокращение на 14 маршрутов")]
+    [InlineData("ru", 21, "Сокращение на 21 маршрут")]
+    [InlineData("ru", 153, "Сокращение на 153 маршрута")]
+    [InlineData("en", 1, "Reduction of 1 route")]
+    [InlineData("en", 21, "Reduction of 21 routes")]
+    public async Task Optimization_names_the_net_reduction_in_the_summary_and_plan(string language, int saved, string expected)
     {
-        private string running = Pair;
-        public string Saved { get; private set; } = Pair;
+        var path = Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt");
+        File.WriteAllText(path + ".language", language);
+        var initial = "interface VPN\nexit\nip route 10.0.0.0/24 VPN auto !Work\n" +
+            string.Join('\n', Enumerable.Range(1, saved).Select(i => $"ip route 10.0.0.{i}/32 VPN auto"));
+        var device = new Device(initial: initial);
+        var window = new MainWindow(path, address => new RouterClient(address, device)) { Width = 720 };
+        window.Show();
+        try
+        {
+            T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            Find<TextBox>("Address").Text = Address.ToString();
+            Find<TextBox>("Password").Text = "example";
+            Find<Button>("ConnectButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            while (window.ConfiguredRouteCount() != saved + 1) await Task.Delay(10, timeout.Token);
+            Find<TabControl>("RouteTabs").SelectedIndex = 2;
+            while (Find<ProgressBar>("OptimizationProgress").IsVisible) await Task.Delay(10, timeout.Token);
+            window.UpdateLayout();
+            var title = Find<TextBlock>("OptimizationTitle");
+            Assert.Equal($"{expected} · {saved + 1} → 1", title.Text);
+            Assert.True(title.Bounds.Width <= Find<ScrollViewer>("OptimizationView").Viewport.Width);
+            Find<Button>("StageOptimization").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal(title.Text, Assert.IsType<PlanRow>(Assert.Single(Find<ItemsControl>("PlanList").Items)).Description);
+            Assert.Empty(device.Commands);
+        }
+        finally
+        {
+            window.Close();
+            File.Delete(path + ".language");
+            File.Delete(path);
+        }
+    }
+
+    private sealed class Device(string? fault = null, string initial = Pair) : HttpMessageHandler
+    {
+        private string running = initial;
+        public string Saved { get; private set; } = initial;
         public List<string> Commands { get; } = [];
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
