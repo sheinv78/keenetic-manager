@@ -42,12 +42,14 @@ The first installer release is planned for Windows x64 and Debian/Ubuntu x64 aft
 
 ### Router profiles
 
-1. Open **Router**. If connected, choose **Switch router**. If a saved profile is selected, choose **Other router** for manual entry. For a remote device, enable **Connect over the internet**. Enter the address and username.
-2. Below the connection button, expand **Save as a profile**, enter a unique name and choose **Save profile**. Manual connections remain available.
+1. Open **Router** and choose **+ Add router**. Enter a unique name, address and username. For a remote device, enable **Connect over the internet**.
+2. Choose **Save profile**. The router appears under **My routers**. Each tile has **Edit** and **Delete** buttons. To sign in without a profile when a saved router is selected, choose **Manual entry**.
 3. Enter the password and connect. If you enabled **Save password in the system credential store**, the app saves it after a successful login. Each profile has a separate credential. Changing the address, mode or username, opting out or deleting the profile clears its stored password.
 4. Mark one profile as the default to select it on startup. A star identifies it in the list. Save its password to sign in automatically. Disconnecting pauses automatic login until the next connection. With no default profile, the previous manual local reconnect behavior applies.
 
-Selecting a profile fills the form. Connecting switches sessions. The sidebar and plan identify the active device. Apply or undo pending changes before switching. Service assignments come from the router. Each profile has its own custom network lists, which survive renaming. Previous lists remain available in manual mode. Removing a profile takes two clicks and leaves router settings and list files intact.
+Only one router can be connected at a time. A green tile marks the active router. Selecting another tile fills the form and keeps the current session open. When you choose **Connect**, the app closes the previous session before signing in to the new router. If sign-in fails, you'll need to reconnect to the previous router. Apply or undo pending changes before switching.
+
+Service assignments come from the router. Each profile has its own custom network lists, which survive renaming. Previous lists remain available in manual mode. Confirm deletion on the tile to remove the profile and its saved password from this computer. The current session, router settings and list files remain intact.
 
 ### Remote connections
 

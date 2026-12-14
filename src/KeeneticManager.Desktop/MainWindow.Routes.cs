@@ -401,7 +401,10 @@ public partial class MainWindow
         bool replaceable = !busy && !openingFile && (count == 0 || VisiblePlan == null);
         OpenFile.IsEnabled = replaceable && connectionCancellation == null;
         bool canConnect = replaceable && !profileBusy && connectionCancellation == null && discoveryCancellation == null;
-        RouterPicker.IsEnabled = RouterEditor.IsEnabled = canConnect && !profileReadError;
+        SaveRouter.IsEnabled = canConnect && !profileReadError;
+        RouterEditor.IsEnabled = SaveRouter.IsEnabled || editingProfile && !profileBusy && discoveryCancellation == null;
+        RouterPicker.IsEnabled = AddRouter.IsEnabled = SaveRouter.IsEnabled && !editingProfile;
+        ManualRouter.IsEnabled = canConnect;
         ConnectButton.IsEnabled = RemoteMode.IsEnabled = RemoteHistory.IsEnabled = canConnect;
         FindButton.IsEnabled = canConnect && !IsRemote;
         SwitchRouter.IsEnabled = RefreshRouter.IsEnabled = canConnect;

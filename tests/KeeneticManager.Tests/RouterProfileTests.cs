@@ -2,6 +2,7 @@ using System.Net;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using KeeneticManager.Core.Router;
 using KeeneticManager.Desktop;
 using Xunit;
@@ -18,6 +19,15 @@ public sealed class RouterProfileTests : IDisposable
     private RouterProfile[] Read() => new RouterProfilesFile(path + ".routers.json").Read();
     private T Control<T>(string name) where T : Control => window.FindControl<T>(name)!;
     private void Click(string name) => Control<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    private void TileAction(string name, string action)
+    {
+        window.UpdateLayout();
+        var button = Control<ItemsControl>("RouterProfiles").GetVisualDescendants().OfType<Button>()
+            .Single(b => b.Name == action && b.DataContext is RouterTile tile && tile.Profile.Name == name);
+        Assert.True(button.IsEffectivelyVisible && button.IsEffectivelyEnabled);
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    }
+
     private void Open()
     {
         window = new MainWindow(path, uri => new RouterClient(uri, new Device(requests)));
@@ -26,6 +36,7 @@ public sealed class RouterProfileTests : IDisposable
 
     private void Save(string name, string endpoint, bool primary = false, bool remember = false)
     {
+        if (!Control<StackPanel>("RouterEditor").IsVisible) Click("AddRouter");
         Control<CheckBox>("RemoteMode").IsChecked = endpoint.StartsWith("https://");
         Control<TextBox>("Address").Text = endpoint;
         Control<TextBox>("UserName").Text = "operator";
@@ -61,16 +72,13 @@ public sealed class RouterProfileTests : IDisposable
         Click("SaveCustomService");
         Assert.Equal("Work", Control<ListBox>("CatalogService").SelectedItem);
         Click("RouterPageButton");
-        Click("SwitchRouter");
-        Click("ManualRouter");
         Save("Office", Office, primary: true);
         Assert.Equal("Office", Assert.Single(Read(), p => p.Primary).Name);
         await Connect();
         Click("ServicesPageButton");
         Assert.DoesNotContain("Work", Control<ListBox>("CatalogService").Items.Cast<string>());
         Click("RouterPageButton");
-        Click("SwitchRouter");
-        Control<ComboBox>("RouterProfiles").SelectedIndex = 0;
+        TileAction("Home", "ChooseRouter");
         Assert.Equal(Home, Control<TextBox>("Address").Text);
         await Connect();
         Click("ServicesPageButton");
@@ -89,6 +97,83 @@ public sealed class RouterProfileTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task Switching_tiles_keeps_one_session_and_deleting_profiles_does_not_disconnect_it()
+    {
+        var clients = new List<Device>();
+        window = new MainWindow(path, uri =>
+        {
+            Assert.All(clients, previous => Assert.True(previous.Closed));
+            var device = new Device(requests);
+            clients.Add(device);
+            return new RouterClient(uri, device);
+        });
+        window.Show();
+        Save("Офис", Office);
+        Save("Дача", "http://192.0.2.2");
+        Save("Дом", Home, primary: true);
+        await Connect();
+        Click("RouterPageButton");
+        window.UpdateLayout();
+        var tiles = Control<ItemsControl>("RouterProfiles");
+        RouterTile Active() => Assert.Single(tiles.Items.Cast<RouterTile>(), t => t.Active);
+        Assert.Equal("Дом", Active().Profile.Name);
+        Assert.True(Active().Profile.Primary);
+        Assert.Equal(0, Grid.GetRow(Control<Grid>("RouterPicker")));
+        TileAction("Офис", "EditRouter");
+        Assert.Equal("Офис", Control<TextBox>("RouterName").Text);
+        Assert.False(Control<Grid>("PasswordInput").IsVisible);
+        Click("CancelRouterEdit");
+        Assert.Equal("Дом", Control<TextBlock>("SessionTitle").Text);
+        TileAction("Офис", "SelectRouterTile");
+        Assert.Equal("Дом", Active().Profile.Name);
+        Assert.Equal("Офис", Assert.Single(tiles.Items.Cast<RouterTile>(), t => t.Selected).Profile.Name);
+        Assert.False(Assert.Single(clients).Closed);
+        Assert.Equal(Office, Control<TextBox>("Address").Text);
+        await Connect();
+        Click("RouterPageButton");
+        Assert.Equal(2, clients.Count);
+        Assert.True(clients[0].Closed);
+        Assert.False(clients[1].Closed);
+        Assert.Equal("Офис", Active().Profile.Name);
+        TileAction("Дача", "DeleteRouter");
+        Assert.Equal(3, Read().Length);
+        TileAction("Дача", "ConfirmDeleteRouter");
+        Assert.Equal(2, Read().Length);
+        Assert.Equal("Офис", Active().Profile.Name);
+        Assert.False(clients[1].Closed);
+        TileAction("Офис", "DeleteRouter");
+        TileAction("Офис", "ConfirmDeleteRouter");
+        Assert.Equal("Дом", Assert.Single(Read()).Name);
+        Assert.DoesNotContain(tiles.Items.Cast<RouterTile>(), t => t.Active);
+        Assert.Equal("Офис", Control<TextBlock>("SessionTitle").Text);
+        Assert.True(Control<StackPanel>("RouterSummary").IsVisible);
+        Assert.False(clients[1].Closed);
+        Assert.Equal(4, requests.Count);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Canceling_add_restores_the_manual_connection_form_without_reusing_a_password()
+    {
+        Open();
+        Control<CheckBox>("RemoteMode").IsChecked = true;
+        Control<TextBox>("Address").Text = Office;
+        Control<TextBox>("UserName").Text = "operator";
+        Control<TextBox>("Password").Text = "example-only";
+        Click("AddRouter");
+        Assert.Equal(Office, Control<TextBox>("Address").Text);
+        Control<TextBox>("Address").Text = "https://other.example.org";
+        Click("CancelRouterEdit");
+        Assert.True(Control<CheckBox>("RemoteMode").IsChecked);
+        Assert.Equal(Office, Control<TextBox>("Address").Text);
+        Assert.Equal("operator", Control<TextBox>("UserName").Text);
+        Assert.Empty(Control<TextBox>("Password").Text!);
+        Assert.Empty(Read());
+        Assert.Empty(requests);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public async Task Long_profile_keeps_session_identity_and_switch_controls_in_view()
     {
         Open();
@@ -101,7 +186,8 @@ public sealed class RouterProfileTests : IDisposable
         window.UpdateLayout();
 
         Assert.Equal(name, Control<TextBlock>("SessionTitle").Text);
-        Assert.Equal(0, Control<ScrollViewer>("RouterPage").ScrollBarMaximum.Y);
+        Assert.True(Control<StackPanel>("RouterSummary").Bounds.Height <= Control<ScrollViewer>("RouterPage").Bounds.Height);
+        Assert.Equal(1, Grid.GetRow(Control<Grid>("RouterPicker")));
         Assert.Contains(Office, Control<TextBlock>("SessionAddress").Text);
         Assert.Equal("operator", Control<TextBlock>("SessionUser").Text);
         Click("SwitchRouter");
@@ -120,6 +206,7 @@ public sealed class RouterProfileTests : IDisposable
         Open();
         Save("Home", Home);
         var id = Assert.Single(Read()).Id;
+        TileAction("Home", "EditRouter");
         Save("House", Home);
         Assert.Equal(id, Assert.Single(Read()).Id);
         Assert.Equal("House", Read()[0].Name);
@@ -127,13 +214,16 @@ public sealed class RouterProfileTests : IDisposable
         Control<TextBox>("Password").Text = "example-only";
         Click("ConnectButton");
         Assert.Empty(requests);
-        Click("ManualRouter");
+        Click("CancelRouterEdit");
         Save("house", Office);
         Assert.Single(Read());
-        Control<ComboBox>("RouterProfiles").SelectedIndex = 0;
-        Click("DeleteRouter");
+        Click("CancelRouterEdit");
+        TileAction("House", "DeleteRouter");
         Assert.Single(Read());
-        Click("DeleteRouter");
+        TileAction("House", "CancelDeleteRouter");
+        Assert.Single(Read());
+        TileAction("House", "DeleteRouter");
+        TileAction("House", "ConfirmDeleteRouter");
         Assert.Empty(Read());
         window.Close();
     }
@@ -165,6 +255,7 @@ public sealed class RouterProfileTests : IDisposable
             requests.Clear();
             Open();
             Assert.Empty(requests);
+            TileAction("Office", "EditRouter");
             Save("Office", Office, primary: true, remember: false);
             Assert.False(store.Exists);
             window.Close();
@@ -192,7 +283,8 @@ public sealed class RouterProfileTests : IDisposable
         Assert.False(Control<Button>("SwitchRouter").IsEnabled);
         Assert.False(Control<Button>("DisconnectButton").IsEnabled);
         Assert.False(Control<Grid>("RouterPicker").IsEnabled);
-        Assert.False(Control<Expander>("RouterEditor").IsEnabled);
+        Assert.False(Control<StackPanel>("RouterEditor").IsEnabled);
+        Assert.False(Control<Button>("AddRouter").IsEnabled);
         Assert.False(Control<Button>("ConnectButton").IsEnabled);
         window.Close();
     }
@@ -244,6 +336,13 @@ public sealed class RouterProfileTests : IDisposable
 
     private sealed class Device(List<string> requests) : HttpMessageHandler
     {
+        public bool Closed { get; private set; }
+        protected override void Dispose(bool disposing)
+        {
+            Closed = true;
+            base.Dispose(disposing);
+        }
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             requests.Add(request.RequestUri!.AbsoluteUri);

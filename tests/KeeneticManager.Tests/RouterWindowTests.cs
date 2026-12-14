@@ -35,7 +35,7 @@ public class RouterWindowTests
             Assert.True(form.IsVisible);
             Assert.False(summary.IsVisible);
             Assert.False(Find<Grid>("RouterPicker").IsVisible);
-            Assert.False(Find<Expander>("RouterEditor").IsExpanded);
+            Assert.False(Find<StackPanel>("RouterEditor").IsVisible);
             Assert.True(Find<Button>("FindButton").IsVisible);
             password.Text = "example";
             Click("ConnectButton");
@@ -44,7 +44,7 @@ public class RouterWindowTests
             window.UpdateLayout();
             Assert.False(form.IsVisible);
             Assert.True(summary.IsVisible);
-            Assert.False(Find<Expander>("RouterEditor").IsVisible);
+            Assert.False(Find<StackPanel>("RouterEditor").IsVisible);
             Assert.Equal("Подключено", Find<TextBlock>("SessionState").Text);
             Assert.Equal("admin", Find<TextBlock>("SessionUser").Text);
             Assert.Equal(address.Text, Find<TextBlock>("SessionTitle").Text);

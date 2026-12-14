@@ -12,15 +12,14 @@ public partial class MainWindow
         if (!connected || draft?.Address == null || !(edit ? SwitchRouter : BackToSession).IsEnabled) return;
         editingConnection = edit;
         connectionMessage = null;
-        RouterEditor.IsExpanded = false;
+        deletingProfile = null;
         SetPasswordVisibility(false);
         Password.Text = "";
         if (!edit)
         {
             // Discard unsaved connection inputs without changing the authenticated session.
             var current = profiles.FirstOrDefault(p => p.Id == activeRouter?.Id);
-            if (current == null || SelectedRouter == current) SelectRouter(current);
-            else RouterProfiles.SelectedItem = current;
+            SelectRouter(current);
             if (current == null)
             {
                 RemoteMode.IsChecked = remoteSession;
@@ -38,8 +37,8 @@ public partial class MainWindow
         var endpoint = connected ? draft?.Address : null;
         var summary = endpoint != null && !editingConnection;
         RouterSummary.IsVisible = summary;
-        RouterLoginForm.IsVisible = RouterEditor.IsVisible = !summary;
-        BackToSession.IsVisible = !summary && endpoint != null;
+        RouterLoginForm.IsVisible = !summary;
+        BackToSession.IsVisible = !summary && !editingProfile && endpoint != null;
         BackToSession.Content = T("BackToSession");
         SwitchRouter.Content = T("SwitchRouter");
         RefreshRouter.Content = T("RefreshRouter");

@@ -28,13 +28,15 @@
     </Border>
     </ThemeVariantScope>
     <Grid Grid.Column="1" Margin="28" RowDefinitions="Auto,*,Auto">
-      <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,20">
+      <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,20">
         <TextBlock Name="Heading" FontSize="28" FontWeight="SemiBold" Foreground="#172E32"/>
-        <ComboBox Grid.Column="1" Name="Language" MinWidth="125"/>
+        <Button Grid.Column="1" Name="AddRouter" Margin="8,0,12,0" IsVisible="False"/>
+        <ComboBox Grid.Column="2" Name="Language" MinWidth="125"/>
       </Grid>
       <ScrollViewer Grid.Row="1" Name="RouterPage" IsVisible="False" HorizontalScrollBarVisibility="Disabled">
-        <Border Background="White" BorderBrush="#CFDBD9" BorderThickness="1" CornerRadius="10" Padding="24"
-                Width="{Binding Bounds.Width, ElementName=RouterPage}" MaxWidth="540" HorizontalAlignment="Left" VerticalAlignment="Top">
+        <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" VerticalAlignment="Top">
+        <Border Name="ConnectionPane" Background="White" BorderBrush="#CFDBD9" BorderThickness="1" CornerRadius="10"
+                Padding="24" HorizontalAlignment="Left" VerticalAlignment="Top">
           <StackPanel Spacing="12">
             <StackPanel Name="RouterSummary" Spacing="14" IsVisible="False">
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
@@ -68,10 +70,15 @@
             </StackPanel>
             <StackPanel Name="RouterLoginForm" Spacing="10">
               <Button Name="BackToSession" IsVisible="False"/>
-              <Grid Name="RouterPicker" ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                <ComboBox Name="RouterProfiles" HorizontalAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
-                <Button Grid.Column="1" Name="ManualRouter"/>
+              <Grid Name="ProfileSelection" ColumnDefinitions="*,Auto" ColumnSpacing="10" IsVisible="False">
+                <TextBlock Name="SelectedRouterName" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                <Button Name="ManualRouter" Grid.Column="1"/>
               </Grid>
+              <StackPanel Name="ProfileNameInput" Spacing="8" IsVisible="False">
+                <TextBlock Name="ProfileEditorHeading" FontSize="18" FontWeight="SemiBold"/>
+                <TextBox Name="RouterName" MaxLength="64"/>
+              </StackPanel>
               <Grid ColumnDefinitions="*,Auto">
                 <TextBlock Name="AddressLabel" FontWeight="SemiBold" VerticalAlignment="Center"/>
                 <CheckBox Name="RemoteMode" Grid.Column="1"/>
@@ -95,13 +102,13 @@
               </ListBox>
               <TextBlock Name="UserLabel" FontWeight="SemiBold"/>
               <TextBox Name="UserName" Text="admin"/>
-              <TextBlock Name="PasswordLabel" FontWeight="SemiBold"/>
+              <TextBlock Name="PasswordLabel" FontWeight="SemiBold" IsVisible="{Binding IsVisible, ElementName=PasswordInput}"/>
               <Grid Name="PasswordInput" ColumnDefinitions="*,Auto" ColumnSpacing="8">
                 <TextBox Name="Password" PasswordChar="●"/>
                 <Button Grid.Column="1" Name="PasswordVisibilityButton"/>
               </Grid>
               <TextBlock Name="RouterDescription" TextWrapping="Wrap" Foreground="#52666B" FontSize="13"/>
-              <WrapPanel Margin="0,4,0,0">
+              <WrapPanel Name="LoginActions" Margin="0,4,0,0">
                 <Button Name="ConnectButton" Classes="accent" IsDefault="{Binding IsFocused, ElementName=Password}"
                         Padding="18,8" FontWeight="SemiBold" Margin="0,0,8,4"/>
                 <Button Name="OpenRouteCache" IsVisible="False" Margin="0,0,0,4"/>
@@ -109,20 +116,91 @@
             </StackPanel>
             <Button Name="CancelButton" IsVisible="False"/>
             <TextBlock Name="RouterStatus" TextWrapping="Wrap" Foreground="#52666B" AutomationProperties.LiveSetting="Polite"/>
-            <Expander Name="RouterEditor" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-              <StackPanel Spacing="6">
-                <TextBox Name="RouterName" MaxLength="64"/>
-                <CheckBox Name="RememberRouter"/>
-                <CheckBox Name="PrimaryRouter"/>
-                <TextBlock Name="ProfileHint" TextWrapping="Wrap" Foreground="#52666B"/>
-                <WrapPanel>
-                  <Button Name="SaveRouter" Margin="0,0,8,4"/>
-                  <Button Name="DeleteRouter" Margin="0,0,8,4"/>
-                </WrapPanel>
-              </StackPanel>
-            </Expander>
+            <StackPanel Name="RouterEditor" Spacing="8" IsVisible="False">
+              <CheckBox Name="RememberRouter"/>
+              <CheckBox Name="PrimaryRouter"/>
+              <TextBlock Name="ProfileHint" TextWrapping="Wrap" Foreground="#52666B"/>
+              <WrapPanel Margin="0,6,0,0">
+                <Button Name="SaveRouter" Classes="accent" FontWeight="SemiBold" Padding="16,8" Margin="0,0,8,4"/>
+                <Button Name="CancelRouterEdit" Padding="12,8" Margin="0,0,0,4"/>
+              </WrapPanel>
+            </StackPanel>
           </StackPanel>
         </Border>
+        <Grid Name="RouterPicker" Grid.Column="1" RowDefinitions="Auto,Auto" VerticalAlignment="Top">
+          <TextBlock Name="SavedRoutersHeading" FontSize="18" FontWeight="SemiBold" Foreground="#172E32" Margin="4,0,0,8"/>
+          <ItemsControl Name="RouterProfiles" Grid.Row="1" Margin="-5,0">
+            <ItemsControl.Styles>
+              <Style Selector="Border.routerTile">
+                <Setter Property="Background" Value="White"/>
+                <Setter Property="BorderBrush" Value="#CFDBD9"/>
+              </Style>
+              <Style Selector="Border.routerTile.selected">
+                <Setter Property="BorderBrush" Value="#3485BF"/>
+                <Setter Property="Background" Value="#F5FAFF"/>
+              </Style>
+              <Style Selector="Border.routerTile.active">
+                <Setter Property="BorderBrush" Value="#23907D"/>
+                <Setter Property="Background" Value="#F2FCF8"/>
+              </Style>
+              <Style Selector="Button.tileAction">
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="Padding" Value="8,4"/>
+                <Setter Property="Foreground" Value="#23554E"/>
+              </Style>
+              <Style Selector="Button:disabled /template/ ContentPresenter">
+                <Setter Property="Background" Value="Transparent"/>
+              </Style>
+            </ItemsControl.Styles>
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><WrapPanel VerticalAlignment="Top"/></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="{x:Type desktop:RouterTile}">
+                <Border Classes="routerTile" Classes.selected="{Binding Selected}" Classes.active="{Binding Active}"
+                        BorderThickness="1" CornerRadius="10" Margin="5" Padding="14,12" VerticalAlignment="Top">
+                  <StackPanel Spacing="8">
+                    <Button Name="ChooseRouter" Click="ChooseRouterTile" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                            Padding="0" Background="Transparent" BorderThickness="0">
+                      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                        <Border Background="#E4F5EF" CornerRadius="8" Width="38" Height="38" VerticalAlignment="Center">
+                          <PathIcon Width="22" Height="22" Foreground="#167863"
+                                    Data="M3,3 H5 V12 H19 V3 H21 V12 Q23,12 23,14 V19 Q23,21 21,21 H3 Q1,21 1,19 V14 Q1,12 3,12 Z M3,14 V19 H21 V14 Z M5,16 H7 V18 H5 Z M9,16 H11 V18 H9 Z M15,16 H19 V18 H15 Z"/>
+                        </Border>
+                        <StackPanel Grid.Column="1" Spacing="2">
+                          <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                     ToolTip.Tip="{Binding Title}"/>
+                          <TextBlock Text="{Binding Profile.Address}" Foreground="#52666B" TextTrimming="CharacterEllipsis"
+                                     ToolTip.Tip="{Binding Profile.Address}"/>
+                          <TextBlock Text="{Binding Details}" FontSize="12" Foreground="#52666B" TextTrimming="CharacterEllipsis"
+                                     ToolTip.Tip="{Binding Details}"/>
+                        </StackPanel>
+                      </Grid>
+                    </Button>
+                    <Grid ColumnDefinitions="*,Auto,Auto" IsVisible="{Binding !Confirming}">
+                      <Button Name="SelectRouterTile" Click="ChooseRouterTile" Content="{Binding SelectLabel}" Classes="tileAction"
+                              IsVisible="{Binding CanSelect}" FontWeight="SemiBold"/>
+                      <TextBlock Text="{Binding SelectLabel}" IsVisible="{Binding !CanSelect}" Foreground="#00664C"
+                                 FontWeight="SemiBold" VerticalAlignment="Center"/>
+                      <Button Name="EditRouter" Grid.Column="1" Content="{Binding EditLabel}" Click="EditRouterTile" Classes="tileAction"/>
+                      <Button Name="DeleteRouter" Grid.Column="2" Content="{Binding DeleteLabel}" Click="DeleteRouterTile"
+                              Classes="tileAction" Foreground="#AC3636"/>
+                    </Grid>
+                    <StackPanel IsVisible="{Binding Confirming}" Spacing="5">
+                      <TextBlock Text="{Binding Question}" Foreground="#8B3030" TextWrapping="Wrap"/>
+                      <WrapPanel>
+                        <Button Name="ConfirmDeleteRouter" Content="{Binding DeleteLabel}" Click="ConfirmRouterDeletion"
+                                Background="#A63131" Foreground="White" Margin="0,0,8,0"/>
+                        <Button Name="CancelDeleteRouter" Content="{Binding CancelLabel}" Click="CancelRouterDeletion"/>
+                      </WrapPanel>
+                    </StackPanel>
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Grid>
+        </Grid>
       </ScrollViewer>
       <ScrollViewer Grid.Row="1" Name="ServicesPage" IsVisible="False" HorizontalScrollBarVisibility="Disabled">
         <Grid VerticalAlignment="Top">

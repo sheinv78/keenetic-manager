@@ -206,7 +206,7 @@ public partial class MainWindow : Window
         if (profileReadError) return;
         if (profiles.FirstOrDefault(item => item.Primary) is { } primary)
         {
-            RouterProfiles.SelectedItem = primary;
+            SelectRouter(primary);
             if (primary.Remember && StoreFor(primary).Exists)
                 await ConnectAsync(restore: true);
         }
@@ -266,8 +266,8 @@ public partial class MainWindow : Window
         RecentRouters.PlaceholderText = T("RecentRouters");
         ForgetRouter.Content = T("ForgetRouter");
         Address.Watermark = IsRemote ? "https://router.example.org:8443" : "http://192.168.1.1";
-        RouterDescription.IsVisible = SelectedRouter != null || IsRemote || reconnectStore != null;
-        RouterDescription.Text = T(SelectedRouter != null ? "NamedRouterDescription" : IsRemote ? "RemoteDescription" : "RouterDescription");
+        RouterDescription.IsVisible = !editingProfile && SelectedRouter == null && (IsRemote || reconnectStore != null);
+        RouterDescription.Text = T(IsRemote ? "RemoteDescription" : "RouterDescription");
         UpdateRemoteSelection();
         AddressLabel.Text = T("Address");
         UserLabel.Text = T("Username");
@@ -409,6 +409,9 @@ public partial class MainWindow : Window
             RenderConnection();
         }
         currentPage = page;
+        if (page != "router") deletingProfile = null;
+        AddRouter.IsVisible = page == "router" && !editingProfile;
+        if (page == "router") RenderRouterProfiles();
         UpdateReadProgress();
         UpdateNotice.IsVisible = page != "updates" && UpdatesCount > 0;
         RouterPage.IsVisible = page == "router";
@@ -482,9 +485,13 @@ public partial class MainWindow : Window
         var username = UserName.Text;
         var password = Password.Text;
         var profile = SelectedRouter;
-        if (profileBusy || HasUnsavedProfile())
+        if (profileBusy || editingProfile) return;
+        if (HasUnsavedProfile())
         {
-            RouterEditor.IsExpanded = true;
+            beforeEdit = profile;
+            editingProfile = true;
+            returnToSession = false;
+            SetPasswordVisibility(false);
             connectionMessage = "SaveProfileFirst";
             Translate();
             return;
@@ -553,6 +560,8 @@ public partial class MainWindow : Window
             ResetRouteSession();
             remoteSession = remote;
             connected = false;
+            deletingProfile = null;
+            RenderRouterProfiles();
             var client = createClient(address!);
             session = client;
             var configuration = await client.ReadStartupConfigurationAsync(username!, password!, cancellation.Token, ReadProgressFor(cancellation));
@@ -583,7 +592,6 @@ public partial class MainWindow : Window
             SwitchServiceWorkspace(profile);
             connected = true;
             editingConnection = false;
-            RouterEditor.IsExpanded = false;
             sessionCachePath = RouteCache.FileFor(addressFile, profile?.Id, address!, username!);
             SetRouterSnapshot(newDraft, configuration);
             connectionMessage = null;
