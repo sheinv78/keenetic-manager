@@ -12,6 +12,12 @@ Extract the entire ZIP to a separate folder and run `KeeneticManager.Desktop.exe
 
 To create a local build, use Windows x64, PowerShell 7.2 or newer and the .NET 10 SDK. Run `pwsh -File packaging/build-windows.ps1` from the repository root. The script creates a ZIP and SHA-256 file under `bin/releases`, checks extracted files and tests startup. It keeps the verified folder next to the first archive. Rebuilding the same version replaces the archive and checksum and leaves the existing folder untouched.
 
+## Linux x64 DEB
+
+From the folder containing the package, run `sha256sum -c keenetic-manager_0.1.0_amd64.deb.sha256` and `sudo apt install ./keenetic-manager_0.1.0_amd64.deb`. Start **Keenetic Manager** from the application menu or run `keenetic-manager`. The .NET runtime is included. Run `keenetic-manager --check-startup` to check both interface languages without connecting to a router.
+
+To build locally, run `bash packaging/build-linux.sh` from the repository root on Debian or Ubuntu amd64 with a graphical session (including WSLg), .NET 10 SDK, Python 3, dpkg and desktop-file-utils. The script validates the desktop entry, compares the extracted files and checks startup before writing the DEB and SHA-256 file to `bin/releases`.
+
 ## Run from source
 
 Install the .NET 10 SDK. From the project directory, run:
