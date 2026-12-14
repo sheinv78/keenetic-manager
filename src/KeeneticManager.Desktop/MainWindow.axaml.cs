@@ -267,7 +267,7 @@ public partial class MainWindow : Window
 
     private async Task LoadFileAsync()
     {
-        if (openingFile || applyCancellation != null || connectionCancellation != null || session != null && draft?.PlanCount > 0)
+        if (Observing || openingFile || applyCancellation != null || connectionCancellation != null || session != null && draft?.PlanCount > 0)
             return;
         openingFile = true;
         UpdatePlanView();
@@ -329,6 +329,7 @@ public partial class MainWindow : Window
 
     private void ShowPage(string page)
     {
+        if (Observing && page != "services") return;
         if (page != "services")
         {
             serviceRead?.Cancel();
@@ -402,7 +403,7 @@ public partial class MainWindow : Window
 
     private async Task ConnectAsync(bool restore = false)
     {
-        if (connectionCancellation != null || applyCancellation != null || openingFile || session != null && draft?.PlanCount > 0)
+        if (Observing || connectionCancellation != null || applyCancellation != null || openingFile || session != null && draft?.PlanCount > 0)
             return;
         Uri? address = null;
         var username = UserName.Text;
@@ -491,6 +492,10 @@ public partial class MainWindow : Window
                 UpdateReadProgress();
             });
             var configuration = await client.ReadStartupConfigurationAsync(username!, password!, cancellation.Token, progress);
+            await RestoreObservationAsync(client, configuration, cancellation.Token);
+            ObservationHost.ItemsSource = null;
+            ObservationIp.Text = "";
+            observationMessage = null;
             connectionMessage = "ReadingRoutes";
             downloadPercent = null;
             UpdateReadProgress();
@@ -605,6 +610,10 @@ public partial class MainWindow : Window
 
     private async Task DisconnectAsync()
     {
+        if (Observing) return;
+        ObservationHost.ItemsSource = null;
+        ObservationIp.Text = "";
+        observationMessage = null;
         ResetRouteSession();
         connected = false;
         SetPasswordVisibility(false);

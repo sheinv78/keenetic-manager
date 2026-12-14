@@ -74,6 +74,17 @@ public sealed partial class DnsQueryLog
         return true;
     }
 
+    internal DnsQueryLog ForClient(string client)
+    {
+        var result = new DnsQueryLog();
+        if (clients.TryGetValue(client, out var counts))
+        {
+            result.clients.Add(client, counts);
+            result.Accepted = counts.Values.Sum();
+        }
+        return result;
+    }
+
     public IReadOnlyList<DnsObservation> Observe(string client, DnsQueryLog? background)
     {
         if (!clients.TryGetValue(client, out var counts)) return [];

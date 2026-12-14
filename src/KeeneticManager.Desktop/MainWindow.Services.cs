@@ -232,7 +232,7 @@ public partial class MainWindow
         }
     }
 
-    private bool CanEditServices => draft is { HasExclusivePlan: false } && connected && session != null && applyCancellation == null &&
+    private bool CanEditServices => !Observing && !recoveryPending && draft is { HasExclusivePlan: false } && connected && session != null && applyCancellation == null &&
         connectionCancellation == null && !openingFile && serviceRead == null;
 
     private void RenderServices()
@@ -243,13 +243,13 @@ public partial class MainWindow
         CatalogDetails.Text = CatalogInfo;
         CatalogSearch.Watermark = T("CatalogSearchHint");
         CatalogSearch.IsVisible = catalog != null;
-        CatalogSearch.IsEnabled = CatalogService.IsEnabled = serviceRead == null;
-        RefreshCatalog.IsEnabled = serviceRead == null && commentRead == null;
+        CatalogSearch.IsEnabled = CatalogService.IsEnabled = !Observing && serviceRead == null;
+        RefreshCatalog.IsEnabled = !Observing && serviceRead == null && commentRead == null;
         RefreshCatalog.Content = T(serviceRead != null ? "ServiceLoading" : catalog == null ? "GetCatalog" : "RefreshCatalog");
         LoadService.Content = T("LoadService");
         var name = CatalogService.SelectedItem as string;
         LoadService.IsVisible = name != null && customProfiles.ContainsKey(name);
-        LoadService.IsEnabled = serviceRead == null && name != null && (CatalogNames.Contains(name) || customProfiles.ContainsKey(name));
+        LoadService.IsEnabled = !Observing && serviceRead == null && name != null && (CatalogNames.Contains(name) || customProfiles.ContainsKey(name));
         CatalogSummary.Text = name == null ? T("ServiceNotFound") : serviceProfile == null ? T(name != null && !CatalogNames.Contains(name) ? "CustomSourceHint" : "ServiceSourceHint") :
             string.Format(culture, T("ServiceSnapshot"), serviceProfile.Networks.Count, serviceProfile.Fingerprint[..12]) +
             (serviceProfile.IsCatalog ? string.Format(culture, T("DomainCount"), serviceProfile.Domains.Count) : "");

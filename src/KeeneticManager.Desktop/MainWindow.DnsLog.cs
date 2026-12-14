@@ -20,6 +20,7 @@ public partial class MainWindow
 
     private void InitializeDnsLog()
     {
+        InitializeObservation();
         ReadRouterDns.Click += async (_, _) => await ReadRouterDnsAsync(false);
         CompareRouterDns.Click += async (_, _) => await ReadRouterDnsAsync(true);
         OpenDnsLog.Click += async (_, _) => await ImportDnsLogAsync(false);
@@ -49,6 +50,7 @@ public partial class MainWindow
     private void ClearDnsResults()
     {
         dnsRead?.Cancel();
+        if (!Observing) observationMessage = null;
         ResetDnsData();
     }
 
@@ -185,6 +187,7 @@ public partial class MainWindow
 
     private void RenderDnsLog()
     {
+        RenderObservation();
         DnsLogEditor.Header = T("DnsLogEditor");
         RouterDnsHint.Text = T(connected ? "RouterDnsHint" : "RouterDnsConnect");
         ReadRouterDns.Content = T("ReadRouterDns");
@@ -197,7 +200,7 @@ public partial class MainWindow
         ClearDnsLog.Content = T("ClearDnsLog");
         OpenDnsLog.IsEnabled = dnsRead == null;
         OpenDnsBackground.IsEnabled = dnsRead == null && dnsLog != null;
-        ClearDnsLog.IsEnabled = dnsRead != null || dnsLog != null || dnsMessage != null;
+        ClearDnsLog.IsEnabled = !Observing && (dnsRead != null || dnsLog != null || dnsMessage != null);
         DnsLogResults.IsVisible = dnsLog != null;
         DnsLogResults.IsEnabled = dnsRead == null;
         DnsClient.PlaceholderText = T("DnsClient");

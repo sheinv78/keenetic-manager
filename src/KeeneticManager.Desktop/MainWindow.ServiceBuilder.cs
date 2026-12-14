@@ -137,8 +137,8 @@ public partial class MainWindow
     {
         var busy = previewRequest != null;
         CancelPreview.IsVisible = busy;
-        PreviewService.IsEnabled = !busy;
-        SaveCustomService.IsEnabled = !busy && serviceRead == null &&
+        PreviewService.IsEnabled = !busy && !Observing;
+        SaveCustomService.IsEnabled = !Observing && !busy && serviceRead == null &&
             (string.IsNullOrWhiteSpace(CustomDomains.Text) || previewProfile != null);
         PreviewSummary.Text = busy ? T("ResolvingDomains") : previewSnapshot == null ? "" :
             previewProfile == null ? T("IncompleteDns") :

@@ -21,6 +21,7 @@
         <Button Name="RoutesPageButton" HorizontalAlignment="Stretch"/>
         <Button Name="ConfigurationPageButton" HorizontalAlignment="Stretch"/>
         <Button Name="PlanPageButton" HorizontalAlignment="Stretch"/>
+        <TextBlock Name="RecoveryWarning" TextWrapping="Wrap" Foreground="#FFD393" IsVisible="False"/>
       </StackPanel></ScrollViewer>
     </Border>
     </ThemeVariantScope>
@@ -121,6 +122,18 @@
                 <TextBox Name="CustomDomains" AcceptsReturn="True" MinHeight="66" MaxHeight="150" Watermark="example.org"/>
                 <Expander Name="DnsLogEditor" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                   <StackPanel Spacing="6">
+                    <TextBlock Name="ObservationHint" TextWrapping="Wrap" Foreground="#8A5317"/>
+                    <WrapPanel>
+                      <Button Name="LoadHosts" Margin="0,0,8,4"/>
+                      <ComboBox Name="ObservationHost" MinWidth="190" MaxWidth="350" Margin="0,0,8,4"/>
+                      <TextBox Name="ObservationIp" MinWidth="150" Watermark="192.168.1.10"/>
+                    </WrapPanel>
+                    <WrapPanel>
+                      <Button Name="StartObservation" Classes="accent" Margin="0,0,8,4"/>
+                      <Button Name="StopObservation" Margin="0,0,8,4"/>
+                      <Button Name="RetryRestore" IsVisible="False"/>
+                    </WrapPanel>
+                    <TextBlock Name="ObservationStatus" TextWrapping="Wrap" FontWeight="SemiBold"/>
                     <TextBlock Name="RouterDnsHint" TextWrapping="Wrap" Foreground="#52666B"/>
                     <WrapPanel>
                       <Button Name="ReadRouterDns" Margin="0,0,8,4"/>

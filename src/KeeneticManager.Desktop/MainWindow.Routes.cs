@@ -305,12 +305,13 @@ public partial class MainWindow
                 draft.Report.Routes.Count - simulation.Items.Count, simulation.Intervals);
         if (draft?.Changes.Any(change => change.IsCommentOnly) == true)
             PlanSummary.Text += "\n" + T("CommentReplaceWarning");
-        bool busy = applyCancellation != null;
+        bool busy = applyCancellation != null || Observing;
         CancelCleanupButton.IsVisible = draft?.Cleanup != null;
         CancelCleanupButton.Content = T("CancelCleanup");
         CancelCleanupButton.IsEnabled = !busy;
         PlanList.IsEnabled = !busy;
-        ApplyPlanButton.IsEnabled = count > 0 && session != null && !busy;
+        PlanPageButton.IsEnabled = !Observing;
+        ApplyPlanButton.IsEnabled = count > 0 && session != null && !busy && !recoveryPending;
         VpnPageButton.IsEnabled = ServicesPageButton.IsEnabled = RoutesPageButton.IsEnabled = RouterPageButton.IsEnabled = ConfigurationPageButton.IsEnabled = !busy;
         bool replaceable = !busy && !openingFile && (session == null || count == 0);
         OpenFile.IsEnabled = replaceable && connectionCancellation == null;
@@ -324,7 +325,7 @@ public partial class MainWindow
 
     private async Task ApplyPlanAsync()
     {
-        if (session == null || draft == null || draft.PlanCount == 0 || applyCancellation != null)
+        if (Observing || recoveryPending || session == null || draft == null || draft.PlanCount == 0 || applyCancellation != null)
             return;
         using var cancellation = new CancellationTokenSource();
         applyCancellation = cancellation;

@@ -351,4 +351,20 @@
   <data name="RouterDnsEmpty"><value>В журнале нет распознанных запросов DNS с IP клиента. Возможно, роутер их не записывает. Можно проверить новые запросы или открыть файл.</value></data>
   <data name="RouterDnsRotated"><value>Начало интервала больше не найдено в журнале. Прочитайте журнал заново перед сравнением.</value></data>
   <data name="RouterDnsUnsupported"><value>Роутер не отдал журнал в поддерживаемом формате или ответ больше 8 МиБ. Можно открыть файл.</value></data>
+  <data name="ObservationHint"><value>Выберите устройство или введите его IP. На время наблюдения до 10 секунд отладка DNS включается для всего роутера. В его журнале могут остаться запросы всех устройств. В результат попадёт только выбранный IP. Начинайте с пустым планом.</value></data>
+  <data name="LoadHosts"><value>Найти устройства</value></data>
+  <data name="ObservationHost"><value>Активные устройства</value></data>
+  <data name="StartObservation"><value>Начать наблюдение</value></data>
+  <data name="StopObservation"><value>Завершить наблюдение</value></data>
+  <data name="RetryRestore"><value>Повторить восстановление</value></data>
+  <data name="ObservationStarting"><value>Проверяем состояние DNS и начало журнала…</value></data>
+  <data name="ObservingDns"><value>Запустите приложение на устройстве. Осталось секунд — {0}.</value></data>
+  <data name="ObservationStopping"><value>Проверяем восстановление настроек DNS…</value></data>
+  <data name="ObservationComplete"><value>Наблюдение завершено. Выберите домены ниже.</value></data>
+  <data name="ObservationEmpty"><value>Для выбранного IP новых DNS-запросов не найдено. Проверьте адрес и повторите наблюдение.</value></data>
+  <data name="ObservationChanged"><value>Конфигурация изменилась или журнал перезаписан. Перечитайте роутер и повторите наблюдение.</value></data>
+  <data name="ObservationFailed"><value>Не удалось выполнить наблюдение. Проверьте связь, права и поддержку отладки DNS.</value></data>
+  <data name="ObservationPending"><value>Отключение отладки DNS не подтверждено. Восстановите связь и подключитесь к этому роутеру повторно. До проверки отладка может остаться включённой.</value></data>
+  <data name="ObservationRestored"><value>Проверка завершена. Отладка DNS выключена.</value></data>
+  <data name="HostsUnavailable"><value>Не удалось получить список активных устройств. Введите IP вручную.</value></data>
 </root>

@@ -351,4 +351,20 @@
   <data name="RouterDnsEmpty"><value>No recognizable DNS queries with client IPs were found. This router may not log them. Check new queries or open a file.</value></data>
   <data name="RouterDnsRotated"><value>The start of the interval is no longer in the log. Read the log again before comparing.</value></data>
   <data name="RouterDnsUnsupported"><value>The router did not return a supported log or the response exceeded 8 MiB. You can open a file instead.</value></data>
+  <data name="ObservationHint"><value>Choose a device or enter its IP. Observation enables DNS debugging across the router for up to 10 seconds. Queries from all devices may remain in its log. Results show only the chosen IP. Start with an empty plan.</value></data>
+  <data name="LoadHosts"><value>List devices</value></data>
+  <data name="ObservationHost"><value>Active devices</value></data>
+  <data name="StartObservation"><value>Start observation</value></data>
+  <data name="StopObservation"><value>Stop observation</value></data>
+  <data name="RetryRestore"><value>Retry restoration</value></data>
+  <data name="ObservationStarting"><value>Checking DNS state and the log boundary…</value></data>
+  <data name="ObservingDns"><value>Open the app on the device. Seconds remaining: {0}.</value></data>
+  <data name="ObservationStopping"><value>Checking DNS restoration…</value></data>
+  <data name="ObservationComplete"><value>Observation complete. Select domains below.</value></data>
+  <data name="ObservationEmpty"><value>No new DNS queries for this IP. Check the address and try again.</value></data>
+  <data name="ObservationChanged"><value>The configuration changed or the log rotated. Reconnect and retry.</value></data>
+  <data name="ObservationFailed"><value>Observation failed. Check connectivity, permissions and DNS debug support.</value></data>
+  <data name="ObservationPending"><value>Could not confirm DNS debugging is off. Restore connectivity and reconnect to this router. Debugging may still be active.</value></data>
+  <data name="ObservationRestored"><value>Restoration verified. DNS debugging is off.</value></data>
+  <data name="HostsUnavailable"><value>No active devices available. Enter the IP manually.</value></data>
 </root>
