@@ -20,6 +20,22 @@ public partial class MainWindow
 
     private string LocalTime(DateTimeOffset? time) => time?.ToLocalTime().ToString("g", culture) ?? "—";
 
+    private void RenderCatalogNotice()
+    {
+        bool loading = updateRequest != null && catalog == null;
+        bool failed = catalogCheckFailed && updateRequest == null;
+        CatalogNotice.IsVisible = loading || failed;
+        CatalogNoticeText.Text = loading ? T("CatalogLoading") : catalog == null ? T("CatalogMissing") :
+            string.Format(culture, T("CatalogOffline"), catalog.Date.ToString("d", culture));
+        RetryCatalog.IsVisible = failed;
+        RetryCatalog.IsEnabled = CanCheck;
+        RetryCatalog.Content = T("RetryCatalog");
+        UpdateServiceGrouping();
+        RenderCatalogStatus();
+        MatchRoutes.IsEnabled = matchingRequest == null && (catalog != null || updateRequest == null) &&
+            routeAnalysis?.Entries.Any(e => !e.HasComment) == true;
+    }
+
     private void RenderUpdates()
     {
         if (!updatesInitialized || renderingUpdates) return;
@@ -43,6 +59,7 @@ public partial class MainWindow
             CheckUpdates.IsEnabled = CanCheck;
             CancelUpdates.Content = T("Cancel");
             CancelUpdates.IsVisible = updateRequest != null;
+            RenderCatalogNotice();
             UpdateStatus.Text = UpdateResult;
             var due = preferences.Due;
             UpdateTiming.Text = string.Format(culture, T("UpdateTimes"), LocalTime(preferences.Last),

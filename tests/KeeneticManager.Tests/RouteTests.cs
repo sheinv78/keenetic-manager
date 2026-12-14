@@ -20,6 +20,13 @@ public static class TestApp
         AppBuilder.Configure<App>().UseHeadless(new AvaloniaHeadlessPlatformOptions());
 }
 
+internal static class RouteWindowAssertions
+{
+    // Group headings and a shared route's extra appearances are not configuration lines.
+    internal static int ConfiguredRouteCount(this MainWindow window) =>
+        window.FindControl<ItemsControl>("Routes")!.Items.OfType<StaticRoute>().DistinctBy(row => row.Line).Count();
+}
+
 public class RouteTests
 {
     private const string Config = """
@@ -161,6 +168,7 @@ public class RouteTests
                 "ip route 100.0.0.0/8 ISP\nip route 4.160.0.0/20 Wireguard2 auto !Microsoft+LinkedIn"));
             await window.ReadConfigurationAsync("example.txt", stream);
             Assert.False(window.FindControl<WrapPanel>("EditActions")!.IsVisible);
+            window.FindControl<ComboBox>("RouteGroup")!.SelectedIndex = 0;
             window.FindControl<ComboBox>("RouteOrder")!.SelectedIndex = 1;
             var list = window.FindControl<ItemsControl>("Routes")!;
             var first = Assert.IsType<StaticRoute>(list.Items[0]);
@@ -182,15 +190,14 @@ public class RouteTests
         {
             using var stream = new MemoryStream(Encoding.UTF8.GetBytes(Config), false);
             await window.ReadConfigurationAsync("startup-config", stream);
-            var list = window.FindControl<ItemsControl>("Routes")!;
-            Assert.Equal(4, list.ItemCount);
+            Assert.Equal(4, window.ConfiguredRouteCount());
             window.FindControl<CheckBox>("Duplicates")!.IsChecked = true;
-            Assert.Equal(1, list.ItemCount);
+            Assert.Equal(1, window.ConfiguredRouteCount());
             window.FindControl<TextBox>("Search")!.Text = "Wireguard1";
             Dispatcher.UIThread.RunJobs();
-            Assert.Equal(0, list.ItemCount);
+            Assert.Equal(0, window.ConfiguredRouteCount());
             window.FindControl<CheckBox>("Duplicates")!.IsChecked = false;
-            Assert.Equal(1, list.ItemCount);
+            Assert.Equal(1, window.ConfiguredRouteCount());
             Assert.Contains("startup-config", window.FindControl<TextBlock>("Status")!.Text);
         }
         finally
@@ -241,8 +248,10 @@ public class RouteTests
             fail = true;
             var status = window.FindControl<TextBlock>("DetailedAnalysisStatus")!;
             var previousStatus = status.Text;
+            await window.CheckUpdatesAsync(catalogOnly: true);
+            Assert.True(window.FindControl<Grid>("CatalogNotice")!.IsVisible);
             await window.MatchRoutesAsync();
-            Assert.NotEqual(previousStatus, status.Text);
+            Assert.Equal(previousStatus, status.Text);
             Assert.Equal(matched, Matches(0));
             Assert.True(window.FindControl<Button>("MatchRoutes")!.IsEnabled);
         }

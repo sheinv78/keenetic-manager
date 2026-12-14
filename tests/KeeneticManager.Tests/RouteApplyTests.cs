@@ -133,6 +133,7 @@ public class RouteApplyTests
             Click("ConnectButton");
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             var routes = window.FindControl<ItemsControl>("Routes")!;
+            window.FindControl<ComboBox>("RouteGroup")!.SelectedIndex = 0;
             while (routes.ItemCount != 2) await Task.Delay(10, timeout.Token);
 
             void ClickRow(int index)
@@ -239,7 +240,7 @@ public class RouteApplyTests
             window.FindControl<TextBox>("Password")!.Text = "example";
             Click("ConnectButton");
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            while (window.FindControl<ItemsControl>("Routes")!.ItemCount != 2) await Task.Delay(10, timeout.Token);
+            while (window.ConfiguredRouteCount() != 2) await Task.Delay(10, timeout.Token);
             window.FindControl<TabControl>("RouteTabs")!.SelectedIndex = 2;
             Click("SuggestComments");
             var rows = window.FindControl<ItemsControl>("AnalysisRows")!;

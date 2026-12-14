@@ -110,17 +110,22 @@ public partial class MainWindow
         "vpn" => "VpnTitle", "zones" => "Zones", "resolver" => "ResolverTitle", "updates" => "Updates", _ => "Heading"
     });
 
+    private static void SetRouteOptions(ComboBox picker, string[] options, int defaultIndex = 0)
+    {
+        if (picker.ItemsSource is string[] current && current.SequenceEqual(options)) return;
+        int selected = picker.SelectedIndex;
+        picker.ItemsSource = options;
+        picker.SelectedIndex = selected < 0 ? defaultIndex : selected;
+    }
+
     private void TranslateRouteActions()
     {
         GroupTitle.Text = T("Group");
         SortTitle.Text = T("Sort");
-        GroupNone.Content = T("None");
-        GroupExit.Content = OrderExit.Content = ExitTitle.Text = T("Exit");
-        GroupComment.Content = CommentTitle.Text = T("Comment");
-        GroupService.Content = T("ServiceGroup");
-        OrderLine.Content = T("Line");
-        OrderNetwork.Content = T("Network");
-        OrderPrefix.Content = T("Prefix");
+        ExitTitle.Text = T("Exit");
+        CommentTitle.Text = T("Comment");
+        SetRouteOptions(RouteGroup, [T("None"), T("Exit"), T("Comment"), T("ServiceGroup")], GroupByService);
+        SetRouteOptions(RouteOrder, [T("Line"), T("Network"), T("Prefix"), T("Exit")]);
         Descending.Content = T("Descending");
         StageRemoval.Content = T("StageRemoval");
         SelectVisible.Content = T("SelectVisible");
@@ -146,7 +151,7 @@ public partial class MainWindow
         if (RouteGroup.SelectedIndex <= 0)
             return selectingRoutes ? ordered.Select(MakeSelectable).ToArray() : ordered as IReadOnlyList<StaticRoute> ?? ordered.ToArray();
         var query = ServiceAddress() == null ? Search.Text?.Trim() ?? "" : "";
-        var groups = RouteGroup.SelectedIndex == 3
+        var groups = RouteGroup.SelectedIndex == GroupByService
             ? ordered.SelectMany(route => ServiceGroups(route).Select(key => (key, route)))
                 .Where(item => query.Length == 0 || item.key.Contains(query, StringComparison.OrdinalIgnoreCase) ||
                     item.route.Network.Contains(query, StringComparison.OrdinalIgnoreCase) ||
@@ -217,6 +222,8 @@ public partial class MainWindow
 
     private void ResetRouteSession()
     {
+        sessionCachePath = null;
+        offlineCachePath = null;
         ExitRouteSelection();
         ResetActiveRoutes();
         RouteTabs.SelectedIndex = 0;
@@ -385,6 +392,7 @@ public partial class MainWindow
         ConnectButton.IsEnabled = RemoteMode.IsEnabled = RemoteHistory.IsEnabled = canConnect;
         FindButton.IsEnabled = canConnect && !IsRemote;
         DisconnectButton.IsEnabled = replaceable;
+        RenderCacheButton();
         UpdateRouteButtons();
     }
 
@@ -424,6 +432,7 @@ public partial class MainWindow
             ConfigurationText.Text = "";
             snapshotTime = DateTimeOffset.Now;
             report = loaded;
+            SaveRouteCache();
             RenderAnalysis();
             repeatCount = loaded.Routes.Count(r => r.FirstOccurrence.HasValue);
             draft = newDraft;

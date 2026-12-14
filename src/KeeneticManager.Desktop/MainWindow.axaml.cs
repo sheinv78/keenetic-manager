@@ -38,14 +38,15 @@ public partial class MainWindow : Window
     private DateTimeOffset? snapshotTime;
     private string currentPage = "router";
 
-    public MainWindow() : this(AddressFile, reconnectStore: new ReconnectStore(AddressFile + ".resume"))
+    public MainWindow() : this(AddressFile, reconnectStore: new ReconnectStore(AddressFile + ".resume"), loadCatalogOnStartup: true)
     {
     }
 
     internal MainWindow(string addressFile, Func<Uri, RouterClient>? createClient = null, IReconnectStore? reconnectStore = null,
         Func<CancellationToken, Task<RockBlackCatalog>>? downloadCatalog = null,
         Func<string, CancellationToken, Task<System.Net.IPAddress[]>>? resolveDomain = null,
-        Func<System.Net.IPNetwork, CancellationToken, Task<RipeNetworkInfo>>? lookupNetwork = null)
+        Func<System.Net.IPNetwork, CancellationToken, Task<RipeNetworkInfo>>? lookupNetwork = null,
+        bool loadCatalogOnStartup = false)
     {
         this.addressFile = addressFile;
         this.lookupNetwork = lookupNetwork ?? RipeNetworkInfo.LookupAsync;
@@ -120,12 +121,25 @@ public partial class MainWindow : Window
         Address.TextChanged += (_, _) => { UpdateTransportHint(); UpdatePasswordHint(); };
         UserName.TextChanged += (_, _) => UpdatePasswordHint();
         DisconnectButton.Click += async (_, _) => await DisconnectAsync();
-        Opened += RestoreConnectionOnOpen;
+        OpenRouteCache.Click += async (_, _) => await OpenRouteCacheAsync();
+        Opened += OnFirstOpen;
+        async void OnFirstOpen(object? sender, EventArgs args)
+        {
+            Opened -= OnFirstOpen;
+            await RestoreConnectionOnOpenAsync();
+            if (exiting || !CanCheck) return;
+            if (preferences.Due <= DateTimeOffset.UtcNow)
+                await CheckDueAsync();
+            else if (loadCatalogOnStartup && (catalog == null || !preferences.Background && preferences.Hours != 0))
+                await CheckUpdatesAsync(catalogOnly: true, automatic: true);
+        }
         Closed += (_, _) =>
         {
+            exiting = true;
             registryRequest?.Cancel();
             matchingRequest?.Cancel();
             activeRead?.Cancel();
+            labelRead?.Cancel();
             groupingRead?.Cancel();
             coverageRead?.Cancel();
             serviceRead?.Cancel();
@@ -184,9 +198,8 @@ public partial class MainWindow : Window
 
     private string T(string key) => Strings.GetString(key, culture) ?? throw new MissingManifestResourceException(key);
 
-    private async void RestoreConnectionOnOpen(object? sender, EventArgs args)
+    private async Task RestoreConnectionOnOpenAsync()
     {
-        Opened -= RestoreConnectionOnOpen;
         if (profileReadError) return;
         if (profiles.FirstOrDefault(item => item.Primary) is { } primary)
         {
@@ -297,6 +310,7 @@ public partial class MainWindow : Window
         RenderZones();
         RenderResolver();
         RenderUpdates();
+        TranslateActiveRouteOrder();
         RenderActiveRoutes();
         RenderRouteAnalysis();
         RefreshRows();
@@ -447,6 +461,7 @@ public partial class MainWindow : Window
 
     private void UpdatePasswordHint()
     {
+        RenderCacheButton();
         var saved = SelectedRouter is { } profile
             ? profile.Remember && StoreFor(profile).Exists && MatchesInput(profile)
             : !IsRemote && savedLoginIdentity is { } identity && identity.Username == UserName.Text &&
@@ -582,6 +597,8 @@ public partial class MainWindow : Window
             notice = null;
             snapshotMessage = "FromRouter";
             connected = true;
+            sessionCachePath = RouteCache.FileFor(addressFile, profile?.Id, address, username!);
+            SaveRouteCache();
             connectionMessage = "ReadSuccess";
             try
             {
@@ -762,7 +779,7 @@ public partial class MainWindow : Window
             rows = rows.Where(r => (Duplicates.IsChecked != true || r.FirstOccurrence.HasValue) &&
                 (r.Network.Contains(term, StringComparison.OrdinalIgnoreCase) ||
                  RouterText.MatchesSearch(r.Parameters, term) ||
-                 RouteGroup.SelectedIndex == 3 && ServiceGroups(r).Any(group => group.Contains(term, StringComparison.OrdinalIgnoreCase)))).ToArray();
+                 RouteGroup.SelectedIndex == GroupByService && ServiceGroups(r).Any(group => group.Contains(term, StringComparison.OrdinalIgnoreCase)))).ToArray();
         SetRouteRows(rows);
         Status.Text = notice != null ? T(notice) : report == null ? T("Initial") :
             string.Format(culture, T("Result"), fileName, report.Routes.Count, repeatCount, report.Skipped, rows!.Count);

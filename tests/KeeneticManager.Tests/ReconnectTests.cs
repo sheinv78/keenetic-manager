@@ -45,7 +45,7 @@ public class ReconnectTests
                 Assert.Equal(new[] { "GET /auth", "POST /auth", "GET /ci/startup-config.txt" }, router.Requests);
                 Assert.Equal("operator", second.FindControl<TextBox>("UserName")!.Text);
                 Assert.Equal("", second.FindControl<TextBox>("Password")!.Text);
-                Assert.Equal(2, second.FindControl<ItemsControl>("Routes")!.ItemCount);
+                Assert.Equal(2, second.ConfiguredRouteCount());
                 if (disconnect)
                 {
                     Click(second, "RouterPageButton");
@@ -150,7 +150,7 @@ public class ReconnectTests
             Assert.True(store.AutoRestore);
             Click(second, "RouterPageButton");
             Click(second, "ConnectButton");
-            await WaitAsync(() => second.FindControl<ItemsControl>("Routes")!.ItemCount == 2);
+            await WaitAsync(() => second.ConfiguredRouteCount() == 2);
             Assert.Equal(2, router.Requests.Count(r => r == "POST /auth"));
         }
         finally { second.Close(); File.Delete(path); }
@@ -187,7 +187,7 @@ public class ReconnectTests
             window.FindControl<TextBox>("Password")!.Text = "example-only";
             Click(window, "ConnectButton");
             await WaitAsync(() => window.FindControl<Grid>("RoutesPage")!.IsVisible);
-            Assert.Equal(1, window.FindControl<ItemsControl>("Routes")!.ItemCount);
+            Assert.Equal(1, window.ConfiguredRouteCount());
             Assert.False(store.Exists);
         }
         finally { window.Close(); File.Delete(path); }

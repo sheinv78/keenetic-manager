@@ -3,6 +3,7 @@ using System.Text;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
+using KeeneticManager.Core;
 using KeeneticManager.Core.Router;
 using KeeneticManager.Desktop;
 using Xunit;
@@ -11,6 +12,113 @@ namespace KeeneticManager.Tests;
 
 public class ActiveRouteWindowTests
 {
+    [Fact]
+    public void Labels_require_the_same_path_and_do_not_guess_between_competing_rules()
+    {
+        var report = RouteReport.Read(new StringReader("""
+            ip route 192.0.2.0/24 ISP !Other
+            ip route 192.0.2.0/24 192.0.2.1 VPN !KM:Google+RB.ChatGPT
+            ip route 198.51.100.0/24 VPN !First
+            ip route 198.51.100.0/24 VPN !Second
+            ip route 203.0.113.0/24 192.0.2.1 !Office
+            """));
+        var rows = ActiveRouteRow.Build([
+            new("192.0.2.0/24", "VPN", "192.0.2.1", 10),
+            new("192.0.2.0/24", "VPN", "192.0.2.2", 10),
+            new("198.51.100.0/24", "VPN", "", null),
+            new("203.0.113.0/24", "ISP", "192.0.2.1", 5)
+        ], report, null, key => key, default);
+        Assert.Equal("Google, ChatGPT", rows[0].Purpose);
+        Assert.Equal("ActiveBinding", rows[0].Source);
+        Assert.Equal("ActiveUnknown", rows[1].Purpose);
+        Assert.Equal("ActiveUnknown", rows[2].Purpose);
+        Assert.Contains("ActiveAmbiguous", rows[2].Details);
+        Assert.Equal("Office", rows[3].Purpose);
+    }
+
+    [AvaloniaFact]
+    public async Task Active_services_use_snapshot_labels_and_refresh_locally_when_the_catalog_arrives()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"active-{Guid.NewGuid():N}");
+        File.WriteAllText(path + ".language", "ru");
+        var router = new TableRouter("""
+            [{"destination":"default","interface":"PPPoE0","gateway":"0.0.0.0","metric":1000},
+             {"destination":"192.0.2.0/24","interface":"Wireguard1","gateway":"0.0.0.0","metric":1000},
+             {"destination":"198.51.100.0/24","interface":"Wireguard1","gateway":"0.0.0.0","metric":1000},
+             {"destination":"203.0.113.0/24","interface":"Wireguard1","gateway":"0.0.0.0","metric":1000}]
+            """, """
+            ip route 192.0.2.0/24 Wireguard1 auto !Telegram
+            ip route 198.51.100.0/24 Wireguard1 !4
+            ip route 203.0.113.0/24 ISP !Other
+            """);
+        var catalog = new RockBlackCatalog(new string('b', 40), DateTimeOffset.UnixEpoch, [
+            ServiceProfile.Parse("RB.ChatGPT", "route add 198.51.100.0 mask 255.255.255.0 0.0.0.0"),
+            ServiceProfile.Parse("Google", "route add 203.0.113.0 mask 255.255.255.128 0.0.0.0")
+        ]);
+        var window = new MainWindow(path, address => new RouterClient(address, router),
+            downloadCatalog: _ => Task.FromResult(catalog));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        window.Show();
+        try
+        {
+            T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+            void Click(string name) => Find<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Find<TextBox>("Address").Text = "http://192.0.2.1";
+            Find<TextBox>("Password").Text = "test-only";
+            Click("ConnectButton");
+            while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, timeout.Token);
+            Assert.Equal(0, Find<TabControl>("RouteTabs").SelectedIndex);
+            var configuredGroup = Find<ComboBox>("RouteGroup");
+            Assert.Equal("По сервисам", configuredGroup.SelectedItem);
+            Assert.Equal("Строка", Find<ComboBox>("RouteOrder").SelectedItem);
+            var configured = Find<ItemsControl>("Routes");
+            Assert.Equal(new[] { "Без привязки · 1", "Подпись · Other · 1", "Подпись · Telegram · 1" },
+                configured.Items.OfType<RouteGroupHeading>().Select(item => item.Title));
+            configuredGroup.SelectedIndex = 0;
+            Find<TabControl>("RouteTabs").SelectedIndex = 1;
+            var table = Find<ItemsControl>("ActiveRoutes");
+            ActiveRouteRow[] Rows() => table.Items.OfType<ActiveRouteRow>().ToArray();
+            string[] Headings() => table.Items.OfType<RouteGroupHeading>().Select(group => group.Title).ToArray();
+            while (Rows().Length != 4) await Task.Delay(10, timeout.Token);
+            var group = Find<ComboBox>("ActiveGroup");
+            Assert.Equal("По сервисам", group.SelectedItem);
+            Assert.Equal("Порядок ответа роутера", Find<ComboBox>("ActiveOrder").SelectedItem);
+            Assert.Equal(new[] { "Telegram · 1", "Не определено · 2", "По умолчанию · 1" }, Headings());
+            Assert.Equal("Подпись", Rows().Single(row => row.Purpose == "Telegram").Source);
+            Click("LoadActiveCatalog");
+            while (!Rows().Any(row => row.Purpose == "ChatGPT")) await Task.Delay(10, timeout.Token);
+            Assert.Equal(new[] { "ChatGPT · 1", "Google · 1", "Telegram · 1", "По умолчанию · 1" }, Headings());
+            group.SelectedIndex = 0;
+            Assert.Equal("Без группировки", group.SelectedItem);
+            Assert.Empty(Headings());
+            Assert.Equal("По умолчанию", Rows()[0].Purpose);
+            Assert.Equal("Telegram", Rows()[1].Purpose);
+            Assert.Equal("ChatGPT", Rows()[2].Purpose);
+            Assert.Equal("RockBlack", Rows()[2].Source);
+            Assert.Equal("Google", Rows()[3].Purpose);
+            Assert.Equal("RockBlack · часть", Rows()[3].Source);
+            Assert.DoesNotContain("Google", Rows()[0].Details);
+            Find<ComboBox>("ActiveOrder").SelectedIndex = 4;
+            Assert.Equal("ChatGPT", Rows()[0].Purpose);
+            group.SelectedIndex = 2;
+            Find<TextBox>("ActiveSearch").Text = "chatgpt";
+            while (table.ItemCount != 2) await Task.Delay(10, timeout.Token);
+            Assert.Equal("ChatGPT · 1", Assert.IsType<RouteGroupHeading>(table.Items[0]).Title);
+            Assert.Equal("198.51.100.0/24", Assert.Single(Rows()).Route.Network);
+            Find<TabControl>("RouteTabs").SelectedIndex = 0;
+            Assert.Equal("Без группировки", configuredGroup.SelectedItem);
+            Assert.Equal(3, configured.ItemCount);
+            Assert.Equal(1, router.TableRequests);
+        }
+        finally
+        {
+            window.Close();
+            File.Delete(path);
+            File.Delete(path + ".language");
+            File.Delete(path + ".updates.json");
+        }
+    }
+
     [AvaloniaFact]
     public async Task Active_tab_reads_on_demand_filters_locally_and_keeps_last_read_on_refresh_failure()
     {
@@ -39,6 +147,8 @@ public class ActiveRouteWindowTests
             var progress = window.FindControl<ProgressBar>("ActiveReadProgress")!;
             Assert.True(progress.IsVisible);
             Assert.False(refresh.IsEnabled);
+            var grouping = window.FindControl<ComboBox>("ActiveGroup")!;
+            grouping.SelectedIndex = 0;
             firstResponse.SetResult();
             while (rows.ItemCount != 2)
                 await Task.Delay(10, timeout.Token);
@@ -46,9 +156,10 @@ public class ActiveRouteWindowTests
             search.Text = "192.0.2.254";
             while (rows.ItemCount != 1)
                 await Task.Delay(10, timeout.Token);
-            Assert.Equal("ISP", Assert.IsType<ActiveRoute>(rows.Items[0]).Exit);
+            Assert.Equal("ISP", Assert.IsType<ActiveRouteRow>(rows.Items[0]).Route.Exit);
             tabs.SelectedIndex = 0;
             tabs.SelectedIndex = 1;
+            Assert.Equal(0, grouping.SelectedIndex);
             Assert.Equal("192.0.2.254", search.Text);
             Assert.Equal(1, rows.ItemCount);
             var priorStatus = status.Text;
@@ -67,7 +178,7 @@ public class ActiveRouteWindowTests
             Assert.True(progress.IsVisible);
             tabs.SelectedIndex = 0;
             Assert.True(router.LastTableToken.IsCancellationRequested);
-            Assert.Equal(1, window.FindControl<ItemsControl>("Routes")!.ItemCount);
+            Assert.Equal(1, window.ConfiguredRouteCount());
             using var file = new MemoryStream("ip route default ISP"u8.ToArray());
             await window.ReadConfigurationAsync("offline.txt", file);
             tabs.SelectedIndex = 1;
@@ -106,7 +217,8 @@ public class ActiveRouteWindowTests
             var order = window.FindControl<ComboBox>("ActiveOrder")!;
             var group = window.FindControl<ComboBox>("ActiveGroup")!;
             var descending = window.FindControl<CheckBox>("ActiveDescending")!;
-            string[] Networks() => table.Items.OfType<ActiveRoute>().Select(row => row.Network).ToArray();
+            string[] Networks() => table.Items.OfType<ActiveRouteRow>().Select(row => row.Route.Network).ToArray();
+            group.SelectedIndex = 0;
             while (table.ItemCount != 3)
                 await Task.Delay(10, timeout.Token);
 
@@ -125,7 +237,7 @@ public class ActiveRouteWindowTests
             Assert.Equal("ISP · 2", Assert.IsType<RouteGroupHeading>(table.Items[2]).Title);
             window.FindControl<TextBox>("ActiveSearch")!.Text = "Backup";
             while (table.ItemCount != 2) await Task.Delay(10, timeout.Token);
-            var backup = Assert.Single(table.Items.OfType<ActiveRoute>());
+            var backup = Assert.Single(table.Items.OfType<ActiveRouteRow>()).Route;
             Assert.Equal("Backup", backup.DisplayExit);
             Assert.Equal(@"\x42ackup", backup.Exit);
             window.FindControl<TextBox>("ActiveSearch")!.Text = "ISP";
@@ -141,7 +253,7 @@ public class ActiveRouteWindowTests
         }
     }
 
-    private sealed class TableRouter(string? activeTable = null) : HttpMessageHandler
+    private sealed class TableRouter(string? activeTable = null, string configuration = "ip route default ISP") : HttpMessageHandler
     {
         internal int TableRequests { get; private set; }
         internal bool DenyRead { get; set; }
@@ -154,7 +266,7 @@ public class ActiveRouteWindowTests
             var path = request.RequestUri!.AbsolutePath;
             if (path == "/auth") return new HttpResponseMessage(HttpStatusCode.OK);
             if (path == "/ci/startup-config.txt")
-                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("ip route default ISP") };
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(configuration) };
             Assert.Equal("/rci/show/ip/route", path);
             TableRequests++;
             LastTableToken = token;

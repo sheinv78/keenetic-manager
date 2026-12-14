@@ -67,9 +67,11 @@ Windows stores the password in the current user's Credential Manager. On Linux, 
 
 ## Inspect and edit routes
 
-**Configured** shows static IPv4 routes from the saved router configuration or a local file. The table shows the outgoing interface, options and comment separately. In a narrow window, scroll horizontally to see all columns. **Repeats line** shows the line number of the first identical route. You can search, group by outgoing interface or comment, and sort by network, prefix length, outgoing interface or source line.
+**Configured** shows static IPv4 routes from the saved router configuration or a local file. The table shows the outgoing interface, options and comment separately. In a narrow window, scroll horizontally to see all columns. **Repeats line** shows the line number of the first identical route. Both route tabs default to **By service**. You can search configured routes, group by outgoing interface or comment, and sort by network, prefix length, outgoing interface or source line.
 
-**Active** reads the connected router's current IPv4 table, including the interface, gateway and metric. Search by network, interface or gateway, or group by interface. Switching tabs preserves your results and filter. Use the refresh button to read the table again.
+**Active** reads the connected router's current IPv4 table, including the interface, gateway and metric. The group heading shows the route count next to each service name. You can also group by interface or turn grouping off. Search by service, label, network, interface or gateway. Switching tabs preserves your results, grouping and filter. Use the refresh button to read the table again.
+
+The **Source** column explains each name. **Service link** indicates an explicit assignment. **Label** comes from a saved rule matching the network and exit. Choose **Download RockBlack** to compare routes with the catalog. **RockBlack** indicates full address coverage and **RockBlack · partial** indicates an overlap with only part of the network. Hover over the purpose for details. A network match cannot confirm which service uses the traffic.
 
 The service and route pickers show VPN tunnels and likely Internet connections by default. Enable **Show all interfaces** on either page to include other interfaces. The app decodes escaped UTF-8 in descriptions and aliases and shows the interface ID alongside the name. Hover over a long label to see it in full. Commands use only the interface ID.
 
@@ -85,7 +87,9 @@ Open **Configuration** to view or export the snapshot. The raw configuration can
 
 ## Route a service through an interface
 
-Select a tile in **Services**. For the full list, choose **Download catalog** and search by service name. The app reads the Global directory of one [RockBlack](https://github.com/RockBlack-VPN/ip-address) ZIP snapshot as data. The catalog shows its date and revision, IPv4 network counts and informational domain counts. **Refresh catalog** checks for changes. The accepted snapshot stays available across restarts and failed downloads.
+In **Services**, choose **Download RockBlack catalog**, search by service name and select its tile. The app reads the Global directory of one [RockBlack](https://github.com/RockBlack-VPN/ip-address) ZIP snapshot as data. The catalog shows its date and revision, IPv4 network counts and informational domain counts. **Refresh catalog** checks for changes. The accepted snapshot stays available across restarts and failed downloads.
+
+Expand **Route labels in the configuration** to see names from comments and route counts by interface. A plain comment such as `!ChatGPT` does not create a local profile. If a label matches a RockBlack service name, its details show the number of routes with that label. The app checks coverage separately against the catalog networks.
 
 In wide windows, the selected service stays on the right as you scroll through the catalog. In narrow windows, its settings appear below the tiles. The number of rows and columns adapts to the window size.
 
@@ -93,7 +97,7 @@ Tiles show how many of the service's IPv4 addresses are covered by static routes
 
 Select a tile for the address count, matching exits and explicit links. Manual and shared routes count toward coverage. A network match alone does not allow the app to remove the route when disabling a service. The calculation uses the main routing table and excludes the default route and pending changes. It does not test tunnel availability or traffic flow.
 
-In **Routes**, group **By service** to see assignments from router comments even offline. For unassigned routes, a loaded catalog shows full and partial matches separately. A shared route can appear in several groups. Selecting it affects the entire route and adds it to the plan once.
+The **Configured** tab shows service assignments even offline. For unassigned routes, RockBlack shows full and partial matches separately. When the catalog is unavailable or no ranges match, the app uses text comments as labels. A shared route can appear in several groups. Selecting it affects the entire route and adds it to the plan once.
 
 Under **Services**, choose **Create service**. For manual input, expand **Add IP addresses or networks**. Enter a name using letters A–Z, digits, hyphens or underscores. Enter domain names and IPv4 addresses or CIDR networks in separate fields, one item per line. Either list can be empty. Use exact hostnames without wildcards, schemes or paths. Each preview supports up to 100 distinct domains.
 

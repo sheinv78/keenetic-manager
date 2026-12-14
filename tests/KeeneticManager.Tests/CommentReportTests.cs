@@ -94,7 +94,7 @@ public class CommentReportTests
             Assert.Contains("128/256", preview.Evidence);
             Click();
             Assert.Equal(0, rows.ItemCount);
-            Assert.Equal(2, window.FindControl<ItemsControl>("Routes")!.ItemCount);
+            Assert.Equal(2, window.ConfiguredRouteCount());
         }
         finally { window.Close(); }
     }

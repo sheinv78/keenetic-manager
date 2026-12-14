@@ -26,6 +26,7 @@ public partial class MainWindow
     private UpdatePreferences preferences = new();
     private bool renderingUpdates, updatesInitialized, updateStorageError, updatingAutomatically;
     private CancellationTokenSource? updateRequest;
+    private bool checkingCatalogOnly, catalogCheckFailed;
     private RockBlackCatalog? pendingCatalog;
     private IReadOnlyList<ServiceDifference> catalogDifferences = [];
     private sealed record LocalChange(ServiceProfile Source, CustomServiceSnapshot Answers, ServiceDifference Difference);
@@ -48,6 +49,11 @@ public partial class MainWindow
                 if (loaded != null && Intervals.Contains(loaded.Hours) && loaded.Failures is >= 0 and <= 7 &&
                     !(loaded.Last > DateTimeOffset.UtcNow)) preferences = loaded;
             }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        { updateStorageError = true; }
+        try
+        {
             if (File.Exists(addressFile + ".catalog.zip"))
                 AcceptCatalog(RockBlackCatalog.LoadCache(addressFile + ".catalog.zip"), persist: false);
             if (catalog != null && File.Exists(CandidateFile))
@@ -64,6 +70,7 @@ public partial class MainWindow
         UpdateNotice.Click += (_, _) => ShowPage("updates");
         UpdatesPageButton.Click += (_, _) => ShowPage("updates");
         CheckUpdates.Click += async (_, _) => await CheckUpdatesAsync();
+        RetryCatalog.Click += async (_, _) => await CheckUpdatesAsync(catalogOnly: true);
         CancelUpdates.Click += (_, _) => updateRequest?.Cancel();
         AcceptUpdates.Click += (_, _) =>
         {
@@ -122,7 +129,6 @@ public partial class MainWindow
         updateTimer.Tick += async (_, _) => await CheckDueAsync();
         updatesInitialized = true;
         InitializeTray();
-        Opened += async (_, _) => { if (!exiting) await CheckDueAsync(); };
         Closed += (_, _) =>
         {
             updateTimer.Stop();
@@ -142,7 +148,7 @@ public partial class MainWindow
     private void ResetWorkspaceUpdates()
     {
         if (!updatesInitialized) return;
-        updateRequest?.Cancel();
+        if (!checkingCatalogOnly) updateRequest?.Cancel();
         localChanges.Clear();
         updateFailures.Clear();
         renderingUpdates = true;
@@ -167,7 +173,7 @@ public partial class MainWindow
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { updateStorageError = true; }
     }
 
-    private bool CanCheck => !exiting && updateRequest == null && commentRead == null && serviceRead == null &&
+    private bool CanCheck => !exiting && updateRequest == null && commentRead == null && serviceRead == null && matchingRequest == null &&
         !Observing && applyCancellation == null && connectionCancellation == null && !openingFile;
 
     internal Task CheckDueAsync() => preferences.Due <= DateTimeOffset.UtcNow && CanCheck ?
@@ -179,11 +185,13 @@ public partial class MainWindow
         using var request = new CancellationTokenSource();
         var token = request.Token;
         updateRequest = request;
+        checkingCatalogOnly = catalogOnly;
         updatingAutomatically = automatic;
-        if (catalogOnly) serviceMessage = null;
+        if (catalogOnly && !automatic || serviceMessage == "CatalogUnavailable") serviceMessage = null;
         var errors = new List<string>();
         RenderUpdates();
         RenderServices();
+        if (catalog == null && RouteTabs.SelectedItem == ActiveTab) RenderActiveRoutes();
         try
         {
             try
@@ -195,6 +203,7 @@ public partial class MainWindow
                     ServiceDifference.CompareCatalogs(prior, next), token);
                 token.ThrowIfCancellationRequested();
                 if (catalog != prior) return;
+                catalogCheckFailed = false;
                 if (differences.Count == 0)
                 {
                     if (prior?.Revision != next.Revision) AcceptCatalog(next);
@@ -206,7 +215,7 @@ public partial class MainWindow
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { updateStorageError = true; }
                     pendingCatalog = next;
                     catalogDifferences = differences;
-                    if (catalogOnly && currentPage == "services") ShowPage("updates");
+                    if (catalogOnly && !automatic && currentPage == "services") ShowPage("updates");
                 }
             }
             catch (Exception ex) when (ex is HttpRequestException or IOException or
@@ -214,7 +223,8 @@ public partial class MainWindow
             {
                 token.ThrowIfCancellationRequested();
                 errors.Add("RockBlack");
-                if (catalogOnly) serviceMessage = "CatalogUnavailable";
+                catalogCheckFailed = true;
+                if (catalogOnly && !automatic) serviceMessage = "CatalogUnavailable";
             }
             if (!catalogOnly && CheckDomains.IsChecked == true && !Observing)
                 await CheckLocalProfilesAsync(errors, token);
@@ -230,9 +240,11 @@ public partial class MainWindow
         finally
         {
             updateRequest = null;
+            checkingCatalogOnly = false;
             updatingAutomatically = false;
             RenderUpdates();
             RenderServices();
+            if (catalog == null && RouteTabs.SelectedItem == ActiveTab) RenderActiveRoutes();
         }
     }
 

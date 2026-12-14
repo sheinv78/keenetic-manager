@@ -5,6 +5,7 @@ namespace KeeneticManager.Desktop;
 
 public partial class MainWindow
 {
+    private const int GroupByService = 3;
     private CancellationTokenSource? groupingRead;
     private RouteReport? groupedReport;
     private RockBlackCatalog? groupedCatalog;
@@ -12,11 +13,12 @@ public partial class MainWindow
 
     private async void UpdateServiceGrouping()
     {
-        bool visible = RouteGroup.SelectedIndex == 3 && report != null;
+        bool visible = RouteGroup.SelectedIndex == GroupByService && report != null;
         ServiceGroupingHint.IsVisible = visible;
         if (!visible || catalog == null || report == null)
         {
             ServiceGroupingHint.Text = T("GroupCatalogHint");
+            ServiceGroupingHint.IsVisible = visible && !CatalogNotice.IsVisible;
             return;
         }
         if (groupedReport == report && groupedCatalog == catalog)
@@ -52,7 +54,7 @@ public partial class MainWindow
             if (groupingRead == request)
             {
                 groupingRead = null;
-                if (!request.IsCancellationRequested && RouteGroup.SelectedIndex == 3) RefreshRows();
+                if (!request.IsCancellationRequested && RouteGroup.SelectedIndex == GroupByService) RefreshRows();
             }
         }
     }
@@ -60,7 +62,7 @@ public partial class MainWindow
     private System.Net.IPAddress? ServiceAddress()
     {
         var value = Search.Text?.Trim();
-        return RouteGroup.SelectedIndex == 3 && System.Net.IPAddress.TryParse(value, out var address) &&
+        return RouteGroup.SelectedIndex == GroupByService && System.Net.IPAddress.TryParse(value, out var address) &&
             address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && address.ToString() == value ? address : null;
     }
 
@@ -74,9 +76,16 @@ public partial class MainWindow
             yield return string.Format(culture, T("OwnerGroup"), label);
         }
         if (owners.Length != 0) yield break;
+        if (route.Network == "0.0.0.0/0")
+        {
+            yield return T("ActiveDefault");
+            yield break;
+        }
         if (!matchesByNetwork.TryGetValue(route.Network, out var matches) || matches.Count == 0)
         {
-            yield return T("NoOwner");
+            var label = route.Fields.DisplayComment;
+            yield return !ServiceOwnership.IsManaged(route.Fields.Comment) && !label.All(char.IsAsciiDigit)
+                ? $"{T("ActiveLabel")} · {label}" : T("NoOwner");
             yield break;
         }
         var filter = ServiceAddress();

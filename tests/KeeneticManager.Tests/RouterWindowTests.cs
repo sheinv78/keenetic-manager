@@ -89,7 +89,7 @@ public class RouterWindowTests
             finishDownload.SetResult();
             await WaitForCompletion(connect, timeout.Token);
             Assert.False(progress.IsVisible);
-            Assert.Equal(1, window.FindControl<ItemsControl>("Routes")!.ItemCount);
+            Assert.Equal(1, window.ConfiguredRouteCount());
             Assert.Equal(address, await File.ReadAllTextAsync(settings, timeout.Token));
             Assert.Equal("", window.FindControl<TextBox>("Password")!.Text);
             Assert.Equal("", window.FindControl<TextBox>("ConfigurationText")!.Text);
@@ -100,7 +100,7 @@ public class RouterWindowTests
             connect.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await WaitForCompletion(connect, timeout.Token);
             Assert.False(progress.IsVisible);
-            Assert.Equal(1, window.FindControl<ItemsControl>("Routes")!.ItemCount);
+            Assert.Equal(1, window.ConfiguredRouteCount());
             Assert.Equal(address, await File.ReadAllTextAsync(settings, timeout.Token));
             await server.WaitAsync(timeout.Token);
         }

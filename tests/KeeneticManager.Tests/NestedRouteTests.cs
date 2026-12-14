@@ -114,7 +114,7 @@ public class NestedRouteTests
             window.FindControl<TextBox>("Address")!.Text = "http://192.0.2.1/";
             window.FindControl<TextBox>("Password")!.Text = "example";
             Click("ConnectButton");
-            while (window.FindControl<ItemsControl>("Routes")!.ItemCount != 3) await Task.Delay(10, timeout.Token);
+            while (window.ConfiguredRouteCount() != 3) await Task.Delay(10, timeout.Token);
             window.FindControl<TabControl>("RouteTabs")!.SelectedIndex = 2;
             Assert.Equal(0, handler.Reads);
             Click("CheckNested");

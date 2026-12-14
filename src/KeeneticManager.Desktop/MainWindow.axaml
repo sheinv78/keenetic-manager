@@ -83,6 +83,7 @@
               <Button Name="DisconnectButton" IsVisible="False"/>
             </StackPanel>
             <TextBlock Name="RouterStatus" TextWrapping="Wrap" Foreground="#52666B"/>
+            <Button Name="OpenRouteCache" IsVisible="False"/>
           </StackPanel>
         </Border>
       </ScrollViewer>
@@ -94,8 +95,8 @@
               <StackPanel>
                 <StackPanel Name="CatalogHeader" Spacing="10" Margin="0,0,0,10">
                   <WrapPanel>
-                    <Button Name="CreateService" Classes="accent" Margin="0,0,8,4"/>
-                    <Button Name="RefreshCatalog" Margin="0,0,8,4"/>
+                    <Button Name="RefreshCatalog" Classes="accent" Margin="0,0,8,4"/>
+                    <Button Name="CreateService" Margin="0,0,8,4"/>
                   </WrapPanel>
                   <TextBlock Name="CatalogDetails" Foreground="#52666B" TextWrapping="Wrap"/>
                   <Grid ColumnDefinitions="*,Auto">
@@ -128,6 +129,15 @@
                     </Style>
                   </ListBox.Styles>
                 </ListBox>
+                <Expander Name="SnapshotLabels" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                          IsVisible="False" Margin="0,12,0,0">
+                  <StackPanel Spacing="8">
+                    <TextBlock Name="SnapshotLabelsHint" TextWrapping="Wrap" Foreground="#52666B"/>
+                    <ScrollViewer MaxHeight="180" HorizontalScrollBarVisibility="Disabled">
+                      <TextBlock Name="SnapshotServicesText" TextWrapping="Wrap"/>
+                    </ScrollViewer>
+                  </StackPanel>
+                </Expander>
               </StackPanel>
             </Border>
             <Border Name="ServicePane" Grid.Row="1" Background="White" BorderBrush="#CFDBD9" BorderThickness="1"
@@ -241,8 +251,6 @@
                       <TextBlock Name="ComparisonStageMessage" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
                     </StackPanel>
                   </Expander>
-                  <TextBlock Name="SnapshotServicesHeading" FontWeight="SemiBold"/>
-                  <TextBlock Name="SnapshotServicesText" TextWrapping="Wrap"/>
                 </StackPanel>
               </ScrollViewer>
             </Border>
@@ -483,6 +491,12 @@
       </ScrollViewer>
       <Grid Grid.Row="1" Name="RoutesPage">
         <TabControl Name="RouteTabs" SelectedIndex="0">
+          <TabControl.Styles>
+            <Style Selector="TabItem">
+              <Setter Property="FontSize" Value="16"/>
+              <Setter Property="Padding" Value="10,8"/>
+            </Style>
+          </TabControl.Styles>
           <TabItem Name="ConfiguredTab">
             <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto" Margin="0,10,0,0">
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" Margin="0,0,0,10">
@@ -493,12 +507,8 @@
                 <Button Name="AnalyzeRoutesButton" Grid.Column="1"/>
               </Grid>
               <WrapPanel Grid.Row="1" Margin="0,0,0,8">
-                <StackPanel Margin="0,0,12,4"><TextBlock Name="GroupTitle"/><ComboBox Name="RouteGroup" SelectedIndex="0">
-                  <ComboBoxItem Name="GroupNone"/><ComboBoxItem Name="GroupExit"/><ComboBoxItem Name="GroupComment"/><ComboBoxItem Name="GroupService"/>
-                </ComboBox></StackPanel>
-                <StackPanel Margin="0,0,12,4"><TextBlock Name="SortTitle"/><ComboBox Name="RouteOrder" SelectedIndex="0">
-                  <ComboBoxItem Name="OrderLine"/><ComboBoxItem Name="OrderNetwork"/><ComboBoxItem Name="OrderPrefix"/><ComboBoxItem Name="OrderExit"/>
-                </ComboBox></StackPanel>
+                <StackPanel Margin="0,0,12,4"><TextBlock Name="GroupTitle"/><ComboBox Name="RouteGroup" MinWidth="164"/></StackPanel>
+                <StackPanel Margin="0,0,12,4"><TextBlock Name="SortTitle"/><ComboBox Name="RouteOrder" MinWidth="200"/></StackPanel>
                 <CheckBox Name="Descending" VerticalAlignment="Bottom"/>
               </WrapPanel>
               <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,0,0,10">
@@ -566,29 +576,32 @@
           </TabItem>
           <TabItem Name="ActiveTab">
             <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="0,10,0,0">
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                 <TextBlock Name="ActiveSource" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="#52666B"/>
-                <Button Name="RefreshActive" Grid.Column="1"/>
+                <Button Name="LoadActiveCatalog" Grid.Column="1" IsVisible="False"/>
+                <Button Name="RefreshActive" Grid.Column="2"/>
               </Grid>
               <StackPanel Grid.Row="1" Margin="0,8" Spacing="6">
                 <WrapPanel>
-                  <StackPanel Margin="0,0,12,4"><TextBlock Name="ActiveGroupTitle"/><ComboBox Name="ActiveGroup" SelectedIndex="0">
-                    <ComboBoxItem Name="ActiveGroupNone"/><ComboBoxItem Name="ActiveGroupExit"/>
-                  </ComboBox></StackPanel>
-                  <StackPanel Margin="0,0,12,4"><TextBlock Name="ActiveSortTitle"/><ComboBox Name="ActiveOrder" SelectedIndex="0">
-                    <ComboBoxItem Name="ActiveOrderResponse"/><ComboBoxItem Name="ActiveOrderNetwork"/>
-                    <ComboBoxItem Name="ActiveOrderPrefix"/><ComboBoxItem Name="ActiveOrderExit"/>
-                  </ComboBox></StackPanel>
+                  <StackPanel Margin="0,0,12,4"><TextBlock Name="ActiveGroupTitle"/><ComboBox Name="ActiveGroup" MinWidth="164"/></StackPanel>
+                  <StackPanel Margin="0,0,12,4"><TextBlock Name="ActiveSortTitle"/><ComboBox Name="ActiveOrder" MinWidth="200"/></StackPanel>
                   <CheckBox Name="ActiveDescending" VerticalAlignment="Bottom"/>
                 </WrapPanel>
                 <TextBox Name="ActiveSearch"/>
               </StackPanel>
               <Border Grid.Row="2" Background="White" BorderBrush="#CFDBD9" BorderThickness="1" CornerRadius="8" ClipToBounds="True">
-                <Grid RowDefinitions="Auto,*">
-                  <Grid ColumnDefinitions="1.3*,1.2*,1.2*,0.7*" Margin="14,10">
-                    <TextBlock Name="ActiveNetworkTitle"/><TextBlock Name="ActiveExitTitle" Grid.Column="1"/>
-                    <TextBlock Name="ActiveGatewayTitle" Grid.Column="2"/><TextBlock Name="ActiveMetricTitle" Grid.Column="3"/>
-                  </Grid>
+                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                <Grid RowDefinitions="Auto,*" MinWidth="740">
+                  <Border Background="#E7F0ED" Padding="14,10">
+                    <Grid ColumnDefinitions="1.5*,122,138,1*,118,62" ColumnSpacing="10">
+                      <TextBlock Name="ActivePurposeTitle" FontWeight="SemiBold"/>
+                      <TextBlock Name="ActiveOriginTitle" Grid.Column="1"/>
+                      <TextBlock Name="ActiveNetworkTitle" Grid.Column="2"/>
+                      <TextBlock Name="ActiveExitTitle" Grid.Column="3"/>
+                      <TextBlock Name="ActiveGatewayTitle" Grid.Column="4"/>
+                      <TextBlock Name="ActiveMetricTitle" Grid.Column="5" HorizontalAlignment="Right"/>
+                    </Grid>
+                  </Border>
                   <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
                     <ItemsControl Name="ActiveRoutes">
                       <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -598,17 +611,23 @@
                             <TextBlock Text="{Binding Title}" Margin="14,4" FontWeight="SemiBold" VerticalAlignment="Center"/>
                           </Border>
                         </DataTemplate>
-                        <DataTemplate DataType="{x:Type router:ActiveRoute}">
-                        <Grid ColumnDefinitions="1.3*,1.2*,1.2*,0.7*" Margin="14,5">
-                          <TextBlock Text="{Binding Network}"/>
-                          <TextBlock Grid.Column="1" Text="{Binding DisplayExit}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding DisplayExit}"/>
-                          <TextBlock Grid.Column="2" Text="{Binding DisplayGateway}"/><TextBlock Grid.Column="3" Text="{Binding Metric}"/>
-                        </Grid>
+                        <DataTemplate DataType="{x:Type desktop:ActiveRouteRow}">
+                          <Grid ColumnDefinitions="1.5*,122,138,1*,118,62" ColumnSpacing="10" Margin="14,6">
+                            <TextBlock Text="{Binding Purpose}" FontWeight="SemiBold" Foreground="#164E49"
+                                       TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Details}"/>
+                            <TextBlock Grid.Column="1" Text="{Binding Source}" FontSize="12" VerticalAlignment="Center"
+                                       Foreground="#52666B" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Details}"/>
+                            <TextBlock Grid.Column="2" Text="{Binding Route.Network}"/>
+                            <TextBlock Grid.Column="3" Text="{Binding Route.DisplayExit}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Route.DisplayExit}"/>
+                            <TextBlock Grid.Column="4" Text="{Binding Route.DisplayGateway}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Route.DisplayGateway}"/>
+                            <TextBlock Grid.Column="5" Text="{Binding Route.Metric}" HorizontalAlignment="Right"/>
+                          </Grid>
                         </DataTemplate>
                       </ItemsControl.DataTemplates>
                     </ItemsControl>
                   </ScrollViewer>
                 </Grid>
+                </ScrollViewer>
               </Border>
               <StackPanel Grid.Row="3" Margin="0,8,0,0" Spacing="6">
                 <TextBlock Name="ActiveStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
@@ -776,6 +795,12 @@
         </WrapPanel>
       </Grid>
       <StackPanel Grid.Row="2" Margin="0,12,0,0" Spacing="6">
+        <Grid Name="CatalogNotice" ColumnDefinitions="*,Auto" ColumnSpacing="10" IsVisible="False">
+          <TextBlock Name="CatalogNoticeText" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="#8A5317"
+                     AutomationProperties.LiveSetting="Polite"/>
+          <Button Name="RetryCatalog" Grid.Column="1"/>
+        </Grid>
+        <TextBlock Name="RouteCacheWarning" IsVisible="False" TextWrapping="Wrap" Foreground="#8A5317"/>
         <Button Name="UpdateNotice" IsVisible="False" Background="#DBF1EB" AutomationProperties.LiveSetting="Polite"/>
         <TextBlock Name="Footer" TextWrapping="Wrap" Foreground="#52666B"/>
         <ProgressBar Name="ReadProgress" Height="6" IsVisible="False"

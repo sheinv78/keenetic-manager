@@ -111,14 +111,17 @@ public partial class MainWindow
     internal async Task MatchRoutesAsync()
     {
         var analysis = routeAnalysis;
-        if (analysis == null || matchingRequest != null) return;
+        if (analysis == null || matchingRequest != null || catalog == null && updateRequest != null) return;
         using var request = new CancellationTokenSource();
         matchingRequest = request;
         matchFailed = false;
         RenderRouteAnalysis();
         try
         {
-            var profiles = (catalog ?? await downloadCatalog(request.Token)).Profiles;
+            var snapshot = catalog ?? await downloadCatalog(request.Token);
+            request.Token.ThrowIfCancellationRequested();
+            if (catalog == null) AcceptCatalog(snapshot);
+            var profiles = snapshot.Profiles;
             var result = await Task.Run(() =>
             {
                 var found = new Dictionary<string, List<(string, ulong, ulong)>>();
@@ -150,6 +153,7 @@ public partial class MainWindow
         finally
         {
             matchingRequest = null;
+            RenderServices();
             RenderRouteAnalysis();
         }
     }
@@ -214,7 +218,8 @@ public partial class MainWindow
         AnalyzeRoutesButton.Content = T("AnalyzeRoutes");
         AnalyzeRoutesButton.IsEnabled = configurationText != null && !analyzingRoutes;
         MatchRoutes.Content = T(matchingRequest == null ? "MatchRockBlack" : "MatchingRockBlack");
-        MatchRoutes.IsEnabled = matchingRequest == null && routeAnalysis?.Entries.Any(e => !e.HasComment) == true;
+        MatchRoutes.IsEnabled = matchingRequest == null && (catalog != null || updateRequest == null) &&
+            routeAnalysis?.Entries.Any(e => !e.HasComment) == true;
         AnalysisMatchesTitle.Text = "RockBlack / RIPEstat";
         DetailedAnalysisTab.Header = T("AnalysisTitle");
         DetailedAnalysisTab.IsEnabled = routeAnalysis != null;

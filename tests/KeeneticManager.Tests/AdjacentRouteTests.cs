@@ -122,7 +122,7 @@ public class AdjacentRouteTests
             window.FindControl<TextBox>("Address")!.Text = Address.ToString();
             window.FindControl<TextBox>("Password")!.Text = "example";
             Click("ConnectButton");
-            while (window.FindControl<ItemsControl>("Routes")!.ItemCount != 2) await Task.Delay(10, timeout.Token);
+            while (window.ConfiguredRouteCount() != 2) await Task.Delay(10, timeout.Token);
             window.FindControl<TabControl>("RouteTabs")!.SelectedIndex = 2;
             Click("CheckAdjacent");
             var rows = window.FindControl<ItemsControl>("AnalysisRows")!;
@@ -134,7 +134,7 @@ public class AdjacentRouteTests
             Assert.StartsWith(Add, plan.Commands);
             Assert.Empty(device.Commands);
             Click("ApplyPlanButton");
-            while (window.FindControl<ItemsControl>("Routes")!.ItemCount != 1) await Task.Delay(10, timeout.Token);
+            while (window.ConfiguredRouteCount() != 1) await Task.Delay(10, timeout.Token);
             Assert.Equal(new[] { Add, $"no ip route {Left} VPN", $"no ip route {Right} VPN", Save }, device.Commands);
             Assert.Equal("interface VPN\nexit\n" + Add, device.Saved);
         }

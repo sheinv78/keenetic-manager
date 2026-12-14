@@ -36,7 +36,7 @@ public partial class MainWindow
 
     private async Task ToggleCommentsAsync()
     {
-        if (configurationText is not { } snapshot || commentRead != null || updateRequest != null) return;
+        if (configurationText is not { } snapshot || commentRead != null || catalog == null && updateRequest != null) return;
         if (comments != null)
         {
             ResetComments();
@@ -78,7 +78,7 @@ public partial class MainWindow
 
     private void RenderCatalogStatus()
     {
-        SuggestComments.IsEnabled = configurationText != null && commentRead == null;
+        SuggestComments.IsEnabled = configurationText != null && commentRead == null && (catalog != null || updateRequest == null);
         SuggestComments.Content = T(commentRead != null ? "ServiceLoading" : comments == null ? "SuggestComments" : "ShowConflicts");
         CatalogStatus.IsVisible = configurationText != null;
         CatalogStatus.Text = catalogUnavailable ? T("CatalogUnavailable") : CatalogInfo;

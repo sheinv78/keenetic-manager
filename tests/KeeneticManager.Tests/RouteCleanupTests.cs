@@ -98,8 +98,7 @@ public class RouteCleanupTests
             window.FindControl<TextBox>("Address")!.Text = Address.ToString();
             window.FindControl<TextBox>("Password")!.Text = "example";
             Click("ConnectButton");
-            var routes = window.FindControl<ItemsControl>("Routes")!;
-            while (routes.ItemCount != 4) await Task.Delay(10, timeout.Token);
+            while (window.ConfiguredRouteCount() != 4) await Task.Delay(10, timeout.Token);
             window.FindControl<TabControl>("RouteTabs")!.SelectedIndex = 2;
             Click("CheckNested");
             var rows = window.FindControl<ItemsControl>("AnalysisRows")!;
@@ -133,7 +132,7 @@ public class RouteCleanupTests
             Assert.All(plan.Items.OfType<PlanRow>(), row => Assert.Contains(Root, row.Description));
             Assert.Empty(device.Commands);
             Click("ApplyPlanButton");
-            while (routes.ItemCount != 2) await Task.Delay(10, timeout.Token);
+            while (window.ConfiguredRouteCount() != 2) await Task.Delay(10, timeout.Token);
             Assert.Equal(new[] { $"no ip route {Leaf} VPN", $"no ip route {Middle} VPN", Save }, device.Commands);
             Assert.Contains(Root + " VPN auto !Work", device.Saved);
             Assert.Contains(Manual + " ISP", device.Saved);

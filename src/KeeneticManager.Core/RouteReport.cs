@@ -40,29 +40,35 @@ public sealed record RouteFields(string Exit, string Options, string Comment)
     }
 }
 
-public sealed record SnapshotService(string Name, string Exit, int RouteCount);
+public sealed record SnapshotService(string Name, string Exit, int RouteCount, int CommentCount)
+{
+    public bool HasBinding => RouteCount > CommentCount;
+}
 
 public sealed record RouteReport(IReadOnlyList<StaticRoute> Routes, int Skipped)
 {
     public IReadOnlyList<SnapshotService> ReadServices()
     {
-        var counts = new Dictionary<(string Name, string Exit), int>();
+        var counts = new Dictionary<(string Name, string Exit), (int Total, int Comments)>();
         foreach (var route in Routes)
         {
             var label = route.Fields.Comment;
             if (label.Length == 0) continue;
-            if (label.StartsWith("KM:", StringComparison.Ordinal)) label = label[3..];
-            var names = label.Split('+', StringSplitOptions.TrimEntries);
-            if (!names.All(ServiceProfile.IsValidName)) continue;
+            // Ordinary comments are for display only. Only KM/KM2 carry ownership.
+            var managed = ServiceOwnership.IsManaged(label);
+            var names = managed ? RouteDraft.Owners(route) : label.Split('+', StringSplitOptions.TrimEntries);
+            if (!managed && !names.All(ServiceProfile.IsValidName)) continue;
             foreach (var name in names.Distinct(StringComparer.Ordinal))
             {
+                if (!managed && name.All(char.IsAsciiDigit)) continue;
                 var key = (name, route.Fields.Exit);
-                counts[key] = counts.GetValueOrDefault(key) + 1;
+                var (total, comments) = counts.GetValueOrDefault(key);
+                counts[key] = (total + 1, managed ? comments : comments + 1);
             }
         }
         return counts.OrderBy(pair => pair.Key.Name, StringComparer.Ordinal)
             .ThenBy(pair => pair.Key.Exit, StringComparer.Ordinal)
-            .Select(pair => new SnapshotService(pair.Key.Name, pair.Key.Exit, pair.Value)).ToArray();
+            .Select(pair => new SnapshotService(pair.Key.Name, pair.Key.Exit, pair.Value.Total, pair.Value.Comments)).ToArray();
     }
 
     public static RouteReport Read(TextReader reader)

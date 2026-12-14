@@ -1,3 +1,4 @@
+using KeeneticManager.Core;
 using KeeneticManager.Core.Router;
 
 namespace KeeneticManager.Desktop;
@@ -6,6 +7,10 @@ public partial class MainWindow
 {
     private CancellationTokenSource? activeRead;
     private IReadOnlyList<ActiveRoute>? activeRows;
+    private ActiveRouteRow[]? activeLabels;
+    private CancellationTokenSource? labelRead;
+    private RockBlackCatalog? activeCatalog;
+    private string? activeLanguage;
     private DateTimeOffset? activeReadAt;
     private string? activeError;
 
@@ -39,6 +44,10 @@ public partial class MainWindow
             }
         };
         RefreshActive.Click += async (_, _) => await LoadActiveRoutesAsync();
+        LoadActiveCatalog.Click += async (_, _) =>
+        {
+            if (catalog == null) await CheckUpdatesAsync(catalogOnly: true);
+        };
         ActiveSearch.TextChanged += (_, _) => RenderActiveRoutes();
     }
 
@@ -48,9 +57,18 @@ public partial class MainWindow
         activeRead = null;
     }
 
+    private void ClearActiveLabels()
+    {
+        labelRead?.Cancel();
+        labelRead = null;
+        activeLabels = null;
+        activeCatalog = null;
+    }
+
     private void ResetActiveRoutes()
     {
         CancelActiveRead();
+        ClearActiveLabels();
         activeRows = null;
         activeReadAt = null;
         activeError = null;
@@ -76,7 +94,9 @@ public partial class MainWindow
             if (activeRead == request && session == client)
             {
                 activeRows = rows;
+                ClearActiveLabels();
                 activeReadAt = DateTimeOffset.Now;
+                SaveRouteCache();
             }
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
@@ -103,6 +123,32 @@ public partial class MainWindow
         }
     }
 
+    private async void DescribeActiveRoutes(IReadOnlyList<ActiveRoute> rows, RouteReport snapshot)
+    {
+        labelRead?.Cancel();
+        using var request = new CancellationTokenSource();
+        labelRead = request;
+        var language = culture;
+        activeLanguage = language.Name;
+        var source = catalog;
+        activeCatalog = source;
+        try
+        {
+            var labels = await Task.Run(() => ActiveRouteRow.Build(rows, snapshot, source,
+                key => Strings.GetString(key, language) ?? key, request.Token), request.Token);
+            if (!request.IsCancellationRequested) activeLabels = labels;
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        finally
+        {
+            if (labelRead == request)
+            {
+                labelRead = null;
+                if (!request.IsCancellationRequested) RenderActiveRoutes();
+            }
+        }
+    }
+
     private void RenderActiveRoutes()
     {
         ConfiguredTab.Header = T("ConfiguredRoutes");
@@ -113,24 +159,31 @@ public partial class MainWindow
             return;
         }
         bool available = connected && session != null && connectionCancellation == null;
+        if (activeRows != null && report != null &&
+            (activeLabels == null && labelRead == null || activeCatalog != catalog || activeLanguage != culture.Name))
+            DescribeActiveRoutes(activeRows, report);
+        ActivePurposeTitle.Text = T("ActivePurpose");
+        ActiveOriginTitle.Text = T("ActiveOrigin");
         ActiveNetworkTitle.Text = T("Network");
         ActiveExitTitle.Text = T("OutboundInterface");
         ActiveGatewayTitle.Text = T("Gateway");
         ActiveMetricTitle.Text = T("Metric");
-        TranslateActiveRouteOrder();
         ActiveSearch.Watermark = T("ActiveSearchHint");
-        ActiveSource.Text = available ? $"{T("Router")} · {fileName}" +
+        ActiveSource.Text = available || ViewingCache ? $"{T(ViewingCache ? "FromRouteCache" : "Router")} · {fileName}" +
             (activeReadAt.HasValue ? " · " + activeReadAt.Value.ToString("g", culture) : "") : "";
-        ActiveReadProgress.IsVisible = activeRead != null;
+        ActiveReadProgress.IsVisible = activeRead != null || labelRead != null;
+        LoadActiveCatalog.IsVisible = (available || ViewingCache) && catalog == null && !CatalogNotice.IsVisible;
+        LoadActiveCatalog.IsEnabled = CanCheck;
+        LoadActiveCatalog.Content = T(updateRequest == null ? "ActiveLoadCatalog" : "ServiceLoading");
         RefreshActive.IsEnabled = available && activeRead == null;
         RefreshActive.Content = T("Refresh");
         var term = ActiveSearch.Text?.Trim() ?? "";
-        var visible = term.Length == 0 ? activeRows : activeRows?.Where(row =>
-            row.Network.Contains(term, StringComparison.OrdinalIgnoreCase) || RouterText.MatchesSearch(row.Exit, term)
-            || RouterText.MatchesSearch(row.Gateway, term)).ToArray();
+        var visible = term.Length == 0 ? activeLabels : activeLabels?.Where(row => row.Matches(term)).ToArray();
         SetActiveRouteRows(visible);
-        ActiveStatus.Text = !available ? T("ActiveNeedsRouter") : activeRead != null ? T("ReadingActive")
+        ActiveStatus.Text = ViewingCache && activeRows == null ? T("NoCachedActive") :
+            !available && !ViewingCache ? T("ActiveNeedsRouter") : activeRead != null ? T("ReadingActive")
             : activeError != null ? T(activeError)
-            : string.Format(culture, T("ActiveCount"), visible?.Count ?? 0, activeRows?.Count ?? 0);
+            : labelRead != null ? T("ActiveMatching")
+            : string.Format(culture, T("ActiveCount"), visible?.Length ?? 0, activeRows?.Count ?? 0);
     }
 }

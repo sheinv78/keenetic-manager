@@ -115,7 +115,7 @@ public class RockBlackCatalogTests
             Assert.Contains(Revision[..12], window.FindControl<TextBlock>("CatalogDetails")!.Text);
             Assert.Contains("GitHub", window.FindControl<TextBlock>("ServiceStatus")!.Text);
             Click("RoutesPageButton");
-            window.FindControl<ComboBox>("RouteGroup")!.SelectedIndex = 3;
+            Assert.Equal(3, window.FindControl<ComboBox>("RouteGroup")!.SelectedIndex);
             var rows = window.FindControl<ItemsControl>("Routes")!;
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(6));
             while (rows.Items.OfType<RouteGroupHeading>().Count() != 8) await Task.Delay(10, timeout.Token);

@@ -7,6 +7,8 @@ namespace KeeneticManager.Desktop;
 
 public partial class MainWindow
 {
+    private const int ActiveGroupByPurpose = 2;
+
     private void InitializeActiveRouteOrder()
     {
         ActiveGroup.SelectionChanged += (_, _) => RenderActiveRoutes();
@@ -18,15 +20,12 @@ public partial class MainWindow
     {
         ActiveGroupTitle.Text = T("Group");
         ActiveSortTitle.Text = T("Sort");
-        ActiveGroupNone.Content = T("None");
-        ActiveOrderResponse.Content = T("ResponseOrder");
-        ActiveOrderNetwork.Content = T("Network");
-        ActiveOrderPrefix.Content = T("Prefix");
-        ActiveGroupExit.Content = ActiveOrderExit.Content = T("OutboundInterface");
+        SetRouteOptions(ActiveGroup, [T("None"), T("OutboundInterface"), T("ServiceGroup")], ActiveGroupByPurpose);
+        SetRouteOptions(ActiveOrder, [T("ResponseOrder"), T("Network"), T("Prefix"), T("OutboundInterface"), T("ActivePurpose")]);
         ActiveDescending.Content = T("Descending");
     }
 
-    private void SetActiveRouteRows(IReadOnlyList<ActiveRoute>? rows)
+    private void SetActiveRouteRows(IReadOnlyList<ActiveRouteRow>? rows)
     {
         if (rows == null)
         {
@@ -34,15 +33,21 @@ public partial class MainWindow
             return;
         }
 
-        var ordered = OrderRouteRows(rows, ActiveOrder.SelectedIndex, ActiveDescending.IsChecked == true,
-            row => row.Network, row => row.DisplayExit);
-        if (ActiveGroup.SelectedIndex != 1)
+        bool descending = ActiveDescending.IsChecked == true;
+        var ordered = ActiveOrder.SelectedIndex switch
         {
-            ActiveRoutes.ItemsSource = ordered as IReadOnlyList<ActiveRoute> ?? ordered.ToArray();
+            4 when descending => rows.OrderByDescending(row => row.Purpose, StringComparer.OrdinalIgnoreCase),
+            4 => rows.OrderBy(row => row.Purpose, StringComparer.OrdinalIgnoreCase),
+            _ => OrderRouteRows(rows, ActiveOrder.SelectedIndex, descending, row => row.Route.Network, row => row.Route.DisplayExit)
+        };
+        if (ActiveGroup.SelectedIndex <= 0)
+        {
+            ActiveRoutes.ItemsSource = ordered as IReadOnlyList<ActiveRouteRow> ?? ordered.ToArray();
             return;
         }
 
-        var groups = ordered.GroupBy(row => row.Exit, StringComparer.OrdinalIgnoreCase);
+        var groups = ordered.GroupBy(row => ActiveGroup.SelectedIndex == ActiveGroupByPurpose ? row.Purpose : row.Route.Exit,
+            StringComparer.OrdinalIgnoreCase);
         var result = new List<object>(rows.Count);
         foreach (var group in groups.OrderBy(group => RouterText.ForDisplay(group.Key), StringComparer.OrdinalIgnoreCase))
         {

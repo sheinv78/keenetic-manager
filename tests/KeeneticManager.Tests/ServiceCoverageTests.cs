@@ -116,6 +116,74 @@ public class ServiceCoverageTests
     }
 
     [AvaloniaFact]
+    public async Task Plain_route_labels_do_not_create_profiles_or_duplicate_catalog_tiles()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"labels-{Guid.NewGuid():N}");
+        File.WriteAllText(path + ".language", "ru");
+        var catalog = new RockBlackCatalog(new string('a', 40), DateTimeOffset.UnixEpoch, [
+            ServiceProfile.Parse("RB.ChatGPT", "route add 192.0.2.0 mask 255.255.255.0 0.0.0.0")
+        ]);
+        var window = new MainWindow(path, downloadCatalog: _ => Task.FromResult(catalog));
+        window.Show();
+        try
+        {
+            var tiles = window.FindControl<ListBox>("CatalogService")!;
+            var filter = window.FindControl<ComboBox>("CoverageFilter")!;
+            var labels = window.FindControl<Expander>("SnapshotLabels")!;
+            var details = window.FindControl<TextBlock>("CoverageDetails")!;
+            async Task Load(string config)
+            {
+                using var file = new MemoryStream(Encoding.UTF8.GetBytes(config));
+                await window.ReadConfigurationAsync("routes.txt", file);
+                window.FindControl<Button>("ServicesPageButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                while (!filter.IsEnabled) await Task.Delay(10, timeout.Token);
+                window.UpdateLayout();
+            }
+            await Load("""
+                ip route 192.0.2.0/24 Wireguard1 !ChatGPT
+                ip route 198.51.100.1 Wireguard1 !4
+                ip route 198.51.100.2 Wireguard1 !12
+                ip route 198.51.100.3 Wireguard1 !Google
+                """);
+            Assert.Equal(ServiceProfile.LegacyCatalogNames, tiles.Items.Cast<string>());
+            Assert.False(labels.IsExpanded);
+            Assert.False(filter.IsVisible);
+            Assert.False(window.FindControl<StackPanel>("ExitPicker")!.IsVisible);
+            Assert.False(window.FindControl<Expander>("ComparisonEditor")!.IsVisible);
+            Assert.Contains("Wireguard1", details.Text);
+            Assert.Contains("RockBlack", details.Text);
+            Assert.DoesNotContain("Нет данных", details.Text);
+            labels.IsExpanded = true;
+            var inventory = window.FindControl<TextBlock>("SnapshotServicesText")!;
+            Assert.Contains("ChatGPT", inventory.Text);
+            Assert.DoesNotContain("4 ·", inventory.Text);
+            Assert.DoesNotContain("12 ·", inventory.Text);
+            await window.CheckUpdatesAsync(catalogOnly: true);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            while (!filter.IsEnabled) await Task.Delay(10, timeout.Token);
+            Assert.Equal("RB.ChatGPT", Assert.Single(tiles.Items.Cast<string>()));
+            Assert.Contains("«ChatGPT»", details.Text);
+            Assert.Contains("без привязки", details.Text);
+            await Load("ip route 192.0.2.0/24 VPN !KM:Work");
+            Assert.False(labels.IsExpanded);
+            Assert.Contains("Work", tiles.Items.Cast<string>());
+            var tile = Assert.IsType<StackPanel>(tiles.ItemTemplate!.Build("Work"));
+            Assert.Contains("Привязка в файле", Assert.IsType<string>(ToolTip.GetTip(tile)));
+            Assert.DoesNotContain("Локальный профиль", Assert.IsType<string>(ToolTip.GetTip(tile)));
+            tiles.SelectedItem = "Work";
+            Assert.Contains("VPN", details.Text);
+            Assert.True(window.FindControl<StackPanel>("ExitPicker")!.IsVisible);
+        }
+        finally
+        {
+            window.Close();
+            File.Delete(path + ".language");
+            File.Delete(path + ".updates.json");
+        }
+    }
+
+    [AvaloniaFact]
     public async Task Tiles_filter_by_snapshot_coverage_before_exit_selection_and_refresh_with_the_file()
     {
         var path = Path.Combine(Path.GetTempPath(), $"coverage-{Guid.NewGuid():N}");
@@ -163,6 +231,7 @@ public class ServiceCoverageTests
             Assert.Contains("● Полностью · выходов 2", captions);
             Assert.Contains("● Нет маршрутов", captions);
             Assert.Contains("● Нет данных", captions);
+            Assert.Contains("Work · Локальный профиль", captions);
             Assert.Contains("128 из 256", details.Text);
             Assert.Contains("Привязка к сервису на Wireguard1", details.Text);
             filter.SelectedIndex = 1;

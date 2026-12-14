@@ -15,7 +15,8 @@ public partial class MainWindow
     private Dictionary<string, Core.Router.ServiceCoverage> coverage = [];
     private CancellationTokenSource? coverageRead;
 
-    private RouteReport? ServiceReport => connected || snapshotMessage == "FromFile" && serviceWorkspace == null
+    private RouteReport? ServiceReport => connected || snapshotMessage == "FromFile" && serviceWorkspace == null ||
+        ViewingCache && offlineCachePath != null && offlineCachePath == SelectedCachePath()
         ? report : null;
 
     private void ResetCatalogFilters()
@@ -99,18 +100,25 @@ public partial class MainWindow
     private string CoverageSummary(string name)
     {
         var bound = routingIndex?.BoundExits(name) ?? [];
-        var parts = new List<string> { T(connected ? "SnapshotRoutes" : "FileRoutes") };
+        var parts = new List<string>();
         if (coverage.TryGetValue(name, out var match))
         {
+            parts.Add(T(connected ? "SnapshotRoutes" : "FileRoutes"));
             parts.Add(string.Format(culture, T("CoveredAddresses"), match.Covered, match.Total));
             if (match.Exits.Count > 0 && !match.Exits.SequenceEqual(bound))
                 parts.Add(string.Join(", ", match.Exits.Select(ExitLabel)));
         }
-        else parts.Add(T("CoverageUnknown"));
+        if (ServiceProfile.IsCatalogId(name))
+        {
+            var label = ServiceProfile.DisplayLabel(name);
+            foreach (var row in snapshotServices.Where(row => row.CommentCount > 0 && row.Name.Equals(label, StringComparison.OrdinalIgnoreCase)))
+                parts.Add(string.Format(culture, T("MatchingComments"), row.CommentCount, ExitLabel(row.Exit), label));
+            if (catalog == null) parts.Add(T("CatalogCoverageHint"));
+        }
         if (bound.Length > 0)
             parts.Add(string.Format(culture, T("BoundExits"), string.Join(", ", bound.Select(ExitLabel))));
         else if (match?.Covered > 0) parts.Add(T("CoverageUnbound"));
-        return string.Join('\n', parts);
+        return parts.Count == 0 ? T("CoverageUnknown") : string.Join('\n', parts);
     }
 
     private string ExitLabel(string exit) =>
@@ -118,7 +126,7 @@ public partial class MainWindow
 
     private void RenderCoverage(string? name)
     {
-        CoverageFilter.IsVisible = coverageReport != null;
+        CoverageFilter.IsVisible = coverageReport != null && (catalog != null || customProfiles.Count > 0);
         CoverageFilter.IsEnabled = !Observing && serviceRead == null && coverageRead == null;
         CoverageAll.Content = T("CoverageAll");
         CoverageFull.Content = T("CoverageFull");
@@ -136,9 +144,11 @@ public partial class MainWindow
         {
             if (name == null) return null;
             var title = ServiceProfile.DisplayLabel(name);
-            var source = ServiceProfile.IsCatalogId(name) ? "RockBlack" : T("LocalProfile");
+            var local = customProfiles.ContainsKey(name);
+            var source = local ? T("LocalProfile") : ServiceProfile.IsCatalogId(name) ? "RockBlack" :
+                T(connected ? "RouterBinding" : "FileBinding");
             var tile = new StackPanel { Spacing = 2 };
-            tile.Children.Add(new TextBlock { Text = routingIndex != null && !ServiceProfile.IsCatalogId(name)
+            tile.Children.Add(new TextBlock { Text = routingIndex != null && local
                     ? title + " · " + source : title, FontWeight = FontWeight.SemiBold,
                 TextTrimming = TextTrimming.CharacterEllipsis });
             var label = new TextBlock { FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis,
@@ -149,7 +159,8 @@ public partial class MainWindow
                 var state = CoverageOf(name);
                 var exits = coverage.GetValueOrDefault(name)?.Exits ?? routingIndex.BoundExits(name);
                 var status = state == Coverage.Unknown && exits.Count > 0 ? T("CoverageBound") : T("Coverage" + state);
-                label.Text = "● " + status + (exits.Count switch
+                var needsCatalog = state == Coverage.Unknown && exits.Count == 0 && !local && catalog == null;
+                label.Text = needsCatalog ? source : "● " + status + (exits.Count switch
                 {
                     0 => "",
                     1 => " · " + RouterText.ForDisplay(exits[0]),

@@ -225,7 +225,7 @@ public partial class MainWindow
 
     private void RenderProfileComparison()
     {
-        ComparisonEditor.IsVisible = report != null;
+        ComparisonEditor.IsVisible = ServiceReport != null && (serviceProfile != null || assignments.Count > 0);
         ComparisonEditor.Header = T("ProfileComparison");
         ComparisonHint.Text = T("ProfileComparisonHint");
         AddComparisonProfile.Content = T("AssignForComparison");

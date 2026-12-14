@@ -34,6 +34,8 @@ public partial class MainWindow
         catalog = snapshot;
         catalogProfiles = snapshot.Profiles.ToDictionary(profile => profile.Name);
         catalogUnavailable = false;
+        catalogCheckFailed = false;
+        if (RouteTabs.SelectedItem == ActiveTab) RenderActiveRoutes();
         RefreshRows();
         RefreshServiceNames();
         if (CatalogService.SelectedItem is string selected && !customProfiles.ContainsKey(selected))
@@ -49,10 +51,11 @@ public partial class MainWindow
         ? Path.Combine(addressFile + ".profiles", id.ToString("N")) : addressFile + ".profiles";
 
     private IEnumerable<string> AllServiceNames => CatalogNames.Concat(customProfiles.Keys.Order())
-        .Concat(draft?.ConfiguredServiceNames ?? routingIndex?.Owners ?? []).Concat(snapshotServices.Select(s => s.Name)).Distinct();
+        .Concat(boundServices).Distinct();
 
     private RouteReport? serviceReport;
     private IReadOnlyList<SnapshotService> snapshotServices = [];
+    private HashSet<string> boundServices = [];
 
     private HashSet<string> coverageOwners = [];
     private bool calculatingCoverage;
@@ -60,7 +63,7 @@ public partial class MainWindow
 
     internal async Task CompareCoverageAsync()
     {
-        if (calculatingCoverage || report is not { } snapshot || CatalogService.SelectedItem is not string name ||
+        if (calculatingCoverage || ServiceReport is not { } snapshot || CatalogService.SelectedItem is not string name ||
             !coverageOwners.Contains(name)) return;
         calculatingCoverage = true;
         RenderCoverage();
@@ -68,7 +71,7 @@ public partial class MainWindow
         {
             var result = await Task.Run(() => (snapshot, name, Core.ServiceCoverage.Calculate(snapshot),
                 Core.ServiceCoverage.Calculate(snapshot, name)));
-            if (ReferenceEquals(snapshot, report) && Equals(CatalogService.SelectedItem, name)) coveragePreview = result;
+            if (ReferenceEquals(snapshot, ServiceReport) && Equals(CatalogService.SelectedItem, name)) coveragePreview = result;
         }
         finally
         {
@@ -83,7 +86,7 @@ public partial class MainWindow
         CompareCoverage.IsVisible = name != null && coverageOwners.Contains(name);
         CompareCoverage.IsEnabled = !calculatingCoverage;
         CompareCoverage.Content = T(calculatingCoverage ? "CoverageWorking" : "CompareServiceCoverage");
-        if (coveragePreview is { } result && ReferenceEquals(report, result.Report) && name == result.Name)
+        if (coveragePreview is { } result && ReferenceEquals(ServiceReport, result.Report) && name == result.Name)
         {
             CoveragePanel.IsVisible = true;
             CoverageHint.Text = T("CoverageHint");
@@ -102,6 +105,15 @@ public partial class MainWindow
 
     private void RefreshServiceNames()
     {
+        if (!ReferenceEquals(ServiceReport, serviceReport))
+        {
+            serviceReport = ServiceReport;
+            ResetProfileComparison();
+            coverageOwners = serviceReport?.Routes.SelectMany(r => r.Fields.ServiceOwners()).ToHashSet() ?? [];
+            snapshotServices = serviceReport?.ReadServices() ?? [];
+            boundServices = snapshotServices.Where(s => s.HasBinding).Select(s => s.Name).ToHashSet();
+            SnapshotLabels.IsExpanded = false;
+        }
         try
         {
             customProfiles.Clear();
@@ -197,7 +209,7 @@ public partial class MainWindow
         // Высота плитки вместе с отступами. В узком окне оставляем место под сведения о сервисе.
         const int rowHeight = 70;
         var available = size.Deflate(CatalogPane.BorderThickness).Deflate(CatalogPane.Padding).Height -
-            CatalogHeader.DesiredSize.Height;
+            CatalogHeader.DesiredSize.Height - SnapshotLabels.DesiredSize.Height;
         var rows = Math.Floor((wide ? available : available - 260) / rowHeight);
         CatalogService.MaxHeight = Math.Max(wide ? 1 : 2, rows) * rowHeight;
     }
@@ -208,6 +220,7 @@ public partial class MainWindow
         CompareCoverage.Click += async (_, _) => await CompareCoverageAsync();
         ServicesPage.SizeChanged += (_, _) => ArrangeServices();
         CatalogHeader.SizeChanged += (_, _) => ArrangeServices();
+        SnapshotLabels.SizeChanged += (_, _) => ArrangeServices();
         CatalogService.SizeChanged += (_, args) =>
         {
             if (CatalogService.ItemsPanelRoot is UniformGrid tiles)
@@ -339,23 +352,17 @@ public partial class MainWindow
 
     private void RenderServices()
     {
-        if (!ReferenceEquals(report, serviceReport))
-        {
-            serviceReport = report;
-            ResetProfileComparison();
-            coverageOwners = report?.Routes.SelectMany(r => r.Fields.ServiceOwners()).ToHashSet() ?? [];
-            snapshotServices = report?.ReadServices() ?? [];
-            RefreshServiceNames();
-        }
+        if (!ReferenceEquals(ServiceReport, serviceReport)) RefreshServiceNames();
         RenderCoverage();
-        SnapshotServicesHeading.Text = T("SnapshotServicesHeading");
-        SnapshotServicesHeading.IsVisible = SnapshotServicesText.IsVisible = report != null;
-        SnapshotServicesText.Text = snapshotServices.Count == 0 ? T("NoSnapshotServices") :
-            string.Join(Environment.NewLine, snapshotServices.Select(s =>
-                string.Format(culture, T("SnapshotServiceRow"), s.Name, s.Exit, s.RouteCount)));
+        SnapshotLabels.IsVisible = snapshotServices.Any(s => s.CommentCount > 0);
+        SnapshotLabels.Header = T("SnapshotServicesHeading");
+        SnapshotLabelsHint.Text = T("SnapshotLabelsHint");
+        SnapshotServicesText.Text = string.Join(Environment.NewLine, snapshotServices.Select(s =>
+            string.Format(culture, T("SnapshotServiceRow"), ServiceProfile.DisplayLabel(s.Name), ExitLabel(s.Exit), s.RouteCount)));
         if (currentPage == "services" && coverageReport != ServiceReport) RefreshCoverage();
         if (updatesInitialized)
         {
+            RenderCatalogNotice();
             CheckUpdates.IsEnabled = CanCheck;
             if (trayCheck != null) trayCheck.IsEnabled = updateRequest == null;
             AcceptUpdates.IsEnabled = CanCheck && draft is null or { PlanCount: 0 };
@@ -365,24 +372,25 @@ public partial class MainWindow
         CreateService.Content = T("CreateService");
         ServiceExitTitle.Text = T("OutboundInterface");
         CatalogDetails.Text = CatalogInfo;
-        CatalogSearch.Watermark = T("CatalogSearchHint");
-        CatalogSearch.IsVisible = coverageReport != null || catalog != null || CatalogService.ItemCount > 4 || !string.IsNullOrEmpty(CatalogSearch.Text);
-        CatalogSearch.IsEnabled = CatalogService.IsEnabled = !Observing && serviceRead == null;
-        RefreshCatalog.IsEnabled = updateRequest == null && !Observing && serviceRead == null && commentRead == null;
-        RefreshCatalog.Content = T(updateRequest != null || serviceRead != null ? "ServiceLoading" : catalog == null ? "GetCatalog" : "RefreshCatalog");
-        LoadService.Content = T("LoadService");
         var name = CatalogService.SelectedItem as string;
         RenderCoverage(name);
+        CatalogSearch.Watermark = T("CatalogSearchHint");
+        CatalogSearch.IsVisible = CoverageFilter.IsVisible || catalog != null || CatalogService.ItemCount > 4 || !string.IsNullOrEmpty(CatalogSearch.Text);
+        CatalogSearch.IsEnabled = CatalogService.IsEnabled = !Observing && serviceRead == null;
+        RefreshCatalog.IsEnabled = CanCheck;
+        RefreshCatalog.Content = T(updateRequest != null || serviceRead != null ? "ServiceLoading" : catalog == null ? "GetCatalog" : "RefreshCatalog");
+        LoadService.Content = T("LoadService");
         CatalogHeading.Text = name == null ? T("ServiceNotFound") : ServiceProfile.DisplayLabel(name);
         LoadService.IsVisible = name != null && customProfiles.ContainsKey(name);
-        LoadService.IsEnabled = !Observing && serviceRead == null && name != null && (CatalogNames.Contains(name) || customProfiles.ContainsKey(name));
-        CatalogSummary.Text = name == null ? T("ServiceNotFound") : serviceProfile == null ? T(name != null && !CatalogNames.Contains(name) ? "CustomSourceHint" : "ServiceSourceHint") :
+        LoadService.IsEnabled = !Observing && serviceRead == null && LoadService.IsVisible;
+        CatalogSummary.Text = serviceProfile == null ? T("CustomSourceHint") :
             string.Format(culture, T("ServiceSnapshot"), serviceProfile.Networks.Count, serviceProfile.Fingerprint[..12]) +
-            (serviceProfile.IsCatalog ? string.Format(culture, T("DomainCount"), serviceProfile.Domains.Count) : "");
+            (serviceProfile.Domains.Count > 0 && serviceProfile.IsCatalog ? string.Format(culture, T("DomainCount"), serviceProfile.Domains.Count) : "");
         ServiceExit.PlaceholderText = T("ChooseExit");
         ShowAllServiceExits.IsEnabled = serviceRead == null;
         if (fileCommentPlan != null) ServiceExit.ItemsSource = fileComparisonExits;
-        ExitPicker.IsVisible = (connected && draft != null || fileCommentPlan != null) && name != null;
+        ExitPicker.IsVisible = name != null && (serviceProfile != null || boundServices.Contains(name)) &&
+            (connected && draft != null || fileCommentPlan != null);
         ShowAllServiceExits.IsVisible = draft != null;
         RenderProfileComparison();
         ServiceExit.IsEnabled = serviceRead == null;
@@ -398,7 +406,7 @@ public partial class MainWindow
         SaveCustomService.Content = T("SaveCustomService");
         RenderServiceBuilder();
         CustomStatus.Text = customMessage == null ? "" : T(customMessage);
-        bool showCounts = currentPage == "services" && draft != null && name != null && ServiceExit.SelectedItem is string;
+        bool showCounts = currentPage == "services" && draft != null && ExitPicker.IsVisible && ServiceExit.SelectedItem is string;
         int configured = 0, planned = 0;
         if (showCounts && ServiceExit.SelectedItem is string target)
         {
@@ -422,7 +430,7 @@ public partial class MainWindow
         ServiceCounts.Text = string.Format(culture, T("ServiceCounts"), configured, planned);
         DisableService.IsVisible = planned > 0;
         DisableService.IsEnabled = CanEditServices && planned > 0;
-        OptimizeServices.IsVisible = ServiceExit.SelectedItem != null && draft != null;
+        OptimizeServices.IsVisible = showCounts;
         StageService.IsVisible = draft != null && ExitPicker.IsVisible && serviceProfile != null;
         CatalogSummary.IsVisible = name != null && (serviceProfile != null || customProfiles.ContainsKey(name));
         StageService.IsEnabled = CanEditServices && serviceProfile != null && ServiceExit.SelectedItem != null;

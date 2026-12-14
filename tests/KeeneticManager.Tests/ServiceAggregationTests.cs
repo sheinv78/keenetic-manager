@@ -185,7 +185,7 @@ public class ServiceAggregationTests
             window.FindControl<TextBox>("Address")!.Text = Address.ToString();
             window.FindControl<TextBox>("Password")!.Text = "example";
             Click("ConnectButton");
-            while (window.FindControl<ItemsControl>("Routes")!.ItemCount != 2) await Task.Delay(10, timeout.Token);
+            while (window.ConfiguredRouteCount() != 2) await Task.Delay(10, timeout.Token);
             Click("ServicesPageButton");
             window.FindControl<ComboBox>("ServiceExit")!.SelectedItem = "VPN";
             Click("OptimizeServices");
@@ -194,7 +194,7 @@ public class ServiceAggregationTests
             Assert.Contains("!KM2:", Assert.IsType<PlanRow>(plan.Items[0]).Commands);
             Assert.Empty(device.Commands);
             Click("ApplyPlanButton");
-            while (window.FindControl<ItemsControl>("Routes")!.ItemCount != 1) await Task.Delay(10, timeout.Token);
+            while (window.ConfiguredRouteCount() != 1) await Task.Delay(10, timeout.Token);
             Assert.StartsWith($"ip route {Parent} VPN auto !KM2:", device.Commands[0]);
             Assert.Equal(Save, device.Commands[3]);
             var loaded = new RouteDraft(Address, device.Saved);
@@ -284,7 +284,7 @@ public class ServiceAggregationTests
             window.FindControl<TextBox>("Address")!.Text = Address.ToString();
             window.FindControl<TextBox>("Password")!.Text = "example";
             Click("ConnectButton");
-            while (window.FindControl<ItemsControl>("Routes")!.ItemCount != 2) await Task.Delay(10, timeout.Token);
+            while (window.ConfiguredRouteCount() != 2) await Task.Delay(10, timeout.Token);
             Click("ServicesPageButton");
             window.FindControl<ListBox>("CatalogService")!.SelectedItem = "First";
             Click("LoadService");
@@ -303,7 +303,7 @@ public class ServiceAggregationTests
             Assert.Contains("198.51.100.8/32", Assert.IsType<PlanRow>(plan.Items[0]).Commands);
             Assert.Empty(device.Commands);
             Click("ApplyPlanButton");
-            while (window.FindControl<ItemsControl>("Routes")!.ItemCount != 3) await Task.Delay(10, timeout.Token);
+            while (window.ConfiguredRouteCount() != 3) await Task.Delay(10, timeout.Token);
             Assert.Equal(["ip route 198.51.100.8/32 VPN !KM:First", Save], device.Commands);
             Assert.StartsWith(Pair, device.Saved);
         }

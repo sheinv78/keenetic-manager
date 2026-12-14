@@ -65,7 +65,7 @@ public class RouteVirtualizationTests
             {
                 string network = $"10.0.{i / 256}.{i % 256}/32";
                 return tabIndex == 0 ? new StaticRoute(i + 1, network, "ISP", null)
-                    : tabIndex == 1 ? new ActiveRoute(network, "ISP", "", null)
+                    : tabIndex == 1 ? new ActiveRouteRow(new ActiveRoute(network, "ISP", "", null), "Work", "Label", "Work")
                     : new RouteAnalysisRow(i + 1, "ip route " + network + " ISP", network, "Global", "ISP", "—", "—", "—");
             }).ToArray();
 

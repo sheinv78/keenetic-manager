@@ -92,7 +92,9 @@ public class ServiceTests
             Assert.Contains("LinkedIn · Wireguard0", inventory.Text);
             Assert.DoesNotContain("Telegram", inventory.Text);
             Assert.EndsWith("2", inventory.Text!.Split(Environment.NewLine).Single(s => s.StartsWith("Microsoft")));
-            names.SelectedItem = "LinkedIn";
+            Assert.DoesNotContain("LinkedIn", names.Items.Cast<string>());
+            Assert.Contains("Microsoft", names.Items.Cast<string>());
+            Assert.False(window.FindControl<Expander>("SnapshotLabels")!.IsExpanded);
             window.FindControl<ComboBox>("ServiceExit")!.SelectedItem = "Wireguard0";
             Assert.False(window.FindControl<Button>("DisableService")!.IsEnabled);
 
@@ -100,6 +102,8 @@ public class ServiceTests
             await window.ReadConfigurationAsync("other.conf", file);
             Click("ServicesPageButton");
             Assert.Contains("Work · ISP", inventory.Text);
+            Assert.DoesNotContain("Microsoft", names.Items.Cast<string>());
+            Assert.DoesNotContain("Work", names.Items.Cast<string>());
             Assert.DoesNotContain("LinkedIn", names.Items.Cast<string>());
         }
         finally
