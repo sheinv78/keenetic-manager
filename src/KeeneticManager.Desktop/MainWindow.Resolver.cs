@@ -13,12 +13,17 @@ public partial class MainWindow
     private RouteDraft? resolverDraft;
     private CancellationTokenSource? dnsInspection;
     private DnsStatus? dnsStatus;
+    private string? dnsReadIssue;
+    private ResolverCheck? dnsAnswer;
+    private bool probingRouter;
+    private bool resolverEdited;
     private const string DefaultDoh = "https://1.1.1.1/dns-query";
     private bool LocalDns => connected && !remoteSession && session?.SupportsLocalDnsCheck == true;
 
     private void InitializeResolver()
     {
         ResolverPageButton.Click += (_, _) => ShowPage("resolver");
+        DnsProbe.Click += async (_, _) => await ProbeRouterDnsAsync();
         DnsRefresh.Click += async (_, _) => await RefreshDnsAsync();
         DnsEnable.Click += async (_, _) => await EnableStrictDnsAsync();
         DnsRestore.Click += (_, _) => PreviewDnsReturn(null);
@@ -41,11 +46,15 @@ public partial class MainWindow
 
     private void ResetResolverCheck()
     {
+        resolverEdited = true;
         resolverRead?.Cancel();
         resolverResult = null;
         resolverIssue = null;
         RenderResolver();
     }
+
+    private static string? ComputerError(ResolverCheck result) =>
+        result is { Error: "ResolverTimeout", Endpoint: null } ? "ResolverConnectTimeout" : result.Error;
 
     private void RenderResolver()
     {
@@ -54,16 +63,21 @@ public partial class MainWindow
             resolverDraft = draft;
             dnsInspection?.Cancel();
             dnsStatus = null;
+            dnsReadIssue = null;
+            dnsAnswer = null;
             dnsRestoreData = null;
             DnsProvider.ItemsSource = null;
             DnsAdvanced.IsExpanded = false;
             resolverRead?.Cancel();
             resolverResult = null;
             resolverIssue = null;
-            ResolverUrl.Text = ResolverIp.Text = ResolverName.Text = "";
+            ResolverKind.SelectedIndex = 0;
+            ResolverUrl.Text = LocalDns ? DefaultDoh : "";
+            ResolverIp.Text = ResolverName.Text = "";
             ResolverPort.Text = "853";
             ResolverOnly.IsChecked = LocalDns;
             ResolverManual.IsExpanded = !LocalDns;
+            resolverEdited = false;
         }
         RenderDnsOverview();
         RenderDnsReturn();
@@ -73,7 +87,7 @@ public partial class MainWindow
         ResolverPortLabel.Text = T("ResolverPort");
         ResolverNameLabel.Text = T("ResolverName");
         ResolverOnlyLabel.Text = T("ResolverOnly");
-        ResolverUrl.Watermark = ResolverOnly.IsChecked == true ? DefaultDoh : "https://dns.example/dns-query";
+        ResolverUrl.Watermark = "https://dns.example/dns-query";
         ResolverWarning.Text = T(ResolverOnly.IsChecked == true ? "ResolverStrictWarning" : "ResolverWarning");
         ResolverTest.Content = T("ResolverTest");
         ResolverStage.Content = T("ResolverStage");
@@ -84,11 +98,13 @@ public partial class MainWindow
         ResolverCancel.IsVisible = busy;
         ResolverOnly.IsEnabled = ResolverKind.IsEnabled = ResolverHttps.IsEnabled = ResolverDot.IsEnabled = ResolverTest.IsEnabled = !busy;
         var local = LocalDns;
-        ResolverStage.IsEnabled = !busy && local && CanEditServices && draft?.PlanCount == 0 &&
+        ResolverStage.IsEnabled = !busy && local && dnsInspection == null && dnsStatus?.MatchesSnapshot != false &&
+            CanEditServices && draft?.PlanCount == 0 &&
             resolverResult is { Error: null, Answer: not null };
-        ResolverStatus.Text = busy ? T("ResolvingDomains") : resolverResult is { } result ?
-            $"{T(result.Error ?? "ResolverChecked")} · {result.Endpoint ?? "—"} · {result.Milliseconds} {T("ResolverMs")}" +
-            (result.Answer == null ? "" : $"\nexample.org → {result.Answer}") : "";
+        ResolverStatus.Text = busy && !probingRouter ? T("ResolvingDomains") : resolverResult is { } result ?
+            T(ComputerError(result) ?? "ResolverChecked") + (result.Endpoint == null ? "" : " · " + result.Endpoint) +
+            $" · {result.Milliseconds} {T("ResolverMs")}" + (result.Answer == null ? "" : $"\nexample.org → {result.Answer}") : "";
+        ResolverStatus.IsVisible = !string.IsNullOrEmpty(ResolverStatus.Text);
         var message = resolverIssue ?? (!local ? "ResolverLocal" : draft?.PlanCount > 0 ? "ResolverEmpty" : null);
         ResolverDetails.Text = message == null ? "" : T(message);
     }
@@ -100,7 +116,13 @@ public partial class MainWindow
         var status = dnsStatus;
         DnsRefresh.Content = T("DnsRefresh");
         DnsRefresh.IsEnabled = dnsInspection == null && resolverRead == null;
-        DnsHeading.Text = T(dnsInspection != null ? "DnsReading" : "Dns" + (status?.Mode ?? DnsMode.Unknown));
+        DnsProbe.Content = T(probingRouter ? "ResolvingDomains" : "DnsProbe");
+        DnsProbe.IsEnabled = DnsRefresh.IsEnabled;
+        DnsProbeResult.IsVisible = dnsAnswer != null;
+        DnsProbeResult.Text = dnsAnswer is not { } answer ? "" : answer.Error != null ? T(answer.Error) :
+            string.Format(culture, T("DnsProbeAnswer"), answer.Answer, answer.Milliseconds);
+        DnsHeading.Text = T(dnsInspection != null ? "DnsReading" : dnsReadIssue != null ?
+            "DnsSettingsReadFailed" : "Dns" + (status?.Mode ?? DnsMode.Unknown));
         DnsHeading.Foreground = status?.Mode switch
         {
             DnsMode.Strict => Brushes.DarkGreen,
@@ -110,12 +132,13 @@ public partial class MainWindow
         };
         DnsRecommendation.IsVisible = status?.CanSwitch == true;
         DnsEnable.IsEnabled = DnsRecommendation.IsVisible && DnsRefresh.IsEnabled && CanEditServices && draft?.PlanCount == 0;
-        DnsSummary.Text = dnsInspection != null ? "" : T("DnsUnavailable");
+        DnsSummary.Text = dnsInspection != null ? "" : T(dnsReadIssue ?? "DnsUnavailable");
         if (status == null) return;
         var summary = status.Servers.ToList();
         summary.Add(string.Format(culture, T("DnsPlainCount"), status.PlainCount) + " · " +
             T(status.Intercept ? "DnsInterceptOn" : "DnsInterceptOff"));
-        if (!status.CanSwitch && (status.Mode != DnsMode.Strict || !status.Intercept)) summary.Add(T("DnsUnavailable"));
+        if (!status.MatchesSnapshot) summary.Add(T("DnsStale"));
+        else if (!status.CanSwitch && (status.Mode != DnsMode.Strict || !status.Intercept)) summary.Add(T("DnsUnavailable"));
         DnsSummary.Text = string.Join("\n", summary);
         if (!status.CanSwitch || draft?.Address is not { } origin) return;
         var strict = status.Mode == DnsMode.Strict;
@@ -131,9 +154,58 @@ public partial class MainWindow
         DnsEnable.Content = T(!strict ? "DnsEnable" : status.Intercept ? "DnsHarden" : "DnsEnableIntercept");
     }
 
+    private async Task ProbeRouterDnsAsync()
+    {
+        if (currentPage != "resolver" || !LocalDns || session == null || resolverRead != null || dnsInspection != null) return;
+        using var request = new CancellationTokenSource();
+        resolverRead = request;
+        probingRouter = true;
+        dnsAnswer = null;
+        RenderResolver();
+        try
+        {
+            var answer = await session.CheckRouterDnsAsync(request.Token);
+            if (!request.IsCancellationRequested) dnsAnswer = answer;
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        finally
+        {
+            probingRouter = false;
+            resolverRead = null;
+            RenderResolver();
+        }
+    }
+
+    private static string DnsReadError(RouterError kind) => kind switch
+    {
+        RouterError.Timeout => "TimeoutError",
+        RouterError.Unreachable => "NetworkError",
+        RouterError.CertificateError => "CertificateError",
+        RouterError.AuthenticationFailed => "ActiveLoginRequired",
+        RouterError.AccessDenied => "DnsAccessDenied",
+        RouterError.StateMismatch => "PlanStale",
+        RouterError.UnsupportedProtocol => "DnsRunningUnsupported",
+        RouterError.ResolverNoChanges => "ResolverNoChanges",
+        _ => "DnsUnsupported"
+    };
+
+    private void SuggestResolver(DnsStatus status)
+    {
+        if (resolverEdited || resolverRead != null || resolverResult != null) return;
+        var server = status.SuggestedResolver;
+        ResolverKind.SelectedIndex = server?.Server == null ? 0 : 1;
+        ResolverUrl.Text = server?.Url?.AbsoluteUri ?? (status.Servers.Any() ? "" : DefaultDoh);
+        ResolverIp.Text = server?.Server?.Address.ToString() ?? "";
+        ResolverName.Text = server?.Server == null ? "" : server.Name;
+        ResolverPort.Text = server?.Server?.Port.ToString() ?? "853";
+        resolverEdited = false;
+    }
+
     private async Task RefreshDnsAsync()
     {
         dnsInspection?.Cancel();
+        dnsReadIssue = null;
+        dnsAnswer = null;
         dnsStatus = null;
         RenderResolver();
         if (!LocalDns || draft == null || session == null) return;
@@ -146,10 +218,14 @@ public partial class MainWindow
             if (!request.IsCancellationRequested)
             {
                 dnsStatus = status;
-                LoadDnsReturn(status);
+                if (status.MatchesSnapshot) LoadDnsReturn(status);
+                SuggestResolver(status);
             }
         }
-        catch (RouterException) { }
+        catch (RouterException ex)
+        {
+            if (!request.IsCancellationRequested) dnsReadIssue = DnsReadError(ex.Kind);
+        }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
         finally
         {
@@ -176,7 +252,7 @@ public partial class MainWindow
             if (request.IsCancellationRequested) return;
             if (check.Error != null)
             {
-                resolverIssue = check.Error;
+                resolverIssue = ComputerError(check);
                 return;
             }
             OpenDraft();
@@ -186,8 +262,13 @@ public partial class MainWindow
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
         catch (RouterException ex)
         {
-            dnsStatus = null;
-            resolverIssue = ex.Kind == RouterError.StateMismatch ? "PlanStale" : "ResolverUnsupported";
+            if (request.IsCancellationRequested) return;
+            if (ex.Kind == RouterError.ResolverNoChanges) resolverIssue = "ResolverNoChanges";
+            else
+            {
+                dnsStatus = null;
+                dnsReadIssue = DnsReadError(ex.Kind);
+            }
         }
         finally
         {
@@ -226,7 +307,7 @@ public partial class MainWindow
         catch (RouterException ex)
         {
             if (!request.IsCancellationRequested)
-                resolverIssue = ex.Kind == RouterError.ResolverNoChanges ? "ResolverNoChanges" : "ResolverUnsupported";
+                resolverIssue = ex.Kind == RouterError.ResolverUnsupported ? "ResolverUnsupported" : DnsReadError(ex.Kind);
         }
         finally
         {

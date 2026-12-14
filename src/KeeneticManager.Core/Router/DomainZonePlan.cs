@@ -151,7 +151,7 @@ public sealed partial class RouteDraft
         CancellationToken token)
     {
         if (PlanCount != 0 || Report.Skipped != 0 || !Tunnels.Any(t => t.Name == vpn) ||
-            !Interfaces.Contains(direct) || Tunnels.Any(t => t.Name == direct)) return (null, "ZoneSetup");
+            !ServiceProviders.Contains(direct)) return (null, "ZoneSetup");
         var name = DomainZonePlan.NormalizeSuffix(suffix);
         var snapshot = await CustomServiceSnapshot.ResolveAsync(examples, "", resolve, token);
         token.ThrowIfCancellationRequested();

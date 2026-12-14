@@ -13,6 +13,12 @@ public partial class MainWindow
     private void InitializeZones()
     {
         ZonesPageButton.Click += (_, _) => ShowPage("zones");
+        ZoneRefresh.Click += async (_, _) =>
+        {
+            var read = LoadActiveRoutesAsync("zones");
+            UpdateZoneButtons();
+            await read;
+        };
         ZoneStage.Click += async (_, _) => await PrepareZoneAsync();
         ZoneCancel.Click += (_, _) => zoneRead?.Cancel();
         void Edited()
@@ -31,7 +37,6 @@ public partial class MainWindow
     private void RenderZones()
     {
         ZonesPageButton.Content = T("Zones");
-        ZoneIntro.Text = T("ZoneIntro");
         ZoneSuffixLabel.Text = T("ZoneSuffixLabel");
         ZoneVpnLabel.Text = T("ZoneVpnLabel");
         ZoneDirectLabel.Text = T("ZoneDirectLabel");
@@ -49,22 +54,39 @@ public partial class MainWindow
             ZoneDetails.Text = "";
             zoneIssue = null;
             ZoneVpn.ItemsSource = draft?.Tunnels.Select(item => item.Name).ToArray();
-            ZoneDirect.ItemsSource = draft?.Interfaces.Where(name => !draft.Tunnels.Any(t => t.Name == name)).ToArray();
+            ZoneDirect.ItemsSource = draft?.ServiceProviders.ToArray();
             if (ZoneVpn.ItemCount == 1) ZoneVpn.SelectedIndex = 0;
+            if (ZoneDirect.ItemCount == 1) ZoneDirect.SelectedIndex = 0;
         }
+        ZoneVpn.IsVisible = ZoneVpn.ItemCount > 1;
+        ZoneDirect.IsVisible = ZoneDirect.ItemCount > 1;
+        ZoneVpnCaption.IsVisible = !ZoneVpn.IsVisible;
+        ZoneDirectCaption.IsVisible = !ZoneDirect.IsVisible;
+        ZoneVpnCaption.Text = ZoneVpn.SelectedItem is string vpn ? ExitLabel(vpn) : T("NoServiceTunnel");
+        ZoneDirectCaption.Text = ZoneDirect.SelectedItem is string direct ? ExitLabel(direct) : T("NoServiceProvider");
         UpdateZoneButtons();
     }
 
     private void UpdateZoneButtons()
     {
+        var defaults = activeRows?.Where(row => row.Network == "0.0.0.0/0").ToArray();
+        var provider = connected && currentPage == "zones" && activeRead == null && activeError == null &&
+            defaults is [{ Exit: var exit }] && draft?.ServiceProviders.Contains(exit) == true ? exit : null;
+        var reading = currentPage == "zones" && activeRead != null;
+        var failure = connected && currentPage == "zones" ? activeError : null;
+        ZoneForm.IsVisible = !reading && failure == null && provider == null;
+        ZoneRefresh.Content = T("Refresh");
+        ZoneRefresh.IsVisible = !reading && (provider != null || failure != null);
+        ZoneIntro.Text = reading ? T("ReadingActive") : failure != null ? T(failure) :
+            provider == null ? T("ZoneIntro") : string.Format(culture, T("ZoneProviderDefault"), ExitLabel(provider));
         var busy = zoneRead != null;
         ZoneCancel.IsVisible = busy;
         ZoneVpn.IsEnabled = ZoneDirect.IsEnabled = ZoneSuffix.IsEnabled = ZoneExamples.IsEnabled = ZoneGlobal.IsEnabled = !busy;
-        ZoneStage.IsEnabled = !busy && CanEditServices && draft?.PlanCount == 0 && ZoneGlobal.IsChecked == true &&
+        ZoneStage.IsEnabled = ZoneForm.IsVisible && !busy && CanEditServices && draft?.PlanCount == 0 && ZoneGlobal.IsChecked == true &&
             ZoneVpn.SelectedItem != null && ZoneDirect.SelectedItem != null && !string.IsNullOrWhiteSpace(ZoneExamples.Text);
         var message = busy ? "ResolvingDomains" : !connected ? "ServiceNeedsRouter" :
             draft?.PlanCount > 0 || ZoneVpn.ItemCount == 0 || ZoneDirect.ItemCount == 0 ? "ZoneSetup" : zoneIssue;
-        ZoneStatus.Text = message == null ? "" : T(message);
+        ZoneStatus.Text = provider != null || message == null ? "" : T(message);
     }
 
     private async Task PrepareZoneAsync()

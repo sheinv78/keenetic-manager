@@ -20,6 +20,16 @@ public class DomainZoneTests
             !
         !
         interface ISP
+            ip global 100
+        !
+        interface Bridge0
+            security-level private
+        !
+        interface WifiMaster0
+        !
+        interface GigabitEthernet0
+        !
+        interface OpenVPN0
         !
         dns-proxy
             cache-size 100
@@ -53,6 +63,20 @@ public class DomainZoneTests
     [InlineData("ru/example")]
     public void Invalid_suffix_cannot_form_a_command(string value) =>
         Assert.Throws<InvalidDataException>(() => DomainZonePlan.NormalizeSuffix(value));
+
+    [Theory]
+    [InlineData("Bridge0")]
+    [InlineData("WifiMaster0")]
+    [InlineData("GigabitEthernet0")]
+    [InlineData("OpenVPN0")]
+    public async Task Only_a_provider_can_be_the_direct_exit(string exit)
+    {
+        var draft = new RouteDraft(Address, Config);
+        var (_, issue) = await draft.StageZoneAsync("ru", "Wireguard0", exit, Examples, Paths,
+            (_, _) => throw new InvalidOperationException(), default);
+        Assert.Equal("ZoneSetup", issue);
+        Assert.Null(draft.Zone);
+    }
 
     [Fact]
     public async Task Zone_matches_whole_labels_and_is_an_exclusive_undoable_plan()
@@ -129,6 +153,31 @@ public class DomainZoneTests
     }
 
     [AvaloniaFact]
+    public async Task Provider_default_explains_why_a_vpn_exception_is_unavailable()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"zone-{Guid.NewGuid():N}");
+        var device = new ZoneDevice("provider-default");
+        var window = new MainWindow(path, address => new RouterClient(address, device));
+        window.Show();
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            void Click(string name) => window.FindControl<Button>(name)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            window.FindControl<TextBox>("Address")!.Text = Address.ToString();
+            window.FindControl<TextBox>("Password")!.Text = "example";
+            Click("ConnectButton");
+            while (!window.FindControl<Grid>("RoutesPage")!.IsVisible) await Task.Delay(10, timeout.Token);
+            Click("ZonesPageButton");
+            while (!window.FindControl<Button>("ZoneRefresh")!.IsVisible) await Task.Delay(10, timeout.Token);
+            Assert.Contains("ISP", window.FindControl<TextBlock>("ZoneIntro")!.Text);
+            Assert.False(window.FindControl<StackPanel>("ZoneForm")!.IsVisible);
+            Assert.False(window.FindControl<Button>("ZoneStage")!.IsEnabled);
+            Assert.Empty(device.Commands);
+        }
+        finally { window.Close(); File.Delete(path); }
+    }
+
+    [AvaloniaFact]
     public async Task Only_an_explicit_default_policy_choice_and_approved_plan_can_install_a_zone()
     {
         var path = Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt");
@@ -144,7 +193,11 @@ public class DomainZoneTests
             Click("ConnectButton");
             while (!window.FindControl<Grid>("RoutesPage")!.IsVisible) await Task.Delay(10, timeout.Token);
             Click("ZonesPageButton");
-            window.FindControl<ComboBox>("ZoneDirect")!.SelectedItem = "ISP";
+            var provider = window.FindControl<ComboBox>("ZoneDirect")!;
+            Assert.Equal("ISP", Assert.Single(provider.Items.Cast<string>()));
+            Assert.Equal("ISP", provider.SelectedItem);
+            Assert.False(provider.IsVisible);
+            Assert.Equal("ISP", window.FindControl<TextBlock>("ZoneDirectCaption")!.Text);
             window.FindControl<TextBox>("ZoneExamples")!.Text = Examples;
             var stage = window.FindControl<Button>("ZoneStage")!;
             Assert.False(stage.IsEnabled);
@@ -211,6 +264,7 @@ public class DomainZoneTests
                 case "/rci/show/running-config": response.Content = JsonContent.Create(new { message = Running.Split('\n') }); break;
                 case "/rci/show/ip/route":
                     var paths = Paths.ToList();
+                    if (scenario == "provider-default") paths[0] = paths[0] with { Exit = "ISP" };
                     if (installed && scenario != "no-path") paths.Add(new(DirectIp + "/32", "ISP", "", 1));
                     response.Content = JsonContent.Create(paths.Select(p => new { destination = p.Network, @interface = p.Exit }));
                     break;

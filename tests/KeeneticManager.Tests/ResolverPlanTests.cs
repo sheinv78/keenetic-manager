@@ -131,6 +131,7 @@ public class ResolverPlanTests
             Assert.True(strict.IsChecked);
             strict.IsChecked = false;
             var field = window.FindControl<TextBox>("ResolverUrl")!;
+            Assert.Equal("https://1.1.1.1/dns-query", field.Text);
             field.Text = Doh.Url!.AbsoluteUri;
             var stage = window.FindControl<Button>("ResolverStage")!;
             Assert.False(stage.IsEnabled);
@@ -395,6 +396,68 @@ public class ResolverPlanTests
 
     private static readonly EncryptedResolver First = EncryptedResolver.Https("https://192.0.2.8/dns-query");
     private static readonly EncryptedResolver Second = EncryptedResolver.Https("https://192.0.2.9/dns-query");
+
+    [Fact]
+    public async Task Stale_snapshot_can_show_live_dns_but_cannot_authorize_changes()
+    {
+        var device = new Device(First, existing: true, second: Second, protectedTunnel: true);
+        using var client = device.Client(Address);
+        var stale = new RouteDraft(Address, Baseline);
+        var status = await client.ReadDnsStatusAsync(stale, default);
+        Assert.False(status.MatchesSnapshot);
+        Assert.Equal(DnsMode.Strict, status.Mode);
+        Assert.True(status.Intercept);
+        Assert.Equal(2, status.Servers.Count());
+        Assert.False(status.CanSwitch);
+        await Assert.ThrowsAsync<RouterException>(() => client.PrepareStrictDnsAsync(stale, status, First, default));
+        Assert.Throws<RouterException>(() => stale.StageDnsReturn(status, [], "PPPoE0"));
+        Assert.Empty(device.Commands);
+        Assert.Equal(0, device.Checks);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("")]
+    [InlineData("unsupported")]
+    [InlineData("network")]
+    public async Task Router_dns_probe_is_independent_of_server_diagnostics_and_manual_setup(string fault)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"dns-{Guid.NewGuid():N}");
+        File.WriteAllText(path + ".language", "ru");
+        var device = new Device(First, fault, existing: true, second: Second, protectedTunnel: true);
+        var window = new MainWindow(path, device.Client);
+        T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+        void Click(string name) => Find<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        window.Show();
+        try
+        {
+            Find<TextBox>("Address").Text = Address.ToString();
+            Find<TextBox>("Password").Text = "example";
+            Click("ConnectButton");
+            while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, timeout.Token);
+            Click("ResolverPageButton");
+            while (!Find<Button>("DnsRefresh").IsEnabled) await Task.Delay(10, timeout.Token);
+            if (fault == "unsupported")
+            {
+                Assert.Contains("Не удалось сверить", Find<TextBlock>("DnsSummary").Text);
+                Assert.False(Find<Button>("DnsEnable").IsEnabled);
+            }
+            else Assert.Equal(First.Url!.AbsoluteUri, Find<TextBox>("ResolverUrl").Text);
+            Assert.False(Find<TextBlock>("DnsProbeResult").IsVisible);
+            Click("DnsProbe");
+            while (!Find<Button>("DnsProbe").IsEnabled) await Task.Delay(10, timeout.Token);
+            Assert.Contains(fault == "network" ? "по TCP" : "example.org → 203.0.113.5", Find<TextBlock>("DnsProbeResult").Text);
+            Assert.False(Find<Button>("ResolverStage").IsEnabled);
+            Find<TextBox>("ResolverUrl").Text = Second.Url!.AbsoluteUri;
+            Click("DnsRefresh");
+            while (!Find<Button>("DnsRefresh").IsEnabled) await Task.Delay(10, timeout.Token);
+            Assert.False(Find<TextBlock>("DnsProbeResult").IsVisible);
+            Assert.Equal(Second.Url.AbsoluteUri, Find<TextBox>("ResolverUrl").Text);
+            Assert.Empty(device.Commands);
+            Assert.Equal(0, device.Checks);
+        }
+        finally { window.Close(); File.Delete(path); File.Delete(path + ".language"); }
+    }
 
     [Fact]
     public async Task Two_encrypted_servers_and_an_idle_tunnel_are_strict_without_any_probe_or_write()

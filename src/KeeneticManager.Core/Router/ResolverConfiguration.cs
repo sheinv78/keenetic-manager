@@ -4,9 +4,10 @@ public enum DnsMode { Unknown, Unprotected, Mixed, Strict }
 
 public sealed class DnsStatus
 {
-    internal DnsStatus(RouteDraft source, ResolverConfiguration config, ProxyCounters proxy, ExternalDnsPlan? external)
+    internal DnsStatus(RouteDraft source, ResolverConfiguration config, ProxyCounters proxy, ExternalDnsPlan? external, bool matchesSnapshot)
     {
         Source = source;
+        MatchesSnapshot = matchesSnapshot;
         Proxy = proxy;
         Resolvers = config.Resolvers;
         Intercept = config.Intercept;
@@ -24,7 +25,7 @@ public sealed class DnsStatus
         StaticCount = external?.Changes.Count(change => change.StaticServer != null) ?? 0;
         ProviderInterfaces = Mode == DnsMode.Strict && external?.Changes.All(change => change.StaticServer == null) == true
             ? external.Provider.Select(change => change.Interface).Distinct().ToArray() : [];
-        CanSwitch = external != null && config.SupportsStrict &&
+        CanSwitch = matchesSnapshot && external != null && config.SupportsStrict &&
             (Resolvers.Count == 0 || external.Changes.Count > 0 || !Intercept && PlainCount == 0);
     }
 
@@ -35,6 +36,9 @@ public sealed class DnsStatus
     public IEnumerable<string> Servers => Resolvers.Select(r => $"{r.Protocol} · {r.Label}");
     public IReadOnlyList<string> Interfaces { get; }
     public IReadOnlyList<string> ProviderInterfaces { get; }
+    public bool MatchesSnapshot { get; }
+    public EncryptedResolver? SuggestedResolver => Resolvers.FirstOrDefault(r =>
+        r.Server != null || r.Url is { HostNameType: UriHostNameType.IPv4, AbsolutePath: "/dns-query" });
     public int StaticCount { get; }
     public DnsMode Mode { get; }
     public int PlainCount { get; }

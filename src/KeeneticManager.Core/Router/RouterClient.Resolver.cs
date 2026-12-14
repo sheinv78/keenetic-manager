@@ -42,6 +42,29 @@ public sealed partial class RouterClient
     public Task<ResolverCheck> CheckFromComputerAsync(EncryptedResolver resolver, CancellationToken token) =>
         CheckResolver(resolver, token);
 
+    public async Task<ResolverCheck> CheckRouterDnsAsync(CancellationToken token)
+    {
+        if (!SupportsLocalDnsCheck) throw new RouterException(RouterError.ResolverUnsupported, "Not a local router.");
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(8));
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        ResolverCheck Result(string? error, IPAddress? answer = null) =>
+            new(error, baseAddress.Host, answer, timer.ElapsedMilliseconds);
+        try
+        {
+            var answer = await QueryProxy(IPAddress.Parse(baseAddress.Host), deadline.Token);
+            token.ThrowIfCancellationRequested();
+            return Result(null, answer);
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested) { return Result("ResolverTimeout"); }
+        catch (InvalidDataException) { return Result("ResolverAnswer"); }
+        catch (Exception ex) when (ex is IOException or SocketException)
+        {
+            token.ThrowIfCancellationRequested();
+            return Result("DnsProbeFailed");
+        }
+    }
+
     public bool SupportsLocalDnsCheck
     {
         get
@@ -64,7 +87,7 @@ public sealed partial class RouterClient
         using var response = await client.GetAsync(new Uri(baseAddress, "/rci/show/dns-proxy"), token);
         EnsureSuccess(response);
         using var document = await response.Content.ReadFromJsonAsync<JsonDocument>(token);
-        return ProxyCounters.Read(document!.RootElement, resolvers);
+        return ProxyCounters.Read(document?.RootElement ?? throw new JsonException(), resolvers);
     }
 
     public async Task<DnsStatus> ReadDnsStatusAsync(RouteDraft draft, CancellationToken token)
@@ -75,16 +98,18 @@ public sealed partial class RouterClient
         deadline.CancelAfter(timeout);
         try
         {
-            var config = ResolverConfiguration.Read(draft.Baseline);
-            if (!new ConfigurationState(draft.Baseline).Matches(await ReadRunningAsync(deadline.Token))) throw Changed();
+            var running = await ReadRunningAsync(deadline.Token);
+            var matches = new ConfigurationState(draft.Baseline).Matches(running);
+            // Live diagnostics remain useful after an unrelated edit, but cannot authorize a write.
+            var config = ResolverConfiguration.Read(matches ? draft.Baseline : running);
             var proxy = await ReadProxyAsync(config.Resolvers, deadline.Token);
             ExternalDnsPlan? external = null;
-            if (config.Resolvers.All(CanUseUpstream))
+            if (matches && config.Resolvers.All(CanUseUpstream))
             {
                 try { external = new ExternalDnsPlan(draft); }
                 catch (RouterException ex) when (ex.Kind == RouterError.ResolverUnsupported) { }
             }
-            return new DnsStatus(draft, config, proxy, external);
+            return new DnsStatus(draft, config, proxy, external, matches);
         }
         catch (JsonException) { throw new RouterException(RouterError.ResolverUnsupported, "Unknown DNS diagnostics."); }
         catch (Exception ex) when (ex is HttpRequestException or IOException ||

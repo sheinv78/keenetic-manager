@@ -608,6 +608,16 @@
   <data name="ResolverNoChanges"><value>The saved configuration needs no changes for this plan.</value></data>
   <data name="ResolverManual"><value>Manual setup and plan preview</value></data>
   <data name="DnsRefresh"><value>Refresh</value></data>
+  <data name="ZoneProviderDefault"><value>The default connection is {0}. A domain exception requires a WireGuard default route. Rules for specific networks still apply.</value></data>
+  <data name="DnsProbe"><value>Test router DNS</value></data>
+  <data name="DnsProbeAnswer"><value>Router replied in {1} ms · example.org → {0}</value></data>
+  <data name="DnsProbeFailed"><value>The router’s DNS did not answer over TCP. Check access to port 53 from the local network.</value></data>
+  <data name="DnsStale"><value>The running configuration differs from the snapshot. Check for unsaved changes and reload the configuration under Router.</value></data>
+  <data name="DnsAccessDenied"><value>DNS diagnostics access denied. Check the router account permissions.</value></data>
+  <data name="DnsRunningUnsupported"><value>Could not read the running configuration. Check the connection and refresh.</value></data>
+  <data name="DnsUnsupported"><value>Could not verify DNS settings against proxy diagnostics. Use the button below to test whether the router answers DNS queries.</value></data>
+  <data name="ResolverConnectTimeout"><value>The computer timed out connecting to the DNS server. Test the router’s DNS response separately.</value></data>
+  <data name="DnsSettingsReadFailed"><value>Could not verify DNS settings</value></data>
   <data name="DnsReading"><value>Checking DNS proxy…</value></data>
   <data name="DnsUnknown"><value>DNS mode unknown</value></data>
   <data name="DnsStrict"><value>Strict mode</value></data>

@@ -95,11 +95,11 @@ public partial class MainWindow
         RenderActiveRoutes();
     }
 
-    private async Task LoadActiveRoutesAsync(bool forServices = false)
+    private async Task LoadActiveRoutesAsync(string page = "routes")
     {
         var client = session;
         if (client == null || !connected || connectionCancellation != null || activeRead != null ||
-            (forServices ? currentPage != "services" : RouteTabs.SelectedIndex != 1))
+            (page == "routes" ? RouteTabs.SelectedIndex != 1 : currentPage != page))
         {
             RenderActiveRoutes();
             return;
@@ -107,7 +107,7 @@ public partial class MainWindow
         using var request = new CancellationTokenSource();
         activeRead = request;
         activeError = null;
-        if (forServices)
+        if (page == "services")
         {
             servicePaths.Clear();
             RefreshTileTemplate();
@@ -143,7 +143,8 @@ public partial class MainWindow
             if (activeRead == request)
             {
                 activeRead = null;
-                if (forServices) RefreshCoverage();
+                if (page == "services") RefreshCoverage();
+                if (page == "zones") UpdateZoneButtons();
                 RenderActiveRoutes();
             }
         }

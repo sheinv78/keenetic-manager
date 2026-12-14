@@ -370,7 +370,6 @@ public partial class MainWindow : Window
         if (Observing && page != "services") return;
         if (page != "services")
         {
-            if (currentPage == "services") CancelActiveRead();
             serviceRead?.Cancel();
             previewRequest?.Cancel();
             ClearDnsResults();
@@ -388,6 +387,7 @@ public partial class MainWindow : Window
             resolverRead?.Cancel();
             dnsInspection?.Cancel();
         }
+        if (currentPage != page && currentPage is "services" or "zones") CancelActiveRead();
         if (page != "zones") zoneRead?.Cancel();
         if (page != "vpn") vpnProbe?.Cancel();
         if (currentPage == "routes" && page != "routes")
@@ -413,13 +413,17 @@ public partial class MainWindow : Window
         ResolverPage.IsVisible = page == "resolver";
         if (page == "resolver") _ = RefreshDnsAsync();
         ZonesPage.IsVisible = page == "zones";
-        if (page == "zones") RenderZones();
+        if (page == "zones")
+        {
+            if (connected && zoneRead == null) _ = LoadActiveRoutesAsync(page);
+            RenderZones();
+        }
         VpnPage.IsVisible = page == "vpn";
         if (page == "vpn") RenderVpn();
         ServicesPage.IsVisible = page == "services";
         if (page == "services")
         {
-            if (connected) _ = LoadActiveRoutesAsync(forServices: true);
+            if (connected) _ = LoadActiveRoutesAsync(page);
             RenderServices();
         }
         RoutesPage.IsVisible = page == "routes";

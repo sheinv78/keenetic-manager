@@ -608,6 +608,16 @@
   <data name="ResolverNoChanges"><value>В сохранённой конфигурации нет изменений для этого плана.</value></data>
   <data name="ResolverManual"><value>Настроить вручную и посмотреть план</value></data>
   <data name="DnsRefresh"><value>Обновить</value></data>
+  <data name="ZoneProviderDefault"><value>Сейчас основной выход — {0}. Исключение для зоны можно добавить, только когда основной маршрут проходит через WireGuard. Правила для отдельных сетей по-прежнему действуют.</value></data>
+  <data name="DnsProbe"><value>Проверить ответ DNS роутера</value></data>
+  <data name="DnsProbeAnswer"><value>Роутер ответил за {1} мс · example.org → {0}</value></data>
+  <data name="DnsProbeFailed"><value>Не удалось получить ответ от DNS роутера по TCP. Проверьте доступ к порту 53 из локальной сети.</value></data>
+  <data name="DnsStale"><value>Показаны действующие настройки. Они отличаются от снимка. Проверьте несохранённые изменения и перечитайте конфигурацию в разделе «Роутер».</value></data>
+  <data name="DnsAccessDenied"><value>Нет прав на чтение диагностики DNS. Проверьте права пользователя на роутере.</value></data>
+  <data name="DnsRunningUnsupported"><value>Не удалось прочитать действующую конфигурацию роутера. Проверьте подключение и обновите данные.</value></data>
+  <data name="DnsUnsupported"><value>Не удалось сверить настройки DNS с данными прокси. Кнопка ниже проверяет, отвечает ли роутер на DNS-запросы.</value></data>
+  <data name="ResolverConnectTimeout"><value>Компьютер не успел подключиться к серверу DNS. Проверьте ответ через роутер отдельно.</value></data>
+  <data name="DnsSettingsReadFailed"><value>Не удалось проверить настройки DNS</value></data>
   <data name="DnsReading"><value>Проверяем DNS-прокси…</value></data>
   <data name="DnsUnknown"><value>Режим DNS не определён</value></data>
   <data name="DnsStrict"><value>Строгий режим</value></data>

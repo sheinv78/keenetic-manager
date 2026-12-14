@@ -63,7 +63,7 @@ public partial class MainWindow
 
     private void RenderDnsReturn()
     {
-        DnsAdvanced.IsVisible = LocalDns && dnsStatus != null &&
+        DnsAdvanced.IsVisible = LocalDns && dnsStatus is { MatchesSnapshot: true } &&
             (dnsStatus.Mode == DnsMode.Strict || dnsRestoreData != null);
         DnsAdvanced.Header = T("DnsAdvanced");
         DnsReturnWarning.Text = T("DnsReturnWarning");

@@ -104,7 +104,7 @@ public sealed partial class RouteDraft
 
     public void StageDnsReturn(DnsStatus status, ReadOnlySpan<byte> data, string? provider = null)
     {
-        if (status.Source != this || PlanCount != 0 ||
+        if (status.Source != this || !status.MatchesSnapshot || PlanCount != 0 ||
             provider != null && !status.ProviderInterfaces.Contains(provider))
             throw new RouterException(RouterError.ResolverUnsupported, "Invalid DNS return target.");
         var plan = provider == null ? ResolverPlan.Restore(this, data) : ResolverPlan.Provider(this, provider);
