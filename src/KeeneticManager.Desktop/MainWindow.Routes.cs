@@ -291,6 +291,7 @@ public partial class MainWindow
             (change.Route.Fields.Comment.Length == 0 ? "" : $" · {change.Route.Fields.Comment}") +
             (change.IsCommentOnly ? $" · {T("Comment")} → {change.AddCommand!.Split('!')[^1]}" : "") +
             (change.Sources != null && !change.IsAddition && change.AddCommand != null ? $" → {change.AddCommand.Split('!')[^1]}" : ""),
+            change.ProbeHost != null ? string.Join('\n', change.AddCommand, change.RemoveCommand) :
             string.Join('\n', new[] {
                 change.RemoveCommand is { } remove ? $"{T("RemoveRoute")}\n{remove}" : null,
                 change.AddCommand is { } add ? $"{T("AddRoute")}\n{add}" : null
@@ -372,6 +373,11 @@ public partial class MainWindow
                 vpnMessage = created.Enable ? "WgCreated" : "WgCreatedDown";
                 vpnDetail = created.Name;
             }
+        }
+        catch (RouterException ex) when (ex.Kind == RouterError.TransferRestored)
+        {
+            planMessage = "VpnRestored";
+            ResetActiveRoutes();
         }
         catch (RouterException ex) when (ex.Kind == RouterError.TunnelUnavailable)
         {

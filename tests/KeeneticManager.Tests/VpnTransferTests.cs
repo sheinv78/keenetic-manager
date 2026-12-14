@@ -91,13 +91,15 @@ public class VpnTransferTests
             Assert.Empty(handler.Commands);
             if (count > 0)
             {
+                var row = Assert.IsType<PlanRow>(window.FindControl<ListBox>("PlanList")!.Items[0]);
+                Assert.Equal(AddNew + "\n" + RemoveOld, row.Commands);
                 Click("ApplyPlanButton");
                 while (window.FindControl<ListBox>("PlanList")!.ItemCount > 0 && !window.FindControl<Button>("ApplyPlanButton")!.IsEnabled)
                     await Task.Delay(10, timeout.Token);
-                Assert.Equal(2, handler.Probes);
+                Assert.Equal(scenario == "success" ? 3 : 2, handler.Probes);
                 if (scenario == "success")
                 {
-                    Assert.Equal(3, handler.Commands.Count);
+                    Assert.Equal([AddNew, RemoveOld, "system configuration save"], handler.Commands);
                     Assert.Equal("system configuration save", handler.Commands[^1]);
                     Assert.Contains("ip route 203.0.113.0/24 Wireguard1 auto !KM:Google+Work", handler.Saved);
                     Assert.Contains("ip route 203.0.113.77/32 Wireguard0", handler.Saved);
@@ -113,12 +115,110 @@ public class VpnTransferTests
         finally { window.Close(); File.Delete(settings); }
     }
 
+    private const string AddNew = "ip route 203.0.113.0/24 Wireguard1 auto !KM:Google+Work";
+    private const string AddOld = "ip route 203.0.113.0/24 Wireguard0 auto !KM:Google+Work";
+    private const string RemoveNew = "no ip route 203.0.113.0/24 Wireguard1";
+    private const string RemoveOld = "no ip route 203.0.113.0/24 Wireguard0";
+
+    private static RouteDraft Transfer()
+    {
+        var draft = new RouteDraft(Address, Config);
+        Assert.Equal(1, draft.StageTunnelTransfer("Wireguard0", "Wireguard1", false, IPAddress.Parse("10.0.0.2")).Count);
+        return draft;
+    }
+
+    [Fact]
+    public void Transfer_cannot_be_mixed_with_other_edits_or_lose_its_probe()
+    {
+        var draft = Transfer();
+        Assert.False(draft.StageAddition("192.0.2.7", "Wireguard1"));
+        Assert.False(draft.Stage([draft.Changes.Single().Route], null));
+        Assert.NotNull(draft.StageServiceRemoval("Work", "Wireguard0").Conflict);
+        draft.Undo(draft.Changes.Single().Route.Line);
+        Assert.True(draft.StageAddition("192.0.2.7", "Wireguard1"));
+        Assert.Equal("VpnSeparate", draft.StageTunnelTransfer("Wireguard0", "Wireguard1", false,
+            IPAddress.Parse("10.0.0.2")).Issue);
+    }
+
+    [Theory]
+    [InlineData("lost-after-switch")]
+    [InlineData("inactive")]
+    [InlineData("lost-response")]
+    public async Task Failure_after_switch_restores_original_rules_before_removing_the_new_path(string scenario)
+    {
+        var device = new ProbeRouter(scenario);
+        using var client = new RouterClient(Address, device);
+        var error = await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(Transfer(), null, default));
+        Assert.Equal(RouterError.TransferRestored, error.Kind);
+        Assert.Equal([AddNew, RemoveOld, AddOld, RemoveNew], device.Commands);
+        Assert.Equal(Config, device.Saved);
+        Assert.Contains(AddOld, device.Running);
+        Assert.DoesNotContain(AddNew, device.Running);
+    }
+
+    [Theory]
+    [InlineData("refused", RouterError.TransferRestored)]
+    [InlineData("concurrent", RouterError.StateMismatch)]
+    public async Task Unconfirmed_parallel_route_never_removes_the_original(string scenario, RouterError expected)
+    {
+        var device = new ProbeRouter(scenario);
+        using var client = new RouterClient(Address, device);
+        var error = await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(Transfer(), null, default));
+        Assert.Equal(expected, error.Kind);
+        Assert.Equal(AddNew, Assert.Single(device.Commands));
+        Assert.Equal(Config, device.Saved);
+        Assert.Contains(AddOld, device.Running);
+    }
+
+    [Fact]
+    public async Task Timeout_after_removal_uses_a_fresh_deadline_to_verify_and_restore()
+    {
+        var device = new ProbeRouter("timeout");
+        using var client = new RouterClient(Address, device, TimeSpan.FromSeconds(1));
+        var error = await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(Transfer(), null, default));
+        Assert.Equal(RouterError.TransferRestored, error.Kind);
+        Assert.Equal([AddNew, RemoveOld, AddOld, RemoveNew], device.Commands);
+        Assert.Equal(Config, device.Saved);
+    }
+
+    private const string ManualOld = "ip route 203.0.113.77/32 Wireguard0";
+    private const string ManualNew = "ip route 203.0.113.77/32 Wireguard1";
+    private const string RemoveManualOld = "no " + ManualOld;
+    private const string RemoveManualNew = "no " + ManualNew;
+
+    [Fact]
+    public async Task Late_probe_failure_rolls_back_manual_and_shared_routes_in_reverse_order()
+    {
+        var device = new ProbeRouter("lost-after-switch");
+        using var client = new RouterClient(Address, device);
+        var plan = new RouteDraft(Address, Config);
+        Assert.Equal(2, plan.StageTunnelTransfer("Wireguard0", "Wireguard1", true, IPAddress.Parse("10.0.0.2")).Count);
+        var error = await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(plan, null, default));
+        Assert.Equal(RouterError.TransferRestored, error.Kind);
+        Assert.Equal([AddNew, RemoveOld, ManualNew, RemoveManualOld, ManualOld, RemoveManualNew, AddOld, RemoveNew],
+            device.Commands);
+        Assert.Equal(Config, device.Saved);
+    }
+
+    [Fact]
+    public async Task Missing_save_response_does_not_trigger_rollback_or_repeat_the_save()
+    {
+        var device = new ProbeRouter("save-lost");
+        using var client = new RouterClient(Address, device);
+        var error = await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(Transfer(), null, default));
+        Assert.NotEqual(RouterError.TransferRestored, error.Kind);
+        Assert.Equal([AddNew, RemoveOld, "system configuration save"], device.Commands);
+        Assert.Contains(AddNew, device.Saved);
+        Assert.Equal(device.Saved, device.Running);
+    }
+
     private sealed class ProbeRouter(string scenario) : HttpMessageHandler
     {
         public int Probes { get; private set; }
         public List<string> Commands { get; } = [];
         public string Saved { get; private set; } = Config;
         private string running = Config;
+        public string Running => running;
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
@@ -135,11 +235,25 @@ public class VpnTransferTests
                         Commands.Add(command);
                         switch (command)
                         {
-                            case "no ip route 203.0.113.0/24 Wireguard0":
-                                running = running.Replace("ip route 203.0.113.0/24 Wireguard0 auto !KM:Google+Work", "");
+                            case RemoveManualOld: running = running.Replace(ManualOld, ""); break;
+                            case RemoveManualNew: running = running.Replace(ManualNew, ""); break;
+                            case ManualOld or ManualNew: running += "\n" + command; break;
+                            case RemoveOld:
+                                running = running.Replace(AddOld, "");
+                                if (scenario == "timeout") await Task.Delay(Timeout.Infinite, token);
+                                if (scenario == "lost-response") throw new HttpRequestException();
                                 break;
-                            case "ip route 203.0.113.0/24 Wireguard1 auto !KM:Google+Work": running += "\n" + command; break;
-                            case "system configuration save": Saved = running; break;
+                            case AddNew:
+                                if (scenario == "refused") throw new HttpRequestException();
+                                running += "\n" + command;
+                                if (scenario == "concurrent") running += "\nip route 192.0.2.9/32 ISP";
+                                break;
+                            case AddOld: running += "\n" + command; break;
+                            case RemoveNew: running = running.Replace(AddNew, ""); break;
+                            case "system configuration save":
+                                Saved = running;
+                                if (scenario == "save-lost") throw new HttpRequestException();
+                                break;
                             default: throw new InvalidOperationException("Unexpected configuration change.");
                         }
                     }
@@ -147,6 +261,11 @@ public class VpnTransferTests
                 case "/rci/show/ip/route":
                     var routes = new List<object> { new { destination = "0.0.0.0/0", @interface = "ISP" },
                         new { destination = "10.0.0.0/24", @interface = "Wireguard1" } };
+                    if (running.Contains(ManualOld)) routes.Add(new { destination = "203.0.113.77/32", @interface = "Wireguard0" });
+                    if (running.Contains(ManualNew)) routes.Add(new { destination = "203.0.113.77/32", @interface = "Wireguard1" });
+                    if (running.Contains(AddOld)) routes.Add(new { destination = "203.0.113.0/24", @interface = "Wireguard0" });
+                    if (running.Contains(AddNew) && scenario != "inactive")
+                        routes.Add(new { destination = "203.0.113.0/24", @interface = "Wireguard1" });
                     if (scenario is "other-path" or "equal-path")
                         routes.Add(new { destination = scenario == "other-path" ? "10.0.0.2/32" : "10.0.0.0/24", @interface = "ISP" });
                     return new(HttpStatusCode.OK) { Content = JsonContent.Create(routes) };
@@ -160,7 +279,7 @@ public class VpnTransferTests
                         return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { continued = true }) };
                     }
                     Assert.Equal(HttpMethod.Get, request.Method);
-                    var line = scenario == "success" || scenario == "lost-before-apply" && Probes == 1
+                    var line = scenario != "no-reply" && (scenario is not ("lost-before-apply" or "lost-after-switch") || Probes == 1)
                         ? "84 bytes from 10.0.0.2: icmp_req=1, ttl=64" : "0 packets received";
                     return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { message = new[] { line } }) };
                 default: throw new InvalidOperationException("Unexpected router request.");

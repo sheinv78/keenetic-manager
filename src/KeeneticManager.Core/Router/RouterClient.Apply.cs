@@ -89,7 +89,14 @@ public sealed partial class RouterClient
                 if (!available) throw new RouterException(RouterError.TunnelUnavailable, "The target tunnel did not pass the preflight probe.");
             }
 
-            for (int i = 0; i < changes.Length; i++)
+            var transfer = changes.Any(change => change.ProbeHost != null);
+            if (transfer)
+            {
+                deadline.CancelAfter(Timeout.InfiniteTimeSpan);
+                deadline.Token.ThrowIfCancellationRequested();
+                await TransferTunnelAsync(draft, changes, expected, executing, token);
+            }
+            for (int i = 0; !transfer && i < changes.Length; i++)
             {
                 var change = changes[i];
                 deadline.CancelAfter(timeout);
@@ -140,8 +147,8 @@ public sealed partial class RouterClient
             bool MatchesResult(string config) => draft.Import is { } wg
                 ? wg.VerifyAndRemoveInterface(config) is { } rest && expected.Matches(rest) : expected.Matches(config);
             var original = new ConfigurationState(draft.Baseline);
-            if (!original.Matches(await DownloadStartupAsync(deadline.Token)) ||
-                !MatchesResult(await ReadRunningAsync(deadline.Token)))
+            if (!transfer && (!original.Matches(await DownloadStartupAsync(deadline.Token)) ||
+                !MatchesResult(await ReadRunningAsync(deadline.Token))))
                 throw Changed();
             if (merge != null) await VerifyMergedPathAsync(merge, expectedPaths!, deadline.Token);
             if (cleanup != null || rebuild != null) VerifyPaths(expectedPaths!, await ReadActiveRoutesAsync(deadline.Token));
@@ -157,6 +164,7 @@ public sealed partial class RouterClient
                 if (MatchesResult(saved))
                 {
                     if (!MatchesResult(await ReadRunningAsync(deadline.Token))) throw Changed();
+                    if (transfer) VerifyTransferPaths(changes, await ReadActiveRoutesAsync(deadline.Token));
                     if (cleanup != null || rebuild != null) VerifyPaths(expectedPaths!, await ReadActiveRoutesAsync(deadline.Token));
                     return saved;
                 }

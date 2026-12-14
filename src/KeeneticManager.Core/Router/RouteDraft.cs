@@ -74,7 +74,8 @@ public sealed partial class RouteDraft
     public WireGuardImport? Import { get; private set; }
     public RouteMerge? Merge { get; private set; }
     public RouteCleanup? Cleanup { get; private set; }
-    public bool HasExclusivePlan => Rebuild != null || Import != null || Merge != null || Cleanup != null;
+    public bool IsTunnelTransfer => changes.Values.FirstOrDefault()?.ProbeHost != null;
+    public bool HasExclusivePlan => IsTunnelTransfer || Rebuild != null || Import != null || Merge != null || Cleanup != null;
     public int PlanCount => Rebuild != null ? 1 : changes.Count + (Import == null && Merge == null ? 0 : 1);
 
     public bool StageCleanup(IReadOnlyCollection<int> lines, IReadOnlyList<ActiveRoute> active, bool includeParentLabels = false)
@@ -201,6 +202,7 @@ public sealed partial class RouteDraft
             if (!tunnel.Covers(network)) return (0, "VpnCoverage", route.Network);
             if (changes.ContainsKey(route.Line) || !CanStage(route, target)) return (0, "VpnConflict", route.Network);
         }
+        if (PlanCount != 0 || Report.Skipped != 0) return (0, "VpnSeparate", null);
         foreach (var route in selected)
             changes.Add(route.Line, new RouteChange(route, target, probeHost: probeHost));
         return (selected.Count, null, null);

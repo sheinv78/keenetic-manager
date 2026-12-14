@@ -90,11 +90,11 @@ public partial class MainWindow
             VpnServices.ItemsSource = source == null ? null : draft!.ServicesOnTunnel(source.Name).ToArray();
         }
         VpnCounts.Text = source == null ? "" : string.Format(culture, T("VpnCounts"), managedRouteCount, manualRouteCount);
-        VpnStage.IsEnabled = connected && session != null && draft is { HasExclusivePlan: false } && connectionCancellation == null && applyCancellation == null &&
+        VpnStage.IsEnabled = connected && session != null && draft is { PlanCount: 0 } && connectionCancellation == null && applyCancellation == null &&
             !openingFile && vpnProbe == null && source != null && target != null && source != target &&
             (managedRouteCount > 0 || VpnManual.IsChecked == true && manualRouteCount > 0) && !string.IsNullOrWhiteSpace(VpnHost.Text);
         var state = !connected ? "VpnOffline" : vpnProbe != null ? "VpnProbing" :
-            vpnMessage ?? (draft?.Tunnels.Count < 2 ? "VpnMissing" : null);
+            vpnMessage ?? (draft?.Tunnels.Count < 2 ? "VpnMissing" : draft?.PlanCount > 0 ? "VpnSeparate" : null);
         VpnStatus.Text = state == null ? "" : string.Format(culture, T(state), vpnDetail);
     }
 
