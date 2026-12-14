@@ -119,6 +119,7 @@
   <data name="Metric"><value>Метрика</value></data>
   <data name="ActiveSearchHint"><value>Поиск по сервису, комментарию, сети, интерфейсу или шлюзу</value></data>
   <data name="ActivePurpose"><value>Назначение</value></data>
+  <data name="ActiveSharedNetworks"><value>Общие сети</value></data>
   <data name="ActiveOrigin"><value>Источник</value></data>
   <data name="ActiveBinding"><value>Привязка</value></data>
   <data name="ActiveLabel"><value>Комментарий</value></data>

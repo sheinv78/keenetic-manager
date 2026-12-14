@@ -1,3 +1,6 @@
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Media;
 using KeeneticManager.Core;
 using KeeneticManager.Core.Router;
 
@@ -49,6 +52,19 @@ public partial class MainWindow
             if (catalog == null) await CheckUpdatesAsync(catalogOnly: true);
         };
         ActiveSearch.TextChanged += (_, _) => RenderActiveRoutes();
+    }
+
+    private void ShowActiveMatches(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: ActiveRouteRow row } button) return;
+        var details = new StackPanel { Spacing = 10, Width = 320 };
+        details.Children.Add(new TextBlock { Text = row.Route.Network, FontWeight = FontWeight.SemiBold });
+        details.Children.Add(new ScrollViewer
+        {
+            MaxHeight = 240,
+            Content = new SelectableTextBlock { Text = row.Details, TextWrapping = TextWrapping.Wrap, Margin = new(0, 0, 12, 0) }
+        });
+        new Flyout { Content = details }.ShowAt(button);
     }
 
     private void CancelActiveRead()

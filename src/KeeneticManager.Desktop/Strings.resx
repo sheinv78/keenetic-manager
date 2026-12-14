@@ -119,6 +119,7 @@
   <data name="Metric"><value>Metric</value></data>
   <data name="ActiveSearchHint"><value>Search by service, comment, network, interface or gateway</value></data>
   <data name="ActivePurpose"><value>Purpose</value></data>
+  <data name="ActiveSharedNetworks"><value>Shared networks</value></data>
   <data name="ActiveOrigin"><value>Source</value></data>
   <data name="ActiveBinding"><value>Service link</value></data>
   <data name="ActiveLabel"><value>Comment</value></data>

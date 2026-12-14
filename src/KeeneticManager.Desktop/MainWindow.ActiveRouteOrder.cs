@@ -27,6 +27,9 @@ public partial class MainWindow
 
     private void SetActiveRouteRows(IReadOnlyList<ActiveRouteRow>? rows)
     {
+        bool byService = ActiveGroup.SelectedIndex == ActiveGroupByPurpose;
+        ActiveRoutes.Classes.Set("byService", byService);
+        ActivePurposeTitle.IsVisible = !byService;
         if (rows == null)
         {
             ActiveRoutes.ItemsSource = null;
@@ -46,12 +49,19 @@ public partial class MainWindow
             return;
         }
 
-        var groups = ordered.GroupBy(row => ActiveGroup.SelectedIndex == ActiveGroupByPurpose ? row.Purpose : row.Route.Exit,
+        // A shared prefix belongs to a single group, regardless of the combination of matching services.
+        var groups = ordered.GroupBy(row => !byService ? row.Route.Exit : row.Shared ? null : row.Purpose,
             StringComparer.OrdinalIgnoreCase);
         var result = new List<object>(rows.Count);
-        foreach (var group in groups.OrderBy(group => RouterText.ForDisplay(group.Key), StringComparer.OrdinalIgnoreCase))
+        foreach (var group in groups.OrderBy(group => group.Key == null)
+                     .ThenBy(group => RouterText.ForDisplay(group.Key ?? ""), StringComparer.OrdinalIgnoreCase))
         {
-            var label = group.Key.Length == 0 ? T("UnspecifiedInterface") : RouterText.ForDisplay(group.Key);
+            var label = group.Key switch
+            {
+                null => T("ActiveSharedNetworks"),
+                "" => T("UnspecifiedInterface"),
+                _ => RouterText.ForDisplay(group.Key)
+            };
             result.Add(new RouteGroupHeading($"{label} · {group.Count()}", [], ""));
             result.AddRange(group);
         }

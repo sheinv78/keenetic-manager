@@ -6,6 +6,12 @@ namespace KeeneticManager.Desktop;
 
 public sealed record ActiveRouteRow(ActiveRoute Route, string Purpose, string Source, string Details)
 {
+    public string? ServiceSummary { get; private init; }
+    public bool Shared => ServiceSummary != null;
+    public string? Hint => Shared ? null : Details;
+
+    private readonly record struct CatalogHits(string Full, int FullCount, string Partial, int PartialCount);
+
     public bool Matches(string term) =>
         Route.Network.Contains(term, StringComparison.OrdinalIgnoreCase) ||
         RouterText.MatchesSearch(Route.Exit, term) || RouterText.MatchesSearch(Route.Gateway, term) ||
@@ -15,7 +21,7 @@ public sealed record ActiveRouteRow(ActiveRoute Route, string Purpose, string So
         RockBlackCatalog? catalog, Func<string, string> text, CancellationToken token)
     {
         var configured = report.Routes.ToLookup(route => route.Network);
-        var cache = new Dictionary<string, (string Full, string Partial)>();
+        var cache = new Dictionary<string, CatalogHits>();
         var rows = new ActiveRouteRow[routes.Count];
         for (int i = 0; i < rows.Length; i++)
         {
@@ -24,6 +30,7 @@ public sealed record ActiveRouteRow(ActiveRoute Route, string Purpose, string So
             var saved = configured[route.Network].Where(rule => SamePath(rule, route)).ToArray();
             var notes = new List<string>();
             var purpose = "";
+            var serviceCount = 0;
             var source = "—";
             if (route.Network == "0.0.0.0/0")
             {
@@ -38,7 +45,9 @@ public sealed record ActiveRouteRow(ActiveRoute Route, string Purpose, string So
                 var comment = rule.Fields.DisplayComment;
                 if (owners.Count > 0)
                 {
-                    purpose = string.Join(", ", owners.Select(part => ServiceProfile.DisplayLabel(part.Owner)).Distinct());
+                    var names = owners.Select(part => ServiceProfile.DisplayLabel(part.Owner)).Distinct().ToArray();
+                    purpose = string.Join(", ", names);
+                    serviceCount = names.Length;
                     source = text("ActiveBinding");
                     notes.AddRange(owners.Select(part => $"{source} · {ServiceProfile.DisplayLabel(part.Owner)} · {part.Network}"));
                 }
@@ -65,8 +74,9 @@ public sealed record ActiveRouteRow(ActiveRoute Route, string Purpose, string So
                 if (hits.Partial.Length > 0) notes.Add($"{text("ActivePartial")} · {hits.Partial}");
                 if (purpose.Length == 0 && (hits.Full.Length > 0 || hits.Partial.Length > 0))
                 {
-                    purpose = hits.Full.Length > 0 ? hits.Full : hits.Partial;
-                    source = hits.Full.Length > 0 ? "RockBlack" : text("ActivePartial");
+                    (purpose, serviceCount, source) = hits.FullCount > 0
+                        ? (hits.Full, hits.FullCount, "RockBlack")
+                        : (hits.Partial, hits.PartialCount, text("ActivePartial"));
                 }
             }
             if (purpose.Length == 0)
@@ -74,7 +84,10 @@ public sealed record ActiveRouteRow(ActiveRoute Route, string Purpose, string So
                 purpose = text("ActiveUnknown");
                 notes.Add(text(catalog == null ? "ActiveNoCatalog" : "ActiveNoMatch"));
             }
-            rows[i] = new(route, purpose, source, string.Join(Environment.NewLine, notes));
+            rows[i] = new(route, purpose, source, string.Join(Environment.NewLine, notes))
+            {
+                ServiceSummary = serviceCount > 1 ? $"{text("Services")} · {serviceCount}" : null
+            };
         }
         return rows;
     }
@@ -88,7 +101,7 @@ public sealed record ActiveRouteRow(ActiveRoute Route, string Purpose, string So
         return exit.Length > 0 && exit == (IPAddress.TryParse(exit, out _) ? route.Gateway : route.Exit);
     }
 
-    private static (string Full, string Partial) MatchCatalog(RockBlackCatalog catalog, IPNetwork network)
+    private static CatalogHits MatchCatalog(RockBlackCatalog catalog, IPNetwork network)
     {
         var full = new List<string>();
         var partial = new List<string>();
@@ -99,6 +112,6 @@ public sealed record ActiveRouteRow(ActiveRoute Route, string Purpose, string So
             if (count == size) full.Add(profile.DisplayName);
             else if (count > 0) partial.Add(profile.DisplayName);
         }
-        return (string.Join(", ", full), string.Join(", ", partial));
+        return new(string.Join(", ", full), full.Count, string.Join(", ", partial), partial.Count);
     }
 }

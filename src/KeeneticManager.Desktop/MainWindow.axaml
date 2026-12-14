@@ -700,37 +700,55 @@
                 <TextBox Name="ActiveSearch"/>
               </StackPanel>
               <Border Grid.Row="2" Background="White" BorderBrush="#CFDBD9" BorderThickness="1" CornerRadius="8" ClipToBounds="True">
-                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-                <Grid RowDefinitions="Auto,*" MinWidth="740">
-                  <Border Background="#E7F0ED" Padding="14,10">
-                    <Grid ColumnDefinitions="1.5*,122,138,1*,118,62" ColumnSpacing="10">
-                      <TextBlock Name="ActivePurposeTitle" FontWeight="SemiBold"/>
-                      <TextBlock Name="ActiveOriginTitle" Grid.Column="1"/>
-                      <TextBlock Name="ActiveNetworkTitle" Grid.Column="2"/>
-                      <TextBlock Name="ActiveExitTitle" Grid.Column="3"/>
-                      <TextBlock Name="ActiveGatewayTitle" Grid.Column="4"/>
-                      <TextBlock Name="ActiveMetricTitle" Grid.Column="5" HorizontalAlignment="Right"/>
+                <ScrollViewer Name="ActiveTable" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                <Grid RowDefinitions="Auto,*" Width="{Binding Bounds.Width, ElementName=ActiveTable}" MinWidth="770">
+                  <Border Background="#F8FAFA" Padding="14,10" BorderThickness="0,0,0,1" BorderBrush="#E0E8E7">
+                    <Grid ColumnDefinitions="146,1.1*,122,72,125,1.4*" ColumnSpacing="10">
+                      <TextBlock Name="ActiveNetworkTitle" FontWeight="SemiBold"/>
+                      <TextBlock Name="ActiveExitTitle" Grid.Column="1"/>
+                      <TextBlock Name="ActiveGatewayTitle" Grid.Column="2"/>
+                      <TextBlock Name="ActiveMetricTitle" Grid.Column="3" HorizontalAlignment="Right" Margin="0,0,8,0"/>
+                      <TextBlock Name="ActiveOriginTitle" Grid.Column="4"/>
+                      <TextBlock Name="ActivePurposeTitle" Grid.Column="5"/>
                     </Grid>
                   </Border>
                   <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
                     <ItemsControl Name="ActiveRoutes">
                       <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                      <ItemsControl.Styles>
+                        <Style Selector="ItemsControl.byService TextBlock.purpose, TextBlock.purpose.shared">
+                          <Setter Property="IsVisible" Value="False"/>
+                        </Style>
+                        <Style Selector="Grid.activeRow:pointerover">
+                          <Setter Property="Background" Value="#F1F8F6"/>
+                        </Style>
+                      </ItemsControl.Styles>
                       <ItemsControl.DataTemplates>
                         <DataTemplate DataType="{x:Type desktop:RouteGroupHeading}">
-                          <Border Background="#E7F0ED" Margin="0,3" MinHeight="30">
-                            <TextBlock Text="{Binding Title}" Margin="14,4" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                          <Border Background="#E7F0ED" MinHeight="32">
+                            <TextBlock Text="{Binding Title}" Margin="14,4" FontWeight="SemiBold" VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}"/>
                           </Border>
                         </DataTemplate>
                         <DataTemplate DataType="{x:Type desktop:ActiveRouteRow}">
-                          <Grid ColumnDefinitions="1.5*,122,138,1*,118,62" ColumnSpacing="10" Margin="14,6">
-                            <TextBlock Text="{Binding Purpose}" FontWeight="SemiBold" Foreground="#164E49"
-                                       TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Details}"/>
-                            <TextBlock Grid.Column="1" Text="{Binding Source}" FontSize="12" VerticalAlignment="Center"
-                                       Foreground="#52666B" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Details}"/>
-                            <TextBlock Grid.Column="2" Text="{Binding Route.Network}"/>
-                            <TextBlock Grid.Column="3" Text="{Binding Route.DisplayExit}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Route.DisplayExit}"/>
-                            <TextBlock Grid.Column="4" Text="{Binding Route.DisplayGateway}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Route.DisplayGateway}"/>
-                            <TextBlock Grid.Column="5" Text="{Binding Route.Metric}" HorizontalAlignment="Right"/>
+                          <Grid Classes="activeRow" ColumnDefinitions="146,1.1*,122,72,125,1.4*" ColumnSpacing="10" Margin="14,0" MinHeight="34">
+                            <TextBlock Text="{Binding Route.Network}" VerticalAlignment="Center" ToolTip.Tip="{Binding Hint}"/>
+                            <TextBlock Grid.Column="1" Text="{Binding Route.DisplayExit}" VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Route.DisplayExit}"/>
+                            <TextBlock Grid.Column="2" Text="{Binding Route.DisplayGateway}" VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Route.DisplayGateway}"/>
+                            <TextBlock Grid.Column="3" Text="{Binding Route.Metric}" HorizontalAlignment="Right" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="4" Text="{Binding Source}" FontSize="13" VerticalAlignment="Center"
+                                       Foreground="#52666B" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Hint}"/>
+                            <TextBlock Grid.Column="5" Classes="purpose" Classes.shared="{Binding Shared}" Text="{Binding Purpose}"
+                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Hint}"/>
+                            <Button Grid.Column="5" Name="ActiveMatches" IsVisible="{Binding Shared}" Click="ShowActiveMatches"
+                                    Padding="8,3" MinHeight="26" Background="#E7F4F0" Foreground="#115B50" CornerRadius="6">
+                              <StackPanel Orientation="Horizontal" Spacing="6">
+                                <TextBlock Text="{Binding ServiceSummary}" FontSize="13" FontWeight="SemiBold"/>
+                                <PathIcon Width="9" Height="5" Data="M0,0 L5,5 L10,0 L9,0 L5,4 L1,0 Z"/>
+                              </StackPanel>
+                            </Button>
                           </Grid>
                         </DataTemplate>
                       </ItemsControl.DataTemplates>
