@@ -227,6 +227,7 @@ public partial class MainWindow : Window
         Language.ItemsSource = new[] { T("SystemLanguage"), "English", "Русский" };
         Language.SelectedIndex = index;
         Language.SelectionChanged += LanguageSelectionChanged;
+        RefreshTileTemplate();
         Translate();
     }
 

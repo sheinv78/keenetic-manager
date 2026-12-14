@@ -132,7 +132,7 @@ public sealed partial class RouteDraft
             if (line == 0) Rebuild = null;
             return;
         }
-        if (line == 0) { PreviousResolvers = []; Resolver = null; Zone = null; Import = null; Merge = null; }
+        if (line == 0) { PreviousResolvers = []; SecureDnsOnly = AddDnsIntercept = false; Resolver = null; Zone = null; Import = null; Merge = null; }
         else if (Cleanup != null && changes.ContainsKey(line))
         {
             var remaining = changes.Keys.Where(key => key != line).ToArray();

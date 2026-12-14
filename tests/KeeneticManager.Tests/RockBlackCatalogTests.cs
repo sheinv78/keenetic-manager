@@ -103,7 +103,7 @@ public class RockBlackCatalogTests
             await window.ReadConfigurationAsync("routes.txt", stream);
             Click("ServicesPageButton");
             Click("RefreshCatalog");
-            var combo = window.FindControl<ComboBox>("CatalogService")!;
+            var combo = window.FindControl<ListBox>("CatalogService")!;
             Assert.Equal(6, combo.ItemCount);
             window.FindControl<TextBox>("CatalogSearch")!.Text = "micro";
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();

@@ -80,7 +80,7 @@ public class ServiceTests
             first.FindControl<TextBox>("CustomName")!.Text = "Work";
             first.FindControl<TextBox>("CustomNetworks")!.Text = "192.0.2.0/24";
             Click(first, "SaveCustomService");
-            Assert.Equal("Work", first.FindControl<ComboBox>("CatalogService")!.SelectedItem);
+            Assert.Equal("Work", first.FindControl<ListBox>("CatalogService")!.SelectedItem);
             first.Close();
             var window = new MainWindow(path, address => new RouterClient(address,
                 new SnapshotHandler(Baseline + "\nip route 192.0.2.0/24 Wireguard0 !KM:Google+Work")));
@@ -94,7 +94,7 @@ public class ServiceTests
                 while (!window.FindControl<Grid>("RoutesPage")!.IsVisible)
                     await Task.Delay(10, timeout.Token);
                 Click(window, "ServicesPageButton");
-                window.FindControl<ComboBox>("CatalogService")!.SelectedItem = "Work";
+                window.FindControl<ListBox>("CatalogService")!.SelectedItem = "Work";
                 Assert.True(window.FindControl<Button>("LoadService")!.IsEnabled);
                 window.FindControl<ComboBox>("ServiceExit")!.SelectedItem = "Wireguard0";
                 Assert.True(window.FindControl<Button>("DisableService")!.IsEnabled);

@@ -128,8 +128,8 @@
   <data name="ServicePresent"><value>The routes are already configured or staged.</value></data>
   <data name="ServiceConflict"><value>Conflict with route {0}. Check the routing table and plan. Routes added: 0.</value></data>
   <data name="CustomSourceHint"><value>Networks come from a local profile. Disabling uses the ownership recorded on the router.</value></data>
-  <data name="CustomService"><value>Build a service</value></data>
-  <data name="CustomServiceHint"><value>Use letters A–Z, digits, hyphens or underscores for the name. Enter domains, IPv4 networks or both.</value></data>
+  <data name="CustomService"><value>← Back to services</value></data>
+  <data name="CustomServiceHint"><value>Service name — letters A–Z, digits, hyphens or underscores.</value></data>
   <data name="ProfileName"><value>Service name</value></data>
   <data name="SaveCustomService"><value>Save profile</value></data>
   <data name="ProfileStorageError"><value>Could not read or save the profile file.</value></data>
@@ -145,13 +145,13 @@
   <data name="VpnFrom"><value>Current tunnel</value></data>
   <data name="VpnTo"><value>New tunnel</value></data>
   <data name="VpnManual"><value>Include manual routes on the current tunnel</value></data>
-  <data name="VpnHost"><value>IPv4 address reachable beyond the new tunnel that answers ping</value></data>
+  <data name="VpnHost"><value>Address to ping through the new tunnel. Defaults to Google (8.8.8.8).</value></data>
   <data name="VpnStage"><value>Test tunnel and prepare plan</value></data>
   <data name="VpnCounts"><value>Service routes: {0}. Manual routes: {1}.</value></data>
   <data name="VpnOffline"><value>Connect to the router to select tunnels.</value></data>
   <data name="VpnMissing"><value>Moving routes requires two WireGuard tunnels. To add a tunnel, select “Import WireGuard file…”.</value></data>
   <data name="VpnProbing"><value>The router is probing the address with the selected source interface…</value></data>
-  <data name="VpnNoReply"><value>The probe did not receive an echo reply. Check the address and the new tunnel.</value></data>
+  <data name="VpnNoReply"><value>No ping reply. ICMP may be blocked. Try another address behind the tunnel.</value></data>
   <data name="VpnInvalidHost"><value>Enter a remote IPv4 address covered by the new tunnel’s AllowedIPs.</value></data>
   <data name="VpnSelect"><value>Select two different tunnels.</value></data>
   <data name="VpnNoRoutes"><value>No matching static routes to transfer.</value></data>
@@ -313,9 +313,9 @@
   <data name="RouterSaved"><value>Profile saved. Choose Connect to sign in.</value></data>
   <data name="NamedRouterDescription"><value>Save the profile again after editing the address or username. The sidebar shows the current connection.</value></data>
   <data name="SaveProfileFirst"><value>Save the profile changes or select manual connection.</value></data>
-  <data name="ServiceDomains"><value>Domain names, one per line, without URLs or wildcards</value></data>
+  <data name="ServiceDomains"><value>Domains, one per line</value></data>
   <data name="ServiceNetworks"><value>IPv4 addresses and CIDR networks, one per line</value></data>
-  <data name="ResolutionHint"><value>Preview sends domain names to this computer’s DNS resolver. Addresses can change or be shared with other sites. Review the list before saving. It will not update automatically.</value></data>
+  <data name="ResolutionHint"><value>Checking uses this computer’s DNS. Addresses may be shared with other sites.</value></data>
   <data name="PreviewService"><value>Check and preview networks</value></data>
   <data name="CopyServiceInputs"><value>Use as a template</value></data>
   <data name="InvalidServiceInput"><value>Check the name, domains and IPv4 networks. Enter at least one network or domain. Up to 100 distinct domains are supported.</value></data>
@@ -401,10 +401,10 @@
   <data name="ZonePreflight"><value>DNS answers or sample paths changed. No writes performed. Undo this item and prepare a new plan.</value></data>
   <data name="ZoneRestored"><value>Zone or path verification failed. Original configuration verified. Nothing saved.</value></data>
   <data name="ResolverTitle"><value>Encrypted DNS</value></data>
-  <data name="ResolverIntro"><value>Test an A query for example.org from this computer and verify the certificate. Enter an HTTPS URL without credentials or query parameters, or the DoT IPv4 address and server name.</value></data>
+  <data name="ResolverIntro"><value>Enter a server without passwords or secret links. The test checks its certificate and requests an IPv4 address for example.org.</value></data>
   <data name="ResolverPort"><value>Port</value></data>
   <data name="ResolverName"><value>Certificate server name (SNI)</value></data>
-  <data name="ResolverWarning"><value>Add the first encrypted server. The router may stop using plain DNS. Automatic fallback is not guaranteed. Isolation across all policies is not verified. The app checks for an answer through the router DNS proxy before saving. The endpoint is stored in the configuration. Avoid URLs containing secrets.</value></data>
+  <data name="ResolverWarning"><value>The router DNS proxy will be checked before saving. Adding the first encrypted server may disable plain DNS.</value></data>
   <data name="ResolverTest"><value>Test from computer</value></data>
   <data name="ResolverStage"><value>Check diagnostics and prepare plan</value></data>
   <data name="ResolverChecked"><value>Verified on this computer only</value></data>
@@ -418,7 +418,7 @@
   <data name="ResolverMime"><value>Expected application/dns-message.</value></data>
   <data name="ResolverAnswer"><value>No valid A record for the test name.</value></data>
   <data name="ResolverNetwork"><value>Could not connect or read the response.</value></data>
-  <data name="ResolverUnsupported"><value>No writes. Check the server address, DNS proxy diagnostics and whether encrypted servers are already configured.</value></data>
+  <data name="ResolverUnsupported"><value>No changes made. Check the endpoint, DNS proxy diagnostics, existing servers and filtering profiles.</value></data>
   <data name="ResolverPreflight"><value>The repeated computer check failed. Settings unchanged.</value></data>
   <data name="ResolverRestored"><value>Verified on this computer only. The router did not confirm the new server. Original configuration verified, nothing saved.</value></data>
   <data name="ResolverPrevious"><value>Current DNS proxy servers</value></data>
@@ -448,4 +448,13 @@
   <data name="ReviewProfileUpdate"><value>Review service changes</value></data>
   <data name="TrayOpen"><value>Open</value></data>
   <data name="TrayExit"><value>Exit</value></data>
+  <data name="ManualNetworks"><value>Add IP addresses or networks</value></data>
+  <data name="ImportSources"><value>Import from HAR or DNS log</value></data>
+  <data name="LocalProfile"><value>Custom service</value></data>
+  <data name="CreateService"><value>+ Create service</value></data>
+  <data name="ResolverOnly"><value>Use only encrypted DNS for the system profile</value></data>
+  <data name="ResolverBootstrap"><value>Use an HTTPS URL with an IPv4 address or choose DoT to avoid a bootstrap DNS lookup.</value></data>
+  <data name="ResolverStrictWarning"><value>The system profile will intercept plain DNS requests. Use a server IP address. DNS may stop working if the server fails. Other profiles and apps using their own DoH are outside this setting.</value></data>
+  <data name="BuilderTitle"><value>New service</value></data>
+  <data name="ChooseExit"><value>Choose an interface</value></data>
 </root>

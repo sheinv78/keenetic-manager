@@ -32,7 +32,6 @@ public partial class MainWindow
         RetryRestore.Click += async (_, _) => await ObserveAsync(true);
         StopObservation.Click += (_, _) => StopObserving();
         DnsLogEditor.Collapsed += (_, _) => StopObserving();
-        CustomServiceEditor.Collapsed += (_, _) => StopObserving();
         Closing += async (_, args) =>
         {
             if (observationFinished is not { } finished) return;

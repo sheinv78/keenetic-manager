@@ -140,7 +140,8 @@ public sealed class DnsObservationTests : IDisposable
             Click("ConnectButton");
             while (!window.FindControl<Grid>("RoutesPage")!.IsVisible) await Task.Delay(10, limit.Token);
             Click("ServicesPageButton");
-            window.FindControl<Expander>("CustomServiceEditor")!.IsExpanded = true;
+            window.FindControl<Button>("CreateService")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            window.FindControl<Expander>("ImportSources")!.IsExpanded = true;
             window.FindControl<Expander>("DnsLogEditor")!.IsExpanded = true;
             Click("LoadHosts");
             var hosts = window.FindControl<ComboBox>("ObservationHost")!;

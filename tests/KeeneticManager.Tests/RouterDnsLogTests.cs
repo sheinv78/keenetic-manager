@@ -128,7 +128,8 @@ public sealed class RouterDnsLogTests
             Click("ConnectButton");
             while (!window.FindControl<Grid>("RoutesPage")!.IsVisible) await Task.Delay(10, timeout.Token);
             Click("ServicesPageButton");
-            window.FindControl<Expander>("CustomServiceEditor")!.IsExpanded = true;
+            window.FindControl<Button>("CreateService")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            window.FindControl<Expander>("ImportSources")!.IsExpanded = true;
             window.FindControl<Expander>("DnsLogEditor")!.IsExpanded = true;
             Assert.Equal(0, device.Reads);
             var read = window.FindControl<Button>("ReadRouterDns")!;

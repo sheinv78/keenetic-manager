@@ -191,6 +191,8 @@ public partial class MainWindow
         InvalidateServicePreview();
         CustomName.Text = CustomNetworks.Text = CustomDomains.Text = CatalogSearch.Text = "";
         ServiceExit.SelectedIndex = -1;
+        ShowServiceEditor(false);
+        ImportSources.IsExpanded = ManualNetworks.IsExpanded = false;
         CatalogService.SelectedIndex = -1;
         RefreshServiceNames();
         if (CatalogService.ItemCount > 0) CatalogService.SelectedIndex = 0;

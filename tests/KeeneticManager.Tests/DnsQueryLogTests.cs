@@ -90,7 +90,8 @@ public sealed class DnsQueryLogTests
         try
         {
             Click(window, "ServicesPageButton");
-            window.FindControl<Expander>("CustomServiceEditor")!.IsExpanded = true;
+            window.FindControl<Button>("CreateService")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            window.FindControl<Expander>("ImportSources")!.IsExpanded = true;
             window.FindControl<Expander>("DnsLogEditor")!.IsExpanded = true;
             var domains = window.FindControl<TextBox>("CustomDomains")!;
             domains.Text = "existing.example";

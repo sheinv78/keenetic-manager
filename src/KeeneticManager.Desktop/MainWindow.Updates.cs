@@ -282,6 +282,7 @@ public partial class MainWindow
             ShowPage("services");
             return;
         }
+        ShowServiceEditor(false);
         CatalogService.SelectedItem = difference.Name;
         serviceProfile = update.Source;
         ClearServiceRefresh();

@@ -133,6 +133,13 @@ public class ResolverPlanTests
             Assert.False(stage.IsEnabled);
             Click("ResolverTest");
             Assert.True(stage.IsEnabled);
+            var strict = window.FindControl<CheckBox>("ResolverOnly")!;
+            strict.IsChecked = true;
+            Assert.False(stage.IsEnabled);
+            Click("ResolverTest");
+            Assert.Equal(1, device.Checks);
+            Assert.False(stage.IsEnabled);
+            strict.IsChecked = false;
             field.Text += "/changed";
             Assert.False(stage.IsEnabled);
             field.Text = Doh.Url.AbsoluteUri;
@@ -151,12 +158,84 @@ public class ResolverPlanTests
         finally { window.Close(); File.Delete(path); }
     }
 
+    [Theory]
+    [InlineData("", true)]
+    [InlineData("network", false)]
+    [InlineData("plaintext", false)]
+    [InlineData("reject-intercept", false)]
+    public async Task Strict_mode_checks_interception_and_restores_in_reverse_order(string fault, bool success)
+    {
+        var device = new Device(Dot, fault);
+        using var client = device.Client(Address);
+        var draft = new RouteDraft(Address, Baseline);
+        await client.PrepareResolverAsync(draft, Dot, default, true);
+        Assert.True(draft.SecureDnsOnly && draft.AddDnsIntercept);
+        Assert.Empty(device.Commands);
+        if (success)
+        {
+            var saved = await client.ApplyRoutesAsync(draft, null, default);
+            Assert.Contains("intercept enable", saved);
+            Assert.Equal([Dot.AddCommand, RouteDraft.InterceptCommand, Save], device.Commands);
+        }
+        else
+        {
+            var error = await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(draft, null, default));
+            Assert.Equal(RouterError.ResolverRestored, error.Kind);
+            Assert.Equal(Baseline, device.Running);
+            Assert.Equal(Baseline, device.Saved);
+            Assert.Equal(fault == "plaintext" ? new[] { Dot.AddCommand, Dot.RemoveCommand } :
+                fault == "reject-intercept" ? new[] { Dot.AddCommand, RouteDraft.InterceptCommand, Dot.RemoveCommand }
+                : [Dot.AddCommand, RouteDraft.InterceptCommand, "no " + RouteDraft.InterceptCommand, Dot.RemoveCommand],
+                device.Commands);
+        }
+    }
+
+    [Fact]
+    public async Task Strict_mode_rejects_bootstrap_and_keeps_existing_interception()
+    {
+        var device = new Device(Dot);
+        using var client = device.Client(Address);
+        var draft = new RouteDraft(Address, Baseline.Replace("    route", "    intercept enable\n    route"));
+        await Assert.ThrowsAsync<RouterException>(() => client.PrepareResolverAsync(draft, Doh, default, true));
+        Assert.Equal(0, device.Checks);
+        await client.PrepareResolverAsync(draft, Dot, default, true);
+        Assert.True(draft.SecureDnsOnly);
+        Assert.False(draft.AddDnsIntercept);
+        Assert.Empty(device.Commands);
+    }
+
+    [Theory]
+    [InlineData("dns-proxy filter profile Family")]
+    [InlineData("ip name-server 192.0.2.15")]
+    [InlineData("ipv6 name-server 2001:db8::53")]
+    public async Task Strict_mode_does_not_override_other_dns_policies(string command)
+    {
+        var device = new Device(Dot);
+        using var client = device.Client(Address);
+        var draft = new RouteDraft(Address, Baseline + "\n" + command);
+        await Assert.ThrowsAsync<RouterException>(() => client.PrepareResolverAsync(draft, Dot, default, true));
+        Assert.Empty(device.Commands);
+        Assert.Equal(0, draft.PlanCount);
+    }
+
+    [Fact]
+    public async Task Strict_https_with_ip_confirms_upstream_and_interception()
+    {
+        var resolver = EncryptedResolver.Https("https://192.0.2.8/dns-query");
+        var device = new Device(resolver);
+        using var client = device.Client(Address);
+        var draft = new RouteDraft(Address, Baseline);
+        await client.PrepareResolverAsync(draft, resolver, default, true);
+        await client.ApplyRoutesAsync(draft, null, default);
+        Assert.Equal([resolver.AddCommand, RouteDraft.InterceptCommand, Save], device.Commands);
+    }
+
     private sealed class Device(EncryptedResolver resolver, string fault = "") : HttpMessageHandler
     {
-        private bool installed, queried;
+        private bool installed, queried, intercept;
         public int Checks { get; private set; }
         public string Saved { get; private set; } = Baseline;
-        public string Running => (installed ? Baseline.Replace("\n    route", "\n    " + resolver.Upstream + "\n    route") : Baseline)
+        public string Running => (installed ? Baseline.Replace("\n    route", "\n    " + resolver.Upstream + (intercept ? "\n    intercept enable" : "") + "\n    route") : Baseline)
             + (fault == "stale" || installed && fault == "other-edit" ? "\nforeign" : "");
         public List<string> Commands { get; } = [];
 
@@ -221,6 +300,8 @@ public class ResolverPlanTests
                         Commands.Add(command);
                         if (command == resolver.AddCommand) installed = true;
                         else if (command == resolver.RemoveCommand) installed = false;
+                        else if (command == RouteDraft.InterceptCommand) intercept = fault != "reject-intercept";
+                        else if (command == "no " + RouteDraft.InterceptCommand) intercept = false;
                         else if (command == Save) Saved = Running;
                         else Assert.Fail("Unexpected command.");
                     }

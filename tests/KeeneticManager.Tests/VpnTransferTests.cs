@@ -58,6 +58,7 @@ public class VpnTransferTests
 
     [AvaloniaTheory]
     [InlineData("success", 1)]
+    [InlineData("google-outside-tunnel", 0)]
     [InlineData("lost-before-apply", 1)]
     [InlineData("other-path", 0)]
     [InlineData("equal-path", 0)]
@@ -79,7 +80,8 @@ public class VpnTransferTests
             Click("VpnPageButton");
             window.FindControl<ComboBox>("VpnFrom")!.SelectedIndex = 0;
             window.FindControl<ComboBox>("VpnTo")!.SelectedIndex = 1;
-            window.FindControl<TextBox>("VpnHost")!.Text = "10.0.0.2";
+            Assert.Equal("8.8.8.8", window.FindControl<TextBox>("VpnHost")!.Text);
+            if (scenario != "google-outside-tunnel") window.FindControl<TextBox>("VpnHost")!.Text = "10.0.0.2";
             var stage = window.FindControl<Button>("VpnStage")!;
             while (!stage.IsEnabled) await Task.Delay(10, timeout.Token);
             Click("VpnStage");

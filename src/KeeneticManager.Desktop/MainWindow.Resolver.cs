@@ -14,6 +14,7 @@ public partial class MainWindow
     private void InitializeResolver()
     {
         ResolverPageButton.Click += (_, _) => ShowPage("resolver");
+        ResolverOnly.IsCheckedChanged += (_, _) => ResetResolverCheck();
         ResolverKind.SelectionChanged += (_, _) => ResetResolverCheck();
         foreach (var field in new[] { ResolverUrl, ResolverIp, ResolverPort, ResolverName })
             field.PropertyChanged += (_, args) =>
@@ -43,12 +44,15 @@ public partial class MainWindow
             resolverIssue = null;
             ResolverUrl.Text = ResolverIp.Text = ResolverName.Text = "";
             ResolverPort.Text = "853";
+            ResolverOnly.IsChecked = false;
         }
         ResolverPageButton.Content = T("ResolverTitle");
         ResolverIntro.Text = T("ResolverIntro");
         ResolverPortLabel.Text = T("ResolverPort");
         ResolverNameLabel.Text = T("ResolverName");
-        ResolverWarning.Text = T("ResolverWarning");
+        ResolverOnlyLabel.Text = T("ResolverOnly");
+        ResolverUrl.Watermark = ResolverOnly.IsChecked == true ? "https://1.1.1.1/dns-query" : "https://dns.example/dns-query";
+        ResolverWarning.Text = T(ResolverOnly.IsChecked == true ? "ResolverStrictWarning" : "ResolverWarning");
         ResolverTest.Content = T("ResolverTest");
         ResolverStage.Content = T("ResolverStage");
         ResolverCancel.Content = T("Cancel");
@@ -56,7 +60,7 @@ public partial class MainWindow
         ResolverDot.IsVisible = !ResolverHttps.IsVisible;
         var busy = resolverRead != null;
         ResolverCancel.IsVisible = busy;
-        ResolverKind.IsEnabled = ResolverHttps.IsEnabled = ResolverDot.IsEnabled = ResolverTest.IsEnabled = !busy;
+        ResolverOnly.IsEnabled = ResolverKind.IsEnabled = ResolverHttps.IsEnabled = ResolverDot.IsEnabled = ResolverTest.IsEnabled = !busy;
         var local = connected && !remoteSession && session?.SupportsLocalDnsCheck == true;
         ResolverStage.IsEnabled = !busy && local && CanEditServices && draft?.PlanCount == 0 &&
             resolverResult is { Error: null, Answer: not null };
@@ -79,7 +83,13 @@ public partial class MainWindow
             var resolver = ResolverKind.SelectedIndex == 0
                 ? EncryptedResolver.Https(ResolverUrl.Text ?? "")
                 : EncryptedResolver.Tls(ResolverIp.Text ?? "", ResolverPort.Text ?? "", ResolverName.Text ?? "");
-            var result = stage ? await session!.PrepareResolverAsync(draft!, resolver, request.Token) :
+            bool secureOnly = ResolverOnly.IsChecked == true;
+            if (secureOnly && resolver.Url is { HostNameType: not UriHostNameType.IPv4 })
+            {
+                resolverIssue = "ResolverBootstrap";
+                return;
+            }
+            var result = stage ? await session!.PrepareResolverAsync(draft!, resolver, request.Token, secureOnly) :
                 session != null ? await session.CheckFromComputerAsync(resolver, request.Token) :
                 await resolver.CheckAsync(request.Token);
             if (request.IsCancellationRequested) return;

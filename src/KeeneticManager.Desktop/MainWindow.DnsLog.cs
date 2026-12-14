@@ -39,7 +39,7 @@ public partial class MainWindow
             {
                 CustomDomains.Text = DnsQueryLog.AppendDomains(CustomDomains.Text ?? "", selectedDomains.Order(StringComparer.Ordinal));
                 ClearDnsResults();
-                DnsLogEditor.IsExpanded = false;
+                ImportSources.IsExpanded = DnsLogEditor.IsExpanded = false;
             }
             catch (InvalidDataException)
             {

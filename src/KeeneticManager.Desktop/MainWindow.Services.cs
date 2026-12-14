@@ -113,20 +113,33 @@ public partial class MainWindow
             customMessage = null;
             CustomName.Text = CustomNetworks.Text = CustomDomains.Text = "";
             ClearDnsResults();
-            CustomServiceEditor.IsExpanded = false;
+            ManualNetworks.IsExpanded = ImportSources.IsExpanded = false;
+            ShowServiceEditor(false);
         }
         catch (InvalidDataException) { customMessage = "ProfileInvalid"; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { customMessage = "ProfileStorageError"; }
         RenderServices();
     }
 
+    private void ShowServiceEditor(bool open)
+    {
+        if (!open && CustomServiceEditor.IsVisible)
+        {
+            StopObserving();
+            previewRequest?.Cancel();
+        }
+        CustomServiceEditor.IsVisible = open;
+        ServiceBrowser.IsVisible = !open;
+        ServicesPage.ScrollToHome();
+        if (open) CustomName.Focus();
+    }
+
     private void InitializeServices()
     {
         ServicesPageButton.Click += (_, _) => { RefreshServiceNames(); ShowPage("services"); };
-        CatalogService.ItemTemplate = new FuncDataTemplate<string>((name, _) => new TextBlock
-        {
-            Text = name != null && ServiceProfile.IsCatalogId(name) ? ServiceProfile.DisplayLabel(name) + " · RockBlack" : name
-        });
+        CreateService.Click += (_, _) => ShowServiceEditor(true);
+        BackToServices.Click += (_, _) => ShowServiceEditor(false);
+        RefreshTileTemplate();
         CatalogSearch.TextChanged += (_, _) => FilterServiceNames();
         CatalogService.ItemsSource = CatalogNames;
         CatalogService.SelectedIndex = 0;
@@ -252,28 +265,32 @@ public partial class MainWindow
             ReviewProfileUpdate.IsEnabled = CanCheck && CanRefreshService && refreshSource == null;
         }
         ServicesPageButton.Content = T("Services");
-        CatalogHeading.Text = T("CatalogHeading");
+        CreateService.Content = T("CreateService");
         ServiceExitTitle.Text = T("OutboundInterface");
         CatalogDetails.Text = CatalogInfo;
         CatalogSearch.Watermark = T("CatalogSearchHint");
-        CatalogSearch.IsVisible = catalog != null;
+        CatalogSearch.IsVisible = catalog != null || CatalogService.ItemCount > 4 || !string.IsNullOrEmpty(CatalogSearch.Text);
         CatalogSearch.IsEnabled = CatalogService.IsEnabled = !Observing && serviceRead == null;
         RefreshCatalog.IsEnabled = updateRequest == null && !Observing && serviceRead == null && commentRead == null;
         RefreshCatalog.Content = T(updateRequest != null || serviceRead != null ? "ServiceLoading" : catalog == null ? "GetCatalog" : "RefreshCatalog");
         LoadService.Content = T("LoadService");
         var name = CatalogService.SelectedItem as string;
+        CatalogHeading.Text = name == null ? T("ServiceNotFound") : ServiceProfile.DisplayLabel(name);
         LoadService.IsVisible = name != null && customProfiles.ContainsKey(name);
         LoadService.IsEnabled = !Observing && serviceRead == null && name != null && (CatalogNames.Contains(name) || customProfiles.ContainsKey(name));
         CatalogSummary.Text = name == null ? T("ServiceNotFound") : serviceProfile == null ? T(name != null && !CatalogNames.Contains(name) ? "CustomSourceHint" : "ServiceSourceHint") :
             string.Format(culture, T("ServiceSnapshot"), serviceProfile.Networks.Count, serviceProfile.Fingerprint[..12]) +
             (serviceProfile.IsCatalog ? string.Format(culture, T("DomainCount"), serviceProfile.Domains.Count) : "");
+        ServiceExit.PlaceholderText = T("ChooseExit");
         ShowAllServiceExits.IsEnabled = serviceRead == null;
+        ExitPicker.IsVisible = connected && draft != null && name != null;
         ServiceExit.IsEnabled = serviceRead == null;
         OptimizeServices.Content = T("OptimizeServices");
         OptimizeServices.IsEnabled = CanEditServices && ServiceExit.SelectedItem != null;
         StageService.Content = T("StageService");
         DisableService.Content = T("DisableService");
-        CustomServiceEditor.Header = T("CustomService");
+        BuilderTitle.Text = T("BuilderTitle");
+        BackToServices.Content = T("CustomService");
         CustomServiceHint.Text = T("CustomServiceHint");
         CustomName.Watermark = T("ProfileName");
         CustomNetworks.Watermark = "192.0.2.0/24";
@@ -302,10 +319,30 @@ public partial class MainWindow
         AdoptService.Content = T("AdoptService");
         AdoptService.IsEnabled = CanEditServices && serviceProfile != null;
         ServiceCounts.Text = string.Format(culture, T("ServiceCounts"), configured, planned);
+        DisableService.IsVisible = planned > 0;
         DisableService.IsEnabled = CanEditServices && planned > 0;
+        OptimizeServices.IsVisible = ServiceExit.SelectedItem != null && draft != null;
+        StageService.IsVisible = ExitPicker.IsVisible && serviceProfile != null;
+        CatalogSummary.IsVisible = name != null && (serviceProfile != null || customProfiles.ContainsKey(name));
         StageService.IsEnabled = CanEditServices && serviceProfile != null && ServiceExit.SelectedItem != null;
         RenderServiceRefresh(configured);
         ServiceStatus.Text = serviceMessage == null ? connected ? "" : T("ServiceNeedsRouter") :
             string.Format(culture, T(serviceMessage), conflictingNetwork);
+    }
+
+    private void RefreshTileTemplate()
+    {
+        CatalogService.ItemTemplate = new FuncDataTemplate<string>((name, _) =>
+        {
+            if (name == null) return null;
+            var title = ServiceProfile.DisplayLabel(name);
+            var tile = new StackPanel { Spacing = 2 };
+            tile.Children.Add(new TextBlock { Text = title, FontWeight = Avalonia.Media.FontWeight.SemiBold,
+                TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis });
+            tile.Children.Add(new TextBlock { Text = ServiceProfile.IsCatalogId(name) ? "RockBlack" : T("LocalProfile"),
+                FontSize = 12, Opacity = 0.78 });
+            ToolTip.SetTip(tile, title);
+            return tile;
+        });
     }
 }

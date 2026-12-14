@@ -128,8 +128,8 @@
   <data name="ServicePresent"><value>Маршруты уже настроены или добавлены в план.</value></data>
   <data name="ServiceConflict"><value>Конфликт с маршрутом {0}. Проверьте его в таблице и плане. Добавлено маршрутов: 0.</value></data>
   <data name="CustomSourceHint"><value>Список сетей хранится в локальном профиле. Отключение использует привязки из конфигурации роутера.</value></data>
-  <data name="CustomService"><value>Собрать сервис</value></data>
-  <data name="CustomServiceHint"><value>Введите имя из латинских букв, цифр, дефисов или подчёркиваний. Добавьте домены, IPv4-сети или оба списка.</value></data>
+  <data name="CustomService"><value>← К сервисам</value></data>
+  <data name="CustomServiceHint"><value>Имя сервиса — латинские буквы, цифры, дефис или подчёркивание.</value></data>
   <data name="ProfileName"><value>Имя сервиса</value></data>
   <data name="SaveCustomService"><value>Сохранить профиль</value></data>
   <data name="ProfileStorageError"><value>Не удалось прочитать или сохранить файл профиля.</value></data>
@@ -145,13 +145,13 @@
   <data name="VpnFrom"><value>Старый туннель</value></data>
   <data name="VpnTo"><value>Новый туннель</value></data>
   <data name="VpnManual"><value>Включить также ручные маршруты старого туннеля</value></data>
-  <data name="VpnHost"><value>Контрольный IPv4-адрес за новым туннелем, отвечающий на ping</value></data>
+  <data name="VpnHost"><value>Адрес для ping через новый туннель. По умолчанию Google (8.8.8.8).</value></data>
   <data name="VpnStage"><value>Проверить туннель и подготовить план</value></data>
   <data name="VpnCounts"><value>Маршруты сервисов: {0}. Ручные маршруты: {1}.</value></data>
   <data name="VpnOffline"><value>Подключитесь к роутеру, чтобы выбрать туннели.</value></data>
   <data name="VpnMissing"><value>Для переноса нужны два туннеля WireGuard. Чтобы добавить туннель, нажмите «Импортировать файл WireGuard…».</value></data>
   <data name="VpnProbing"><value>Роутер проверяет контрольный адрес через выбранный интерфейс…</value></data>
-  <data name="VpnNoReply"><value>Контрольный узел не подтвердил доступность. Проверьте адрес и состояние нового туннеля.</value></data>
+  <data name="VpnNoReply"><value>Нет ответа на ping. Возможна блокировка ICMP. Попробуйте другой адрес за туннелем.</value></data>
   <data name="VpnInvalidHost"><value>Укажите удалённый IPv4-адрес из AllowedIPs нового туннеля.</value></data>
   <data name="VpnSelect"><value>Выберите два разных туннеля.</value></data>
   <data name="VpnNoRoutes"><value>Для переноса нет подходящих статических маршрутов.</value></data>
@@ -313,9 +313,9 @@
   <data name="RouterSaved"><value>Профиль сохранён. Для входа нажмите «Подключиться».</value></data>
   <data name="NamedRouterDescription"><value>Для смены адреса или пользователя сохраните профиль заново. Текущее подключение показано слева.</value></data>
   <data name="SaveProfileFirst"><value>Сохраните изменения профиля или выберите ручное подключение.</value></data>
-  <data name="ServiceDomains"><value>Домены по одному на строку, без ссылок и масок</value></data>
+  <data name="ServiceDomains"><value>Домены, по одному в строке</value></data>
   <data name="ServiceNetworks"><value>IPv4-адреса и сети CIDR по одному на строку</value></data>
-  <data name="ResolutionHint"><value>Проверка отправит доменные имена в DNS этого компьютера. Адреса могут меняться и использоваться другими сайтами. Проверьте список перед сохранением. Автоматического обновления нет.</value></data>
+  <data name="ResolutionHint"><value>Проверка отправит домены в DNS компьютера. Адреса могут быть общими с другими сайтами.</value></data>
   <data name="PreviewService"><value>Проверить и показать сети</value></data>
   <data name="CopyServiceInputs"><value>Взять за основу нового сервиса</value></data>
   <data name="InvalidServiceInput"><value>Проверьте имя, домены и IPv4-сети. Укажите хотя бы одну сеть или домен. Допускается до 100 разных доменов.</value></data>
@@ -401,10 +401,10 @@
   <data name="ZonePreflight"><value>Изменились ответы DNS или пути контрольных адресов. Записи не было. Отмените пункт и подготовьте план заново.</value></data>
   <data name="ZoneRestored"><value>Роутер не подтвердил правило или контрольные пути. Исходная конфигурация проверена, сохранения не было.</value></data>
   <data name="ResolverTitle"><value>Защищённый DNS</value></data>
-  <data name="ResolverIntro"><value>Проверка с компьютера отправит запрос записи A для example.org и проверит сертификат сервера. Укажите HTTPS URL без пароля и параметров или IPv4-адрес DoT и имя сервера.</value></data>
+  <data name="ResolverIntro"><value>Укажите сервер без паролей и секретных ссылок. Проверка запросит IPv4 для example.org и проверит сертификат.</value></data>
   <data name="ResolverPort"><value>Порт</value></data>
   <data name="ResolverName"><value>Имя сервера в сертификате (SNI)</value></data>
-  <data name="ResolverWarning"><value>Добавление первого защищённого сервера. Роутер может перестать использовать обычные DNS-серверы. Автоматический резерв не гарантирован. Изоляция всех политик не проверяется. Перед сохранением приложение проверит ответ через DNS-прокси роутера. Адрес сервера попадёт в конфигурацию, не вводите секретные ссылки.</value></data>
+  <data name="ResolverWarning"><value>Перед сохранением проверим ответ через DNS-прокси роутера. После добавления первого защищённого сервера обычные DNS могут стать недоступны.</value></data>
   <data name="ResolverTest"><value>Проверить с компьютера</value></data>
   <data name="ResolverStage"><value>Проверить диагностику и подготовить план</value></data>
   <data name="ResolverChecked"><value>Проверено только с компьютера</value></data>
@@ -418,7 +418,7 @@
   <data name="ResolverMime"><value>Ожидался тип ответа application/dns-message.</value></data>
   <data name="ResolverAnswer"><value>DNS-ответ не содержит корректной записи A для контрольного имени.</value></data>
   <data name="ResolverNetwork"><value>Не удалось подключиться или прочитать ответ.</value></data>
-  <data name="ResolverUnsupported"><value>Записи не было. Проверьте адрес сервера, доступность диагностики DNS-прокси и отсутствие других защищённых серверов.</value></data>
+  <data name="ResolverUnsupported"><value>Изменений нет. Проверьте адрес, диагностику DNS-прокси, другие серверы и профили фильтрации.</value></data>
   <data name="ResolverPreflight"><value>Повторная проверка с компьютера не прошла. Настройки не изменены.</value></data>
   <data name="ResolverRestored"><value>Проверено только с компьютера. Новый сервер не подтверждён роутером. Исходная конфигурация проверена, сохранения не было.</value></data>
   <data name="ResolverPrevious"><value>Текущие серверы DNS-прокси</value></data>
@@ -448,4 +448,13 @@
   <data name="ReviewProfileUpdate"><value>Открыть изменения в сервисе</value></data>
   <data name="TrayOpen"><value>Открыть</value></data>
   <data name="TrayExit"><value>Выйти</value></data>
+  <data name="ManualNetworks"><value>Добавить IP-адреса или сети</value></data>
+  <data name="ImportSources"><value>Импорт из HAR или журнала DNS</value></data>
+  <data name="LocalProfile"><value>Свой сервис</value></data>
+  <data name="CreateService"><value>+ Создать сервис</value></data>
+  <data name="ResolverOnly"><value>Только защищённый DNS для системного профиля</value></data>
+  <data name="ResolverBootstrap"><value>Введите HTTPS-адрес с IPv4 вместо домена или выберите DoT. Так не потребуется предварительный DNS-запрос.</value></data>
+  <data name="ResolverStrictWarning"><value>Системный профиль перехватит обычные DNS-запросы. Нужен IP-адрес сервера. Без ответа DNS может перестать работать. Другие профили и собственный DoH приложений не охватываются.</value></data>
+  <data name="BuilderTitle"><value>Новый сервис</value></data>
+  <data name="ChooseExit"><value>Выберите выход</value></data>
 </root>

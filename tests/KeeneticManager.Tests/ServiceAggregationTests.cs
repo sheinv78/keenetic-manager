@@ -271,7 +271,7 @@ public class ServiceAggregationTests
             Click("ConnectButton");
             while (window.FindControl<ItemsControl>("Routes")!.ItemCount != 2) await Task.Delay(10, timeout.Token);
             Click("ServicesPageButton");
-            window.FindControl<ComboBox>("CatalogService")!.SelectedItem = "First";
+            window.FindControl<ListBox>("CatalogService")!.SelectedItem = "First";
             Click("LoadService");
             while (!window.FindControl<Button>("RefreshServiceDns")!.IsVisible) await Task.Delay(10, timeout.Token);
             Click("RefreshServiceDns");

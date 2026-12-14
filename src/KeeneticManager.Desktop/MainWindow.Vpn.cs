@@ -24,6 +24,7 @@ public partial class MainWindow
         CatalogSearch.Text = "";
         RefreshServiceNames();
         ShowPage("services");
+        ShowServiceEditor(false);
         CatalogService.SelectedItem = name;
         ServiceExit.SelectedItem = tunnel.Name;
     }
@@ -40,7 +41,10 @@ public partial class MainWindow
         };
         VpnTo.SelectionChanged += (_, _) => OnVpnInputChanged();
         VpnManual.IsCheckedChanged += (_, _) => OnVpnInputChanged();
-        VpnHost.TextChanged += (_, _) => OnVpnInputChanged();
+        VpnHost.PropertyChanged += (_, args) =>
+        {
+            if (args.Property == TextBox.TextProperty) OnVpnInputChanged();
+        };
         VpnStage.Click += async (_, _) => await PrepareVpnTransferAsync();
     }
 
@@ -65,7 +69,7 @@ public partial class MainWindow
             vpnMessage = vpnDetail = null;
             VpnFrom.ItemsSource = VpnTo.ItemsSource = draft?.Tunnels;
             VpnManual.IsChecked = false;
-            VpnHost.Text = "";
+            VpnHost.Text = "8.8.8.8";
             updatingVpn = false;
         }
         if (currentPage != "vpn") return;

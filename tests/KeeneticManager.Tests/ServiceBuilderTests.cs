@@ -91,7 +91,7 @@ public class ServiceBuilderTests
         try
         {
             Click(window, "ServicesPageButton");
-            window.FindControl<ComboBox>("CatalogService")!.SelectedItem = "Work";
+            window.FindControl<ListBox>("CatalogService")!.SelectedItem = "Work";
             Click(window, "LoadService");
             await WaitFor(() => window.FindControl<Button>("RefreshServiceDns")!.IsVisible);
             var panel = window.FindControl<StackPanel>("RefreshPanel")!;
@@ -141,7 +141,7 @@ public class ServiceBuilderTests
         try
         {
             Click(window, "ServicesPageButton");
-            window.FindControl<ComboBox>("CatalogService")!.SelectedItem = "Work";
+            window.FindControl<ListBox>("CatalogService")!.SelectedItem = "Work";
             Click(window, "LoadService");
             var refresh = window.FindControl<Button>("RefreshServiceDns")!;
             await WaitFor(() => refresh.IsVisible);
@@ -185,7 +185,13 @@ public class ServiceBuilderTests
         try
         {
             Click(window, "ServicesPageButton");
-            window.FindControl<Expander>("CustomServiceEditor")!.IsExpanded = true;
+            var tiles = window.FindControl<ListBox>("CatalogService")!;
+            Assert.Equal(3, tiles.ItemCount);
+            Click(window, "CreateService");
+            Assert.False(window.FindControl<StackPanel>("ServiceBrowser")!.IsVisible);
+            Assert.True(window.FindControl<StackPanel>("CustomServiceEditor")!.IsVisible);
+            Assert.False(window.FindControl<Expander>("ManualNetworks")!.IsExpanded);
+            Assert.False(window.FindControl<Expander>("ImportSources")!.IsExpanded);
             window.FindControl<TextBox>("CustomName")!.Text = "Work";
             window.FindControl<TextBox>("CustomDomains")!.Text = "example.org";
             var save = window.FindControl<Button>("SaveCustomService")!;
@@ -209,6 +215,8 @@ public class ServiceBuilderTests
             rows.Children.OfType<CheckBox>().Single(box => box.IsEnabled).IsChecked = false;
             Click(window, "SaveCustomService");
             Assert.True(File.Exists(file));
+            Assert.True(window.FindControl<StackPanel>("ServiceBrowser")!.IsVisible);
+            Assert.Equal("Work", tiles.SelectedItem);
             var saved = ServiceProfile.FromSavedProfile("Work", File.ReadAllText(file));
             Assert.Equal("192.0.2.0/24", Assert.Single(saved.Networks).ToString());
             Assert.Equal("192.0.2.8", Assert.Single(Assert.Single(saved.Snapshot!.Answers).Addresses));
@@ -216,7 +224,7 @@ public class ServiceBuilderTests
             window = new MainWindow(path, resolveDomain: (_, _) => throw new Exception("Unexpected query."));
             window.Show();
             Click(window, "ServicesPageButton");
-            window.FindControl<ComboBox>("CatalogService")!.SelectedItem = "Work";
+            window.FindControl<ListBox>("CatalogService")!.SelectedItem = "Work";
             Click(window, "LoadService");
             await WaitFor(() => window.FindControl<TextBlock>("SavedDomains")!.IsVisible);
             Assert.Contains("example.org", window.FindControl<TextBlock>("SavedDomains")!.Text);

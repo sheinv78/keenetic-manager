@@ -68,7 +68,8 @@ public class HarDomainTests
         try
         {
             Click("ServicesPageButton");
-            window.FindControl<Expander>("CustomServiceEditor")!.IsExpanded = true;
+            window.FindControl<Button>("CreateService")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            window.FindControl<Expander>("ImportSources")!.IsExpanded = true;
             var domains = window.FindControl<TextBox>("CustomDomains")!;
             domains.Text = "existing.example";
             using var input = new MemoryStream(Encoding.UTF8.GetBytes(Sample));

@@ -16,6 +16,7 @@ public sealed partial class RouterClient
         try
         {
             var resolver = draft.Resolver;
+            bool intercept = draft.AddDnsIntercept;
             var zone = draft.Zone;
             var rebuild = draft.Rebuild;
             var cleanup = draft.Cleanup;
@@ -95,7 +96,7 @@ public sealed partial class RouterClient
             {
                 deadline.CancelAfter(Timeout.InfiniteTimeSpan);
                 deadline.Token.ThrowIfCancellationRequested();
-                await InstallResolverAsync(resolver, draft.PreviousResolvers, expected, executing, token);
+                await InstallResolverAsync(resolver, draft.PreviousResolvers, expected, intercept, executing, token);
             }
             if (zone != null)
             {
@@ -158,7 +159,7 @@ public sealed partial class RouterClient
                     throw Changed();
             }
             deadline.CancelAfter(timeout);
-            bool MatchesResult(string config) => resolver != null ? ResolverInstalled(resolver, config, expected) :
+            bool MatchesResult(string config) => resolver != null ? ResolverInstalled(resolver, config, expected, intercept) :
                 zone != null ? ZoneState(zone, config, expected) == 2 :
                 draft.Import is { } wg
                 ? wg.VerifyAndRemoveInterface(config) is { } rest && expected.Matches(rest) : expected.Matches(config);

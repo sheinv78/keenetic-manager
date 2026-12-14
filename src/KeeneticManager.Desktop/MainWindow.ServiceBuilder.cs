@@ -22,6 +22,12 @@ public partial class MainWindow
             {
                 if (args.Property == TextBox.TextProperty) InvalidateServicePreview();
             };
+        ImportSources.Collapsed += (_, _) => StopObserving();
+        CustomNetworks.PropertyChanged += (_, args) =>
+        {
+            if (args.Property == TextBox.TextProperty && !string.IsNullOrWhiteSpace(CustomNetworks.Text))
+                ManualNetworks.IsExpanded = true;
+        };
         InitializeDnsLog();
         PreviewService.Click += async (_, _) => await PreviewServiceAsync();
         CancelPreview.Click += (_, _) => previewRequest?.Cancel();
@@ -32,8 +38,7 @@ public partial class MainWindow
             CustomName.Text = "";
             CustomNetworks.Text = snapshot.Networks;
             CustomDomains.Text = string.Join('\n', serviceProfile.Domains);
-            CustomServiceEditor.IsExpanded = true;
-            CustomName.Focus();
+            ShowServiceEditor(true);
         };
     }
 
@@ -140,10 +145,15 @@ public partial class MainWindow
     private void UpdateBuilderButtons()
     {
         var busy = previewRequest != null;
+        bool domains = !string.IsNullOrWhiteSpace(CustomDomains.Text);
+        bool manual = !string.IsNullOrWhiteSpace(CustomNetworks.Text);
+        ResolutionHint.IsVisible = domains;
+        PreviewService.IsVisible = (domains || !manual) && previewProfile == null && !busy;
+        SaveCustomService.IsVisible = !busy && (domains ? previewSnapshot != null : manual);
         CancelPreview.IsVisible = busy;
-        PreviewService.IsEnabled = !busy && !Observing;
+        PreviewService.IsEnabled = domains && !busy && !Observing;
         SaveCustomService.IsEnabled = !Observing && !busy && serviceRead == null &&
-            (string.IsNullOrWhiteSpace(CustomDomains.Text) || previewProfile != null);
+            (domains ? previewProfile != null : manual);
         PreviewSummary.Text = busy ? T("ResolvingDomains") : previewSnapshot == null ? "" :
             previewProfile == null ? T("IncompleteDns") :
             string.Format(culture, T("PreviewCount"), previewProfile.Domains.Count, previewProfile.Networks.Count);
@@ -153,6 +163,8 @@ public partial class MainWindow
     {
         if (previewSnapshot != null && previewLanguage != culture.Name) BuildPreviewRows();
         RenderDnsLog();
+        ManualNetworks.Header = T("ManualNetworks");
+        ImportSources.Header = T("ImportSources");
         CustomDomainsLabel.Text = T("ServiceDomains");
         CustomNetworksLabel.Text = T("ServiceNetworks");
         ResolutionHint.Text = T("ResolutionHint");
