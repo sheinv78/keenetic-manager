@@ -57,6 +57,7 @@ public partial class MainWindow
             routingIndex = null;
             coverage.Clear();
             servicePaths.Clear();
+            localProfiles.Clear();
             CoverageFilter.SelectedIndex = 0;
             RefreshTileTemplate();
         }
@@ -81,6 +82,7 @@ public partial class MainWindow
                 var routes = index ?? new ServiceRoutingIndex(snapshot);
                 var results = new Dictionary<string, Core.Router.ServiceCoverage>();
                 var paths = new Dictionary<string, ServicePaths>();
+                var local = new Dictionary<string, ServiceProfile>();
                 var table = active != null ? new ServicePathIndex(active) :
                     file ? new ServicePathIndex(snapshot.Routes.Select(r => new ActiveRoute(r.Network,
                         r.Fields.Options is "" or "auto" ? r.Fields.Exit : "", "", null))) : null;
@@ -100,6 +102,7 @@ public partial class MainWindow
                     try
                     {
                         var profile = ServiceProfile.FromSavedProfile(name, LocalTextFile.Read(path));
+                        local[name] = profile;
                         Measure(profile);
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
@@ -113,10 +116,10 @@ public partial class MainWindow
                     if (!profiles.ContainsKey(owner) && !files.ContainsKey(owner))
                         Measure(routes.AssignedProfile(owner));
                 }
-                return (routes, results, paths);
+                return (routes, results, paths, local);
             }, request.Token);
             if (request.IsCancellationRequested || snapshot != ServiceReport) return;
-            (routingIndex, coverage, servicePaths) = result;
+            (routingIndex, coverage, servicePaths, localProfiles) = result;
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { return; }
         finally
@@ -176,6 +179,22 @@ public partial class MainWindow
         FilterAutomatic.Content = T("RouteAutomatic");
         FilterMixed.Content = T("PathMixed");
         FilterUnknown.Content = T("PathUnknown");
+        RenderPathLists(name);
+        RenderComparisonInputs();
+    }
+
+    private void RenderComparisonInputs()
+    {
+        var name = ComparisonService.SelectedItem as string;
+        var profile = ComparisonProfile;
+        RenderCoverage();
+        CatalogSummary.IsVisible = profile != null;
+        CatalogSummary.Text = profile == null ? "" :
+            string.Format(culture, T("ServiceSnapshot"), profile.Networks.Count, profile.Fingerprint[..12]) +
+            (profile.Domains.Count > 0 && profile.IsCatalog ? string.Format(culture, T("DomainCount"), profile.Domains.Count) : "");
+        ExitPicker.IsVisible = name != null && (profile != null || boundServices.Contains(name)) &&
+            (connected && draft != null || fileCommentPlan != null);
+        RenderProfileComparison();
         CoverageDetails.IsVisible = name != null;
         CoverageDetails.Text = name == null ? "" : coverageReport == null ? T("CoverageNoSnapshot") :
             coverageRead != null ? T("ServiceLoading") : CoverageSummary(name);

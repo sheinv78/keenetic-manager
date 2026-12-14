@@ -75,7 +75,7 @@ public partial class MainWindow
         CancelServiceRefresh.Content = T("Cancel");
         RefreshPanel.IsVisible = refreshedAnswers != null;
         if (refreshSource == null || refreshedAnswers == null) return;
-        ServiceDetails.IsExpanded = true;
+        CustomServiceDetails.IsExpanded = true;
         SaveServiceRefresh.Content = T("SaveServiceRefresh");
         DiscardServiceRefresh.Content = T("Cancel");
         if (refreshLanguage != culture.Name)

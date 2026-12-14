@@ -273,9 +273,36 @@
                   <TextBlock Name="ServiceStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
                   <Expander Name="ServiceDetails" HorizontalAlignment="Stretch">
                     <StackPanel Spacing="8">
-                      <TextBlock Name="CoverageDetails" TextWrapping="Wrap" IsVisible="False"/>
+                      <StackPanel Name="ServiceNetworkLists" Spacing="6" IsVisible="False">
+                        <StackPanel.DataTemplates>
+                          <DataTemplate DataType="{x:Type desktop:ServiceNetworkRow}">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                              <SelectableTextBlock Text="{Binding Network}"/>
+                              <TextBlock Grid.Column="1" Text="{Binding Exit}" ToolTip.Tip="{Binding Exit}"
+                                         TextTrimming="CharacterEllipsis" TextAlignment="Right" Foreground="#52666B"/>
+                            </Grid>
+                          </DataTemplate>
+                        </StackPanel.DataTemplates>
+                        <StackPanel.Styles>
+                          <Style Selector="ListBoxItem">
+                            <Setter Property="Padding" Value="6,3"/>
+                            <Setter Property="MinHeight" Value="26"/>
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                          </Style>
+                        </StackPanel.Styles>
+                        <TextBlock Name="TunnelNetworksTitle" FontWeight="SemiBold" Foreground="#00664C"/>
+                        <ListBox Name="TunnelNetworks" MaxHeight="150" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+                        <TextBlock Name="TunnelNetworksEmpty" Foreground="#52666B"/>
+                        <TextBlock Name="DirectNetworksTitle" FontWeight="SemiBold" Foreground="#285C9A"/>
+                        <ListBox Name="DirectNetworks" MaxHeight="150" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+                        <TextBlock Name="DirectNetworksEmpty" Foreground="#52666B"/>
+                      </StackPanel>
+                      <TextBlock Name="ServiceNetworksStatus" TextWrapping="Wrap" Foreground="#52666B"/>
+                    </StackPanel>
+                  </Expander>
+                  <Expander Name="CustomServiceDetails" HorizontalAlignment="Stretch" IsVisible="{Binding IsVisible, ElementName=LoadService}">
+                    <StackPanel Spacing="8">
                       <Button Name="LoadService"/>
-                      <TextBlock Name="CatalogSummary" TextWrapping="Wrap" Foreground="#52666B" FontSize="12"/>
                       <ScrollViewer MaxHeight="150" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding IsVisible, ElementName=SavedDomains}">
                         <TextBlock Name="SavedDomains" TextWrapping="Wrap" Foreground="#52666B"/>
                       </ScrollViewer>
@@ -296,70 +323,6 @@
                           <Button Name="DiscardServiceRefresh"/>
                         </WrapPanel>
                       </StackPanel>
-                      <Button Name="CompareCoverage" IsVisible="False"/>
-                      <StackPanel Name="CoveragePanel" Spacing="6" IsVisible="False">
-                        <StackPanel.DataTemplates>
-                          <DataTemplate DataType="{x:Type core:CoverageRule}">
-                            <Expander HorizontalAlignment="Stretch">
-                              <Expander.Header>
-                                <TextBlock><Run Text="{Binding Network}"/> · <Run Text="{Binding Parameters}"/></TextBlock>
-                              </Expander.Header>
-                              <ListBox ItemsSource="{Binding Sources}" MaxHeight="160">
-                                <ListBox.ItemTemplate>
-                                  <DataTemplate DataType="{x:Type core:CoverageSource}">
-                                    <TextBlock>#<Run Text="{Binding Line}"/> · <Run Text="{Binding Network}"/>  <Run Text="{Binding Owners}"/></TextBlock>
-                                  </DataTemplate>
-                                </ListBox.ItemTemplate>
-                              </ListBox>
-                            </Expander>
-                          </DataTemplate>
-                        </StackPanel.DataTemplates>
-                        <TextBlock Name="CoverageHint" TextWrapping="Wrap"/>
-                        <TextBlock Name="CoverageBeforeTitle" FontWeight="SemiBold"/>
-                        <ListBox Name="CoverageBefore" MaxHeight="220"/>
-                        <TextBlock Name="CoverageAfterTitle" FontWeight="SemiBold"/>
-                        <ListBox Name="CoverageAfter" MaxHeight="220"/>
-                      </StackPanel>
-                      <Expander Name="ComparisonEditor" HorizontalAlignment="Stretch">
-                        <StackPanel Spacing="6">
-                          <TextBlock Name="ServiceExitTitle" IsVisible="{Binding IsVisible, ElementName=ExitPicker}" FontWeight="SemiBold" Margin="0,4,0,0"/>
-                          <StackPanel Name="ExitPicker" Spacing="4">
-                            <ComboBox Name="ServiceExit" MinWidth="155" HorizontalAlignment="Stretch"/>
-                            <CheckBox Name="ShowAllServiceExits"/>
-                          </StackPanel>
-                          <TextBlock Name="ComparisonHint" TextWrapping="Wrap"/>
-                          <Button Name="AddComparisonProfile"/>
-                          <ListBox Name="ComparisonProfiles" MaxHeight="140">
-                            <ListBox.ItemTemplate><DataTemplate DataType="{x:Type core:AssignedProfile}">
-                              <TextBlock><Run Text="{Binding Name}"/> → <Run Text="{Binding Exit}"/></TextBlock>
-                            </DataTemplate></ListBox.ItemTemplate>
-                          </ListBox>
-                          <WrapPanel><Button Name="RemoveComparisonProfile" Margin="0,0,8,4"/><Button Name="RunProfileComparison"/></WrapPanel>
-                          <ListBox Name="ComparisonResults" MaxHeight="280" SelectionMode="Multiple,Toggle">
-                            <ListBox.Styles>
-                              <Style Selector="ListBoxItem"><Setter Property="IsEnabled" Value="{Binding Selectable}"/></Style>
-                            </ListBox.Styles>
-                            <ListBox.ItemTemplate><DataTemplate DataType="{x:Type desktop:ComparisonRangeRow}">
-                              <TextBlock Text="{Binding Description}" TextWrapping="Wrap"/>
-                            </DataTemplate></ListBox.ItemTemplate>
-                          </ListBox>
-                          <Button Name="StageComparisonRanges"/>
-                          <TextBlock Name="DroppedRangesHeading" FontWeight="SemiBold" TextWrapping="Wrap" IsVisible="False"/>
-                          <ListBox Name="DroppedRangesList" MaxHeight="220" IsVisible="False" SelectionMode="Multiple,Toggle">
-                            <ListBox.Styles>
-                              <Style Selector="ListBoxItem"><Setter Property="IsEnabled" Value="{Binding CanSelect}"/></Style>
-                            </ListBox.Styles>
-                            <ListBox.ItemTemplate><DataTemplate DataType="{x:Type desktop:DroppedBindingRow}">
-                              <TextBlock Text="{Binding Description}" TextWrapping="Wrap"/>
-                            </DataTemplate></ListBox.ItemTemplate>
-                          </ListBox>
-                          <Button Name="PreviewSplit" IsVisible="False"/>
-                          <ListBox Name="SplitResults" MaxHeight="240" IsVisible="False"/>
-                          <Button Name="StageSplit" IsVisible="False"/>
-                          <Button Name="StageDroppedBindings" IsVisible="False"/>
-                          <TextBlock Name="ComparisonStageMessage" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-                        </StackPanel>
-                      </Expander>
                     </StackPanel>
                   </Expander>
                 </StackPanel>
@@ -484,6 +447,73 @@
               <Button Name="ReviewProfileUpdate"/>
             </StackPanel>
           </Border>
+          <Expander Name="ComparisonEditor" HorizontalAlignment="Stretch">
+            <StackPanel Spacing="6">
+              <ComboBox Name="ComparisonService" HorizontalAlignment="Stretch"/>
+              <TextBlock Name="CoverageDetails" TextWrapping="Wrap" IsVisible="False"/>
+              <TextBlock Name="CatalogSummary" TextWrapping="Wrap" Foreground="#52666B" FontSize="12"/>
+              <Button Name="CompareCoverage" IsVisible="False"/>
+              <StackPanel Name="CoveragePanel" Spacing="6" IsVisible="False">
+                <StackPanel.DataTemplates>
+                  <DataTemplate DataType="{x:Type core:CoverageRule}">
+                    <Expander HorizontalAlignment="Stretch">
+                      <Expander.Header>
+                        <TextBlock><Run Text="{Binding Network}"/> · <Run Text="{Binding Parameters}"/></TextBlock>
+                      </Expander.Header>
+                      <ListBox ItemsSource="{Binding Sources}" MaxHeight="160">
+                        <ListBox.ItemTemplate>
+                          <DataTemplate DataType="{x:Type core:CoverageSource}">
+                            <TextBlock>#<Run Text="{Binding Line}"/> · <Run Text="{Binding Network}"/>  <Run Text="{Binding Owners}"/></TextBlock>
+                          </DataTemplate>
+                        </ListBox.ItemTemplate>
+                      </ListBox>
+                    </Expander>
+                  </DataTemplate>
+                </StackPanel.DataTemplates>
+                <TextBlock Name="CoverageHint" TextWrapping="Wrap"/>
+                <TextBlock Name="CoverageBeforeTitle" FontWeight="SemiBold"/>
+                <ListBox Name="CoverageBefore" MaxHeight="220"/>
+                <TextBlock Name="CoverageAfterTitle" FontWeight="SemiBold"/>
+                <ListBox Name="CoverageAfter" MaxHeight="220"/>
+              </StackPanel>
+              <TextBlock Name="ServiceExitTitle" IsVisible="{Binding IsVisible, ElementName=ExitPicker}" FontWeight="SemiBold" Margin="0,4,0,0"/>
+              <StackPanel Name="ExitPicker" Spacing="4">
+                <ComboBox Name="ServiceExit" MinWidth="155" HorizontalAlignment="Stretch"/>
+                <CheckBox Name="ShowAllServiceExits"/>
+              </StackPanel>
+              <TextBlock Name="ComparisonHint" TextWrapping="Wrap"/>
+              <Button Name="AddComparisonProfile"/>
+              <ListBox Name="ComparisonProfiles" MaxHeight="140">
+                <ListBox.ItemTemplate><DataTemplate DataType="{x:Type core:AssignedProfile}">
+                  <TextBlock><Run Text="{Binding Name}"/> → <Run Text="{Binding Exit}"/></TextBlock>
+                </DataTemplate></ListBox.ItemTemplate>
+              </ListBox>
+              <WrapPanel><Button Name="RemoveComparisonProfile" Margin="0,0,8,4"/><Button Name="RunProfileComparison"/></WrapPanel>
+              <ListBox Name="ComparisonResults" MaxHeight="280" SelectionMode="Multiple,Toggle">
+                <ListBox.Styles>
+                  <Style Selector="ListBoxItem"><Setter Property="IsEnabled" Value="{Binding Selectable}"/></Style>
+                </ListBox.Styles>
+                <ListBox.ItemTemplate><DataTemplate DataType="{x:Type desktop:ComparisonRangeRow}">
+                  <TextBlock Text="{Binding Description}" TextWrapping="Wrap"/>
+                </DataTemplate></ListBox.ItemTemplate>
+              </ListBox>
+              <Button Name="StageComparisonRanges"/>
+              <TextBlock Name="DroppedRangesHeading" FontWeight="SemiBold" TextWrapping="Wrap" IsVisible="False"/>
+              <ListBox Name="DroppedRangesList" MaxHeight="220" IsVisible="False" SelectionMode="Multiple,Toggle">
+                <ListBox.Styles>
+                  <Style Selector="ListBoxItem"><Setter Property="IsEnabled" Value="{Binding CanSelect}"/></Style>
+                </ListBox.Styles>
+                <ListBox.ItemTemplate><DataTemplate DataType="{x:Type desktop:DroppedBindingRow}">
+                  <TextBlock Text="{Binding Description}" TextWrapping="Wrap"/>
+                </DataTemplate></ListBox.ItemTemplate>
+              </ListBox>
+              <Button Name="PreviewSplit" IsVisible="False"/>
+              <ListBox Name="SplitResults" MaxHeight="240" IsVisible="False"/>
+              <Button Name="StageSplit" IsVisible="False"/>
+              <Button Name="StageDroppedBindings" IsVisible="False"/>
+              <TextBlock Name="ComparisonStageMessage" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+            </StackPanel>
+          </Expander>
         </StackPanel>
       </ScrollViewer>
       <ScrollViewer Grid.Row="1" Name="ResolverPage" IsVisible="False" HorizontalScrollBarVisibility="Disabled">

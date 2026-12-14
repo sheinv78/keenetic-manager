@@ -174,6 +174,9 @@
   <data name="NoServiceTunnel"><value>No tunnel found</value></data>
   <data name="NoServiceProvider"><value>No provider connection found</value></data>
   <data name="ServiceIncomplete"><value>Some routes in the configuration were not recognized. Switching this service is unavailable.</value></data>
+  <data name="CustomServiceDetails"><value>Addresses and domains</value></data>
+  <data name="NoServiceNetworks"><value>No routes</value></data>
+  <data name="ServiceNetworksUnknown"><value>Addresses with an unknown path are excluded from both lists.</value></data>
   <data name="ServiceDetails"><value>Details</value></data>
   <data name="ServicePlanDetails"><value>View changes</value></data>
   <data name="ServiceChangedAddresses"><value>IPv4 addresses changing exit · {0:N0}</value></data>
@@ -293,8 +296,8 @@
   <data name="CoverageHint"><value>Computed from saved IPv4 routes in the global table. Expand a network for source lines and owners. The scenario excludes the selected service across all exits from simple KM rules. Manual routes, routes with metrics and repeated prefixes are retained.</value></data>
   <data name="CoverageBefore"><value>Coverage with all services · rules: {0}</value></data>
   <data name="CoverageAfter"><value>Coverage without {0} · rules: {1}</value></data>
-  <data name="ProfileComparison"><value>Compare profiles with snapshot</value></data>
-  <data name="ProfileComparisonHint"><value>Load a profile, select its exit and add the assignment. Repeat for other profiles. The comparison covers their IPv4 ranges in the global static table and shows the requested exits and source lines.</value></data>
+  <data name="ProfileComparison"><value>Compare service routes</value></data>
+  <data name="ProfileComparisonHint"><value>Select a service and an exit, then add the assignment. You can compare multiple services with configured routes.</value></data>
   <data name="AssignForComparison"><value>Add or update assignment</value></data>
   <data name="RemoveFromComparison"><value>Remove selected profile</value></data>
   <data name="RunProfileComparison"><value>Compare with snapshot</value></data>

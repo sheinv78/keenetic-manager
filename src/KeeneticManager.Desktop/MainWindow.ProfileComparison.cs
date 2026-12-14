@@ -1,3 +1,5 @@
+using Avalonia.Controls;
+using Avalonia.Controls.Templates;
 using KeeneticManager.Core;
 using KeeneticManager.Core.Router;
 
@@ -25,8 +27,22 @@ public partial class MainWindow
     private PartialRoutePreview? partialPreview;
     private bool calculatingSplit;
 
+    private Dictionary<string, ServiceProfile> localProfiles = [];
+    private ServiceProfile? ComparisonProfile
+    {
+        get
+        {
+            if (ComparisonService.SelectedItem is not string name) return null;
+            if (serviceProfile?.Name == name) return serviceProfile;
+            return catalogProfiles.GetValueOrDefault(name) ?? localProfiles.GetValueOrDefault(name);
+        }
+    }
+
     private void InitializeProfileComparison()
     {
+        ComparisonService.ItemTemplate = new FuncDataTemplate<string>((name, _) =>
+            name == null ? null : new TextBlock { Text = ServiceProfile.DisplayLabel(name) });
+        ComparisonService.SelectionChanged += (_, _) => RenderComparisonInputs();
         ComparisonResults.SelectionChanged += (_, _) => UpdateComparisonAction();
         DroppedRangesList.SelectionChanged += (_, _) =>
         {
@@ -65,8 +81,8 @@ public partial class MainWindow
         StageComparisonRanges.Click += (_, _) => StageComparisonSelection();
         AddComparisonProfile.Click += (_, _) =>
         {
-            if (serviceProfile == null || ServiceExit.SelectedItem is not string exit || report == null) return;
-            assignments[serviceProfile.Name] = new(serviceProfile, exit);
+            if (ComparisonProfile is not { } profile || ServiceExit.SelectedItem is not string exit || report == null) return;
+            assignments[profile.Name] = new(profile, exit);
             UpdateComparisonSelection();
         };
         RemoveComparisonProfile.Click += (_, _) =>
@@ -225,11 +241,12 @@ public partial class MainWindow
 
     private void RenderProfileComparison()
     {
-        ComparisonEditor.IsVisible = ServiceReport != null && (serviceProfile != null || assignments.Count > 0);
+        ComparisonEditor.IsVisible = ServiceReport != null &&
+            (catalogProfiles.Count > 0 || customProfiles.Count > 0 || boundServices.Count > 0 || assignments.Count > 0);
         ComparisonEditor.Header = T("ProfileComparison");
         ComparisonHint.Text = T("ProfileComparisonHint");
         AddComparisonProfile.Content = T("AssignForComparison");
-        AddComparisonProfile.IsEnabled = serviceProfile != null && ServiceExit.SelectedItem != null && serviceRead == null;
+        AddComparisonProfile.IsEnabled = ComparisonProfile != null && ServiceExit.SelectedItem != null && serviceRead == null;
         RemoveComparisonProfile.Content = T("RemoveFromComparison");
         RemoveComparisonProfile.IsEnabled = ComparisonProfiles.SelectedItem is AssignedProfile;
         RunProfileComparison.Content = T(comparingProfiles ? "CoverageWorking" : "RunProfileComparison");

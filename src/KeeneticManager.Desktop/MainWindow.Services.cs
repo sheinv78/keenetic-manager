@@ -63,7 +63,7 @@ public partial class MainWindow
 
     internal async Task CompareCoverageAsync()
     {
-        if (calculatingCoverage || ServiceReport is not { } snapshot || CatalogService.SelectedItem is not string name ||
+        if (calculatingCoverage || ServiceReport is not { } snapshot || ComparisonService.SelectedItem is not string name ||
             !coverageOwners.Contains(name)) return;
         calculatingCoverage = true;
         RenderCoverage();
@@ -71,7 +71,7 @@ public partial class MainWindow
         {
             var result = await Task.Run(() => (snapshot, name, Core.ServiceCoverage.Calculate(snapshot),
                 Core.ServiceCoverage.Calculate(snapshot, name)));
-            if (ReferenceEquals(snapshot, ServiceReport) && Equals(CatalogService.SelectedItem, name)) coveragePreview = result;
+            if (ReferenceEquals(snapshot, ServiceReport) && Equals(ComparisonService.SelectedItem, name)) coveragePreview = result;
         }
         finally
         {
@@ -82,7 +82,7 @@ public partial class MainWindow
 
     private void RenderCoverage()
     {
-        var name = CatalogService.SelectedItem as string;
+        var name = ComparisonService.SelectedItem as string;
         CompareCoverage.IsVisible = name != null && coverageOwners.Contains(name);
         CompareCoverage.IsEnabled = !calculatingCoverage;
         CompareCoverage.Content = T(calculatingCoverage ? "CoverageWorking" : "CompareServiceCoverage");
@@ -121,6 +121,13 @@ public partial class MainWindow
                     customProfiles.TryAdd(Path.GetFileNameWithoutExtension(path)[8..], path);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { customMessage = "ProfileStorageError"; }
+        var selected = ComparisonService.SelectedItem;
+        var names = AllServiceNames.ToArray();
+        if (!ComparisonService.Items.Cast<string>().SequenceEqual(names))
+        {
+            ComparisonService.ItemsSource = names;
+            ComparisonService.SelectedItem = selected is string name && names.Contains(name) ? name : names.FirstOrDefault();
+        }
         RefreshCoverage();
         FilterServiceNames();
     }
@@ -232,10 +239,16 @@ public partial class MainWindow
         CatalogSearch.TextChanged += (_, _) => FilterServiceNames();
         CatalogService.ItemsSource = CatalogNames;
         CatalogService.SelectedIndex = 0;
+        ServiceDetails.PropertyChanged += (_, args) =>
+        {
+            if (args.Property == Expander.IsExpandedProperty) RenderPathLists(CatalogService.SelectedItem as string);
+        };
         CatalogService.SelectionChanged += (_, _) =>
         {
             ServiceDetailsScroll.ScrollToHome();
-            ServiceDetails.IsExpanded = false;
+            ServiceDetails.IsExpanded = CustomServiceDetails.IsExpanded = false;
+            if (currentPage == "services" && CatalogService.SelectedItem is string selected)
+                ComparisonService.SelectedItem = selected;
             serviceProfile = CatalogService.SelectedItem is string key ? catalogProfiles.GetValueOrDefault(key) : null;
             serviceMessage = null;
             RenderServices();
@@ -387,7 +400,6 @@ public partial class MainWindow
     private void RenderServices()
     {
         if (!ReferenceEquals(ServiceReport, serviceReport)) RefreshServiceNames();
-        RenderCoverage();
         if (currentPage == "services" && coverageReport != ServiceReport) RefreshCoverage();
         if (updatesInitialized)
         {
@@ -412,16 +424,11 @@ public partial class MainWindow
         CatalogHeading.Text = name == null ? T("ServiceNotFound") : ServiceProfile.DisplayLabel(name);
         LoadService.IsVisible = name != null && customProfiles.ContainsKey(name);
         LoadService.IsEnabled = !Observing && serviceRead == null && LoadService.IsVisible;
-        CatalogSummary.Text = serviceProfile == null ? T("CustomSourceHint") :
-            string.Format(culture, T("ServiceSnapshot"), serviceProfile.Networks.Count, serviceProfile.Fingerprint[..12]) +
-            (serviceProfile.Domains.Count > 0 && serviceProfile.IsCatalog ? string.Format(culture, T("DomainCount"), serviceProfile.Domains.Count) : "");
         ServiceExit.PlaceholderText = T("ChooseExit");
         ShowAllServiceExits.IsEnabled = serviceRead == null;
         if (fileCommentPlan != null) ServiceExit.ItemsSource = fileComparisonExits;
-        ExitPicker.IsVisible = name != null && (serviceProfile != null || boundServices.Contains(name)) &&
-            (connected && draft != null || fileCommentPlan != null);
         ShowAllServiceExits.IsVisible = draft != null;
-        RenderProfileComparison();
+        CustomServiceDetails.Header = T("CustomServiceDetails");
         ServiceExit.IsEnabled = serviceRead == null;
         ServiceDetails.Header = T("ServiceDetails");
         ServiceDetails.IsVisible = name != null;
@@ -444,7 +451,6 @@ public partial class MainWindow
         SaveCustomService.Content = T("SaveCustomService");
         RenderServiceBuilder();
         CustomStatus.Text = customMessage == null ? "" : T(customMessage);
-        CatalogSummary.IsVisible = name != null && (serviceProfile != null || customProfiles.ContainsKey(name));
         ServiceStatus.Text = serviceMessage != null ? string.Format(culture, T(serviceMessage), conflictingNetwork) :
             !connected ? T("ServiceNeedsRouter") : draft?.PlanCount > 0 && PendingServices.Count == 0 ? T("ServicePendingPlan") :
             name != null && !ServiceActions.IsVisible && ServiceProfile.IsCatalogId(name) ? T("CatalogCoverageHint") : "";

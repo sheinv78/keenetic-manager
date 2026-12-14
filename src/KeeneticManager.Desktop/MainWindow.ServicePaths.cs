@@ -3,6 +3,8 @@ using KeeneticManager.Core.Router;
 
 namespace KeeneticManager.Desktop;
 
+public sealed record ServiceNetworkRow(string Network, string Exit);
+
 public partial class MainWindow
 {
     private Dictionary<string, ServicePaths> servicePaths = [];
@@ -15,18 +17,75 @@ public partial class MainWindow
             Direct == 0 ? RoutingMode.Tunnel : Vpn == 0 ? RoutingMode.Direct : RoutingMode.Mixed;
     }
 
+    private RoutingMode ExitMode(string exit)
+    {
+        if (RouteDraft.IsTunnelInterface(exit)) return RoutingMode.Tunnel;
+        if ((draft ?? fileCommentPlan)?.ServiceProviders.Contains(exit) == true ||
+            RouteDraft.IsDialUpInterface(exit) || exit == "ISP") return RoutingMode.Direct;
+        return RoutingMode.Unknown;
+    }
+
     private PathShares PathFor(string name)
     {
         if (!servicePaths.TryGetValue(name, out var paths)) return default;
         ulong vpn = 0, direct = 0;
         foreach (var (exit, count) in paths.ByExit)
         {
-            if (RouteDraft.IsTunnelInterface(exit)) vpn += count;
-            else if ((draft ?? fileCommentPlan)?.ServiceProviders.Contains(exit) == true ||
-                RouteDraft.IsDialUpInterface(exit) || exit == "ISP") direct += count;
+            switch (ExitMode(exit))
+            {
+                case RoutingMode.Tunnel: vpn += count; break;
+                case RoutingMode.Direct: direct += count; break;
+            }
         }
         // An unrecognised exit or a local interface is not proof of a direct Internet connection.
         return new(vpn, direct, paths.Total - vpn - direct);
+    }
+
+    private ServicePaths? displayedPaths;
+
+    private void RenderPathLists(string? name)
+    {
+        var loading = ReadingPaths || coverageRead != null;
+        if (!ServiceDetails.IsExpanded || loading || name == null || coverageReport == null ||
+            !servicePaths.TryGetValue(name, out var paths))
+        {
+            displayedPaths = null;
+            TunnelNetworks.ItemsSource = DirectNetworks.ItemsSource = null;
+            ServiceNetworkLists.IsVisible = false;
+            ServiceNetworksStatus.IsVisible = true;
+            ServiceNetworksStatus.Text = T(loading ? "ServiceLoading" : coverageReport == null ? "CoverageNoSnapshot" :
+                connected && activeError != null ? activeError : "PathUnknown");
+            return;
+        }
+
+        if (!ReferenceEquals(displayedPaths, paths))
+        {
+            var exits = paths.ByExit.Keys.ToDictionary(exit => exit, exit => (Mode: ExitMode(exit), Label: ExitLabel(exit)));
+            var tunnels = new List<ServiceNetworkRow>();
+            var direct = new List<ServiceNetworkRow>();
+            foreach (var (network, exit) in paths.Networks())
+            {
+                var (mode, label) = exits[exit];
+                if (mode == RoutingMode.Tunnel) tunnels.Add(new(network.ToString(), label));
+                if (mode == RoutingMode.Direct) direct.Add(new(network.ToString(), label));
+            }
+            TunnelNetworks.ItemsSource = tunnels;
+            DirectNetworks.ItemsSource = direct;
+            displayedPaths = paths;
+        }
+        ServiceNetworkLists.IsVisible = TunnelNetworks.ItemCount + DirectNetworks.ItemCount > 0;
+        SetNetworkList(TunnelNetworks, TunnelNetworksTitle, TunnelNetworksEmpty, "PathTunnel");
+        SetNetworkList(DirectNetworks, DirectNetworksTitle, DirectNetworksEmpty, "RouteDirect");
+        ServiceNetworksStatus.IsVisible = !ServiceNetworkLists.IsVisible || PathFor(name).Unknown > 0;
+        ServiceNetworksStatus.Text = T(ServiceNetworkLists.IsVisible ? "ServiceNetworksUnknown" : "PathUnknown");
+    }
+
+    private void SetNetworkList(ListBox list, TextBlock title, TextBlock empty, string key)
+    {
+        title.Text = $"{T(key)} · {list.ItemCount}";
+        list.IsVisible = list.ItemCount > 0;
+        empty.IsVisible = !list.IsVisible;
+        empty.Text = T("NoServiceNetworks");
     }
 
     private bool MatchesServiceFilter(string name) => CoverageFilter.SelectedIndex switch

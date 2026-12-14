@@ -896,12 +896,29 @@ public class ServiceTests
             while (!filter.IsVisible || !filter.IsEnabled) await Task.Delay(10, timeout.Token);
             tiles.SelectedItem = "Google";
             Assert.Equal("Через VPN · 100% адресов", current.Text);
+            var details = Find<Expander>("ServiceDetails");
+            var tunnel = Find<ListBox>("TunnelNetworks");
+            var direct = Find<ListBox>("DirectNetworks");
+            details.IsExpanded = true;
+            Assert.Equal("198.51.100.0/24", Assert.Single(tunnel.Items.Cast<ServiceNetworkRow>()).Network);
+            Assert.Empty(direct.Items);
+            Assert.True(Find<TextBlock>("DirectNetworksEmpty").IsVisible);
             tiles.SelectedItem = "YouTube";
             Assert.Equal("Напрямую · 100% адресов", current.Text);
+            Assert.False(details.IsExpanded);
+            details.IsExpanded = true;
+            Assert.Empty(tunnel.Items);
+            Assert.Equal("192.0.2.0/25", Assert.Single(direct.Items.Cast<ServiceNetworkRow>()).Network);
             tiles.SelectedItem = "Telegram";
             Assert.Equal("Через VPN · 50% адресов\nНапрямую · 50% адресов", current.Text);
             Assert.Equal("Без отдельного правила", Find<TextBlock>("ServiceSetting").Text);
             Assert.True(Find<Grid>("ServicePathBar").IsVisible);
+            details.IsExpanded = true;
+            window.UpdateLayout();
+            Assert.Equal("192.0.2.128/25", Assert.Single(tunnel.Items.Cast<ServiceNetworkRow>()).Network);
+            Assert.Equal("192.0.2.0/25", Assert.Single(direct.Items.Cast<ServiceNetworkRow>()).Network);
+            Assert.False(Find<TextBlock>("ServiceNetworksStatus").IsVisible);
+            Assert.DoesNotContain(Find<Expander>("ComparisonEditor"), details.GetVisualDescendants());
 
             device.ActiveOverride = () => new HttpResponseMessage(HttpStatusCode.Forbidden);
             Click("RouterPageButton");
@@ -909,6 +926,9 @@ public class ServiceTests
             while (!filter.IsEnabled) await Task.Delay(10, timeout.Token);
             Assert.Equal("Путь не определён", current.Text);
             Assert.False(Find<Grid>("ServicePathBar").IsVisible);
+            Assert.Empty(tunnel.Items);
+            Assert.Empty(direct.Items);
+            Assert.False(Find<StackPanel>("ServiceNetworkLists").IsVisible);
             Assert.Empty(device.Commands);
         }
         finally { window.Close(); File.Delete(path); File.Delete(path + ".language"); File.Delete(path + ".updates.json"); }

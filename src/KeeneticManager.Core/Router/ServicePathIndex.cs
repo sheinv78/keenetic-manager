@@ -1,14 +1,32 @@
 using System.Net;
+using System.Numerics;
 
 namespace KeeneticManager.Core.Router;
 
-public sealed record ServicePaths(ulong Total, IReadOnlyDictionary<string, ulong> ByExit, ulong Unknown);
+public sealed record ServicePaths(ulong Total, IReadOnlyDictionary<string, ulong> ByExit, ulong Unknown)
+{
+    internal readonly record struct Range(ulong Start, ulong End, string Exit);
+    internal IReadOnlyList<Range> Ranges { get; init; } = [];
+
+    public IEnumerable<(IPNetwork Network, string Exit)> Networks()
+    {
+        foreach (var range in Ranges)
+        {
+            // Take the largest aligned CIDR that fits before the next path change.
+            for (var start = range.Start; start < range.End;)
+            {
+                int power = Math.Min(BitOperations.TrailingZeroCount(start), BitOperations.Log2(range.End - start));
+                yield return (ServiceOwnership.Network((uint)start, 32 - power), range.Exit);
+                start += 1UL << power;
+            }
+        }
+    }
+}
 
 // Split the main IPv4 table once. The longest matching prefix wins throughout each interval.
 public sealed class ServicePathIndex
 {
-    private readonly record struct Span(ulong Start, ulong End, string Exit);
-    private readonly List<Span> spans = [];
+    private readonly List<ServicePaths.Range> spans = [];
 
     public ServicePathIndex(IEnumerable<ActiveRoute> active)
     {
@@ -27,7 +45,12 @@ public sealed class ServicePathIndex
         foreach (var point in events.OrderBy(e => e.Position).GroupBy(e => e.Position))
         {
             if (!string.IsNullOrEmpty(winner) && previous < point.Key)
-                spans.Add(new(previous, point.Key, winner));
+            {
+                if (spans.Count > 0 && spans[^1].End == previous && spans[^1].Exit == winner)
+                    spans[^1] = spans[^1] with { End = point.Key };
+                else
+                    spans.Add(new(previous, point.Key, winner));
+            }
             // Adjacent prefixes of the same length end and start at the same address.
             foreach (var item in point)
                 if (item.Exit == null) levels[item.Prefix] = null;
@@ -48,6 +71,7 @@ public sealed class ServicePathIndex
 
     public ServicePaths Measure(ServiceProfile profile)
     {
+        var ranges = new List<ServicePaths.Range>();
         var byExit = new Dictionary<string, ulong>();
         ulong total = 0, known = 0;
         int first = 0;
@@ -61,11 +85,13 @@ public sealed class ServicePathIndex
             for (int i = first; i < spans.Count && spans[i].Start < end; i++)
             {
                 var span = spans[i];
-                var count = Math.Min(end, span.End) - Math.Max(start, span.Start);
+                var range = new ServicePaths.Range(Math.Max(start, span.Start), Math.Min(end, span.End), span.Exit);
+                ranges.Add(range);
+                var count = range.End - range.Start;
                 byExit[span.Exit] = byExit.GetValueOrDefault(span.Exit) + count;
                 known += count;
             }
         }
-        return new(total, byExit, total - known);
+        return new(total, byExit, total - known) { Ranges = ranges };
     }
 }

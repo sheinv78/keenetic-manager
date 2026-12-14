@@ -208,6 +208,22 @@ public class ServiceCoverageTests
         Assert.Equal(64UL, paths.ByExit["Wireguard1"]);
         Assert.Equal(65UL, paths.ByExit["Wireguard2"]);
         Assert.Equal(0UL, paths.Unknown);
+        Assert.Equal(["192.0.2.0/26 PPPoE0", "192.0.2.64/26 Wireguard1", "192.0.2.128/26 Wireguard2",
+            "192.0.2.192/26 PPPoE0", "255.255.255.255/32 Wireguard2"],
+            paths.Networks().Select(n => $"{n.Network} {n.Exit}"));
+    }
+
+    [Fact]
+    public void Service_networks_split_around_one_host_and_merge_redundant_routes_only_within_the_service()
+    {
+        var profile = ServiceProfile.FromNetworks("Work", "192.0.2.0/29\n192.0.2.16/30");
+        var paths = new ServicePathIndex([
+            new("0.0.0.0/0", "ISP", "", 1),
+            new("192.0.2.3/32", "Wireguard1", "", 20),
+            new("192.0.2.5/32", "ISP", "", 1)
+        ]).Measure(profile);
+        Assert.Equal(["192.0.2.0/31 ISP", "192.0.2.2/32 ISP", "192.0.2.3/32 Wireguard1",
+            "192.0.2.4/30 ISP", "192.0.2.16/30 ISP"], paths.Networks().Select(n => $"{n.Network} {n.Exit}"));
     }
 
     [Fact]
@@ -224,6 +240,7 @@ public class ServiceCoverageTests
         ]).Measure(profile);
         Assert.Equal(64UL, paths.ByExit["Wireguard1"]);
         Assert.Equal(192UL, paths.Unknown);
+        Assert.Equal("192.0.2.192/26", Assert.Single(paths.Networks()).Network.ToString());
         Assert.Equal(256UL, new ServicePathIndex([]).Measure(profile).Unknown);
     }
 
@@ -281,8 +298,17 @@ public class ServiceCoverageTests
             Assert.Contains("128 из 256", details.Text);
             Assert.Contains("50%", details.Text);
             Assert.Contains("Привязка к сервису на Wireguard1", details.Text);
+            var expander = window.FindControl<Expander>("ServiceDetails")!;
+            expander.IsExpanded = true;
+            var tunnels = window.FindControl<ListBox>("TunnelNetworks")!;
+            var direct = window.FindControl<ListBox>("DirectNetworks")!;
+            Assert.Equal("192.0.2.0/25", Assert.Single(tunnels.Items.Cast<ServiceNetworkRow>()).Network);
+            Assert.Equal("192.0.2.128/25", Assert.Single(direct.Items.Cast<ServiceNetworkRow>()).Network);
             filter.SelectedIndex = 1;
             Assert.Equal("Work", Assert.Single(tiles.Items.Cast<string>()));
+            expander.IsExpanded = true;
+            Assert.Equal("192.0.2.17/32", Assert.Single(tunnels.Items.Cast<ServiceNetworkRow>()).Network);
+            Assert.True(window.FindControl<Expander>("CustomServiceDetails")!.IsVisible);
             filter.SelectedIndex = 2;
             Assert.Equal("YouTube", Assert.Single(tiles.Items.Cast<string>()));
             filter.SelectedIndex = 3;
@@ -300,6 +326,12 @@ public class ServiceCoverageTests
             Assert.Contains("Через VPN · 100% адресов", current.Text);
             Assert.Contains("Только для сетей из правила сервиса", current.Text);
             Assert.Contains("Оценка по файлу", current.Text);
+            await Load("ip route default ISP\nip route 192.0.2.0/25 Bridge0");
+            tiles.SelectedItem = "Google";
+            expander.IsExpanded = true;
+            Assert.Empty(tunnels.Items);
+            Assert.Equal("192.0.2.128/25", Assert.Single(direct.Items.Cast<ServiceNetworkRow>()).Network);
+            Assert.True(window.FindControl<TextBlock>("ServiceNetworksStatus")!.IsVisible);
             await Load("ip route default ISP");
             Assert.Equal(0, filter.SelectedIndex);
             filter.SelectedIndex = 3;

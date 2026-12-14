@@ -113,7 +113,9 @@ Opening **Services** reads the router’s active IPv4 table. Tiles show **Via VP
 
 **No separate rule** means that existing routes determine the path, including manual routes and rules shared with other services. Choose **Remove service rule** to remove the assignment while preserving ranges used by other services. Choices marked **Planned** leave the current percentages unchanged until applied.
 
-Open **Details** for the read time, interfaces and coverage by configured routes excluding the default route. A network match alone does not allow the app to remove a route. Local files provide an estimate and cached tables show the last saved paths. Percentages count unique IPv4 addresses in the main table. They do not measure traffic volume or tunnel availability. Individual devices may use different routing policies.
+Open **Details** to see the service networks grouped under **Via VPN** and **Direct**. Each row shows the exit. For example, if the first half of `192.0.2.0/24` goes through the VPN and the rest goes directly, the lists show `192.0.2.0/25` and `192.0.2.128/25` respectively. Both lists exclude addresses with unknown paths. Each heading counts the subnets after splitting.
+
+Open **List updates → Compare service routes** to compare selected services with configured routes. A network match alone does not allow the app to remove a route. Local files provide an estimate and cached tables show the last saved paths. Percentages count unique IPv4 addresses in the main table. They do not measure traffic volume or tunnel availability. Individual devices may use different routing policies.
 
 The **All routes** table shows service assignments even offline. For unassigned routes, RockBlack shows full and partial matches separately. When the catalog is unavailable or no ranges match, the app uses text comments as labels. A shared route can appear in several groups. Selecting it affects the entire route and adds it to the plan once.
 
@@ -123,7 +125,7 @@ Choose **Check and preview networks**. DNS lookups use the computer’s resolver
 
 Choose **Save profile** to store the snapshot locally. To change the router, choose **Via tunnel** or **Direct**. Each route affects all sites sharing the address. Loading a saved profile does not repeat DNS queries. Choose **Use as a template** to create a copy under another name.
 
-**Refresh addresses.** With an empty plan, expand **Details**, load a custom profile containing domains and choose **Check addresses using computer DNS**. Review the added (+) and removed (−) networks. Manual networks stay in place. Each domain needs at least one selected IPv4 address. **Update local snapshot** replaces the local profile and remembers excluded addresses. Older snapshots have no exclusion history, so review the checkboxes on the first refresh.
+**Refresh addresses.** With an empty plan, expand **Addresses and domains**, load a custom profile containing domains and choose **Check addresses using computer DNS**. Review the added (+) and removed (−) networks. Manual networks stay in place. Each domain needs at least one selected IPv4 address. **Update local snapshot** replaces the local profile and remembers excluded addresses. Older snapshots have no exclusion history, so review the checkboxes on the first refresh.
 
 To update an existing service, choose its destination again. The app compares the saved routes with the new snapshot. Cancelling the plan keeps the new local snapshot available without further DNS queries.
 

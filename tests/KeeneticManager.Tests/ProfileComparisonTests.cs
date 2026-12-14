@@ -92,9 +92,14 @@ public class ProfileComparisonTests
             void Click(string name) => window.FindControl<Button>(name)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Click("ServicesPageButton");
             await window.CheckUpdatesAsync(catalogOnly: true);
+            Click("UpdatesPageButton");
+            var comparison = window.FindControl<Expander>("ComparisonEditor")!;
+            comparison.IsExpanded = true;
+            window.UpdateLayout();
+            Assert.True(comparison.IsEffectivelyVisible);
             void Add(string name, string exit)
             {
-                window.FindControl<ListBox>("CatalogService")!.SelectedItem = name;
+                window.FindControl<ComboBox>("ComparisonService")!.SelectedItem = name;
                 window.FindControl<ComboBox>("ServiceExit")!.SelectedItem = exit;
                 Assert.True(window.FindControl<Button>("AddComparisonProfile")!.IsEnabled);
                 Click("AddComparisonProfile");
@@ -123,7 +128,7 @@ public class ProfileComparisonTests
             list.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.DataContext, preview))
                 .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.Empty(list.Items);
-            Click("ServicesPageButton");
+            Click("UpdatesPageButton");
             Add("Telegram", "VPN");
             Assert.Empty(results.Items);
             var assignments = window.FindControl<ListBox>("ComparisonProfiles")!;
