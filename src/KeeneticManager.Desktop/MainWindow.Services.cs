@@ -131,7 +131,7 @@ public partial class MainWindow
         var query = CatalogSearch.Text?.Trim() ?? "";
         var names = AllServiceNames.Where(name =>
             ServiceProfile.DisplayLabel(name).Contains(query, StringComparison.OrdinalIgnoreCase) &&
-            (CoverageFilter.SelectedIndex <= 0 || CoverageFilter.SelectedIndex == (int)ModeOf(SelectedExits(name)))).ToArray();
+            MatchesServiceFilter(name)).ToArray();
         if (CatalogService.Items.Cast<string>().SequenceEqual(names)) return;
         CatalogService.ItemsSource = names;
         CatalogService.SelectedItem = current != null && names.Contains(current) ? current : names.FirstOrDefault();
@@ -430,13 +430,12 @@ public partial class MainWindow
         RenderServiceRefresh();
         RenderDestination(ServiceTunnel, TunnelCaption, RouteViaTunnel, "RouteViaTunnel", "NoServiceTunnel");
         RenderDestination(ServiceProvider, ProviderCaption, RouteDirect, "RouteDirect", "NoServiceProvider");
-        RouteAutomatic.Content = T("RouteAutomatic");
+        RouteAutomatic.Content = T("ResetServiceRule");
         ToolTip.SetTip(RouteAutomatic, T("AutomaticHint"));
         RouteAutomatic.IsVisible = ServiceActions.IsVisible && name != null &&
             (boundServices.Contains(name) || PendingServices.Any(s => s.Name == name));
         RouteAutomatic.IsEnabled = CanChangeDestination;
-        ServiceCurrent.IsVisible = name != null && coverageReport != null;
-        ServiceCurrent.Text = name == null ? "" : DestinationLabel(name, false);
+        RenderServicePath(name);
         BuilderTitle.Text = T("BuilderTitle");
         BackToServices.Content = T("CustomService");
         CustomServiceHint.Text = T("CustomServiceHint");

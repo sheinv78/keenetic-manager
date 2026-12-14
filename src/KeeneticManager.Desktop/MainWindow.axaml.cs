@@ -135,7 +135,7 @@ public partial class MainWindow : Window
             exiting = true;
             registryRequest?.Cancel();
             matchingRequest?.Cancel();
-            activeRead?.Cancel();
+            CancelActiveRead();
             labelRead?.Cancel();
             groupingRead?.Cancel();
             CancelGroupDestination();
@@ -370,6 +370,7 @@ public partial class MainWindow : Window
         if (Observing && page != "services") return;
         if (page != "services")
         {
+            if (currentPage == "services") CancelActiveRead();
             serviceRead?.Cancel();
             previewRequest?.Cancel();
             ClearDnsResults();
@@ -416,7 +417,11 @@ public partial class MainWindow : Window
         VpnPage.IsVisible = page == "vpn";
         if (page == "vpn") RenderVpn();
         ServicesPage.IsVisible = page == "services";
-        if (page == "services") RenderServices();
+        if (page == "services")
+        {
+            if (connected) _ = LoadActiveRoutesAsync(forServices: true);
+            RenderServices();
+        }
         RoutesPage.IsVisible = page == "routes";
         if (page == "routes") UpdateGroupActions();
         if (page == "routes" && routeAnalysis != null) RenderRouteAnalysis();

@@ -15,12 +15,14 @@ public sealed partial class RouteDraft
         private static readonly string[] TunnelTypes =
             ["Wireguard", "OpenVPN", "PPTP", "L2TP", "SSTP", "IPsec", "IKEv2", "VPN"];
 
-        private static bool IsTunnelOrDialUp(string id) => IsTunnel(id) || Matches(id, "PPPoE") || Matches(id, "PPP");
+        private static bool IsTunnelOrDialUp(string id) => IsTunnel(id) || IsDialUp(id);
+        public static bool IsDialUp(string id) => Matches(id, "PPPoE") || Matches(id, "PPP");
         public static bool IsTunnel(string id) => TunnelTypes.Any(type => Matches(id, type));
         private static bool Matches(string id, string type) =>
             id.StartsWith(type, StringComparison.OrdinalIgnoreCase) && id[type.Length..].All(char.IsAsciiDigit);
     }
 
+    public static bool IsDialUpInterface(string name) => InterfaceInfo.IsDialUp(name);
     public static bool IsTunnelInterface(string name) => InterfaceInfo.IsTunnel(name);
 
     public IEnumerable<string> ServiceTunnels => OutboundInterfaces.Where(InterfaceInfo.IsTunnel);

@@ -191,8 +191,44 @@ public class ServiceCoverageTests
         }
     }
 
+    [Fact]
+    public void Active_paths_count_unique_addresses_by_longest_prefix_and_metric()
+    {
+        var profile = ServiceProfile.FromNetworks("Work", "192.0.2.0/24\n192.0.2.1\n255.255.255.255");
+        var paths = new ServicePathIndex([
+            new("0.0.0.0/0", "PPPoE0", "", 1),
+            new("192.0.2.0/25", "Wireguard1", "", 20),
+            new("192.0.2.0/26", "PPPoE0", "", 30),
+            new("192.0.2.128/26", "Wireguard2", "", 10),
+            new("192.0.2.128/26", "PPPoE0", "", 15),
+            new("255.255.255.255/32", "Wireguard2", "", null)
+        ]).Measure(profile);
+        Assert.Equal(257UL, paths.Total);
+        Assert.Equal(128UL, paths.ByExit["PPPoE0"]);
+        Assert.Equal(64UL, paths.ByExit["Wireguard1"]);
+        Assert.Equal(65UL, paths.ByExit["Wireguard2"]);
+        Assert.Equal(0UL, paths.Unknown);
+    }
+
+    [Fact]
+    public void Unresolved_specific_routes_never_inherit_the_default_path()
+    {
+        var profile = ServiceProfile.FromNetworks("Work", "192.0.2.0/24");
+        var paths = new ServicePathIndex([
+            new("0.0.0.0/0", "Wireguard1", "", 1),
+            new("192.0.2.0/26", "Wireguard1", "", 10),
+            new("192.0.2.0/26", "ISP", "", 10),
+            new("192.0.2.64/26", "reject", "", null),
+            new("192.0.2.128/26", "Wireguard1", "", null),
+            new("192.0.2.128/26", "ISP", "", 10)
+        ]).Measure(profile);
+        Assert.Equal(64UL, paths.ByExit["Wireguard1"]);
+        Assert.Equal(192UL, paths.Unknown);
+        Assert.Equal(256UL, new ServicePathIndex([]).Measure(profile).Unknown);
+    }
+
     [AvaloniaFact]
-    public async Task Tiles_filter_by_explicit_destinations_and_keep_address_coverage_in_details()
+    public async Task Tiles_filter_by_address_paths_independently_of_explicit_rules()
     {
         var path = Path.Combine(Path.GetTempPath(), $"coverage-{Guid.NewGuid():N}");
         var directory = Directory.CreateDirectory(path + ".profiles");
@@ -236,16 +272,17 @@ public class ServiceCoverageTests
                 ip route 203.0.113.0/24 ISP !KM:YouTube
                 """);
             var captions = tiles.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text).ToArray();
-            Assert.Contains("● VPN · Wireguard1", captions);
-            Assert.Contains("● Напрямую · ISP", captions);
-            Assert.Contains("● Автоматически", captions);
+            Assert.Contains("● Через VPN", captions);
+            Assert.Contains("● Напрямую", captions);
+            Assert.Contains("● VPN и напрямую", captions);
+            Assert.Contains("● Путь не определён", captions);
             Assert.DoesNotContain(captions, caption => caption?.Contains("Частично") == true);
             Assert.Contains("Work · Локальный профиль", captions);
             Assert.Contains("128 из 256", details.Text);
             Assert.Contains("50%", details.Text);
             Assert.Contains("Привязка к сервису на Wireguard1", details.Text);
             filter.SelectedIndex = 1;
-            Assert.Equal("Google", Assert.Single(tiles.Items.Cast<string>()));
+            Assert.Equal("Work", Assert.Single(tiles.Items.Cast<string>()));
             filter.SelectedIndex = 2;
             Assert.Equal("YouTube", Assert.Single(tiles.Items.Cast<string>()));
             filter.SelectedIndex = 3;
@@ -253,10 +290,22 @@ public class ServiceCoverageTests
             Assert.Contains("ISP, VPN", details.Text);
             Assert.Contains("без привязки", details.Text);
             Assert.Contains("100%", details.Text);
+            filter.SelectedIndex = 4;
+            Assert.Equal(["Google", "Telegram"], tiles.Items.Cast<string>());
+            filter.SelectedIndex = 5;
+            Assert.Equal("Broken", Assert.Single(tiles.Items.Cast<string>()));
+            await Load("ip route default ISP\nip route 192.0.2.0/25 Wireguard1 !KM:Office");
+            tiles.SelectedItem = "Office";
+            var current = window.FindControl<TextBlock>("ServiceCurrent")!;
+            Assert.Contains("Через VPN · 100% адресов", current.Text);
+            Assert.Contains("Только для сетей из правила сервиса", current.Text);
+            Assert.Contains("Оценка по файлу", current.Text);
             await Load("ip route default ISP");
             Assert.Equal(0, filter.SelectedIndex);
             filter.SelectedIndex = 3;
             Assert.Equal(5, tiles.ItemCount);
+            filter.SelectedIndex = 2;
+            Assert.Equal(4, tiles.ItemCount);
             window.FindControl<TextBox>("CatalogSearch")!.Text = "tube";
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
             Assert.Equal("YouTube", Assert.Single(tiles.Items.Cast<string>()));

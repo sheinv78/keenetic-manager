@@ -9,7 +9,7 @@ public sealed class ServiceRoutingIndex
     // Правая граница не входит в интервал и может быть равна 2^32.
     private readonly record struct Range(ulong Start, ulong End, string Exit);
     private readonly Range[] routes;
-    private readonly Dictionary<string, HashSet<string>> owners = [];
+    private readonly Dictionary<string, (HashSet<string> Exits, HashSet<IPNetwork> Networks)> owners = [];
 
     public ServiceRoutingIndex(RouteReport report)
     {
@@ -21,18 +21,20 @@ public sealed class ServiceRoutingIndex
             var network = IPNetwork.Parse(route.Network);
             var start = ServiceProfile.Start(network);
             ranges.Add(new(start, start + (1UL << (32 - network.PrefixLength)), route.Fields.Exit));
-            foreach (var owner in RouteDraft.Owners(route))
+            foreach (var (owner, range) in ServiceOwnership.Read(route))
             {
-                if (!owners.TryGetValue(owner, out var exits)) owners[owner] = exits = [];
-                exits.Add(route.Fields.Exit);
+                if (!owners.TryGetValue(owner, out var binding)) owners[owner] = binding = ([], []);
+                binding.Exits.Add(route.Fields.Exit);
+                binding.Networks.Add(range);
             }
         }
         routes = ranges.OrderBy(range => range.Start).ToArray();
     }
 
     public IEnumerable<string> Owners => owners.Keys;
-    public string[] BoundExits(string name) => owners.TryGetValue(name, out var exits)
-        ? exits.Order(StringComparer.Ordinal).ToArray() : [];
+    public string[] BoundExits(string name) => owners.TryGetValue(name, out var binding)
+        ? binding.Exits.Order(StringComparer.Ordinal).ToArray() : [];
+    public ServiceProfile AssignedProfile(string owner) => ServiceProfile.FromAssignedNetworks(owner, owners[owner].Networks);
 
     public ServiceCoverage Measure(ServiceProfile profile)
     {

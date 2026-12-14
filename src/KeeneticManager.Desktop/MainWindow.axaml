@@ -223,6 +223,7 @@
                       <ComboBoxItem Name="FilterDirect"/>
                       <ComboBoxItem Name="FilterAutomatic"/>
                       <ComboBoxItem Name="FilterMixed"/>
+                      <ComboBoxItem Name="FilterUnknown"/>
                     </ComboBox>
                   </Grid>
                 </StackPanel>
@@ -251,7 +252,15 @@
               <ScrollViewer Name="ServiceDetailsScroll" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Spacing="10">
                   <TextBlock Name="CatalogHeading" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                  <TextBlock Name="ServiceCurrent" TextWrapping="Wrap" Foreground="#52666B"/>
+                  <StackPanel Name="ServicePathSummary" Spacing="5">
+                    <TextBlock Name="ServiceCurrent" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                    <Grid Name="ServicePathBar" Height="6" ClipToBounds="True" ColumnDefinitions="*,*,*">
+                      <Border Background="#098575"/>
+                      <Border Grid.Column="1" Background="#4D78BA"/>
+                      <Border Grid.Column="2" Background="#B7C7CA"/>
+                    </Grid>
+                    <TextBlock Name="ServiceSetting" TextWrapping="Wrap" Foreground="#52666B"/>
+                  </StackPanel>
                   <Grid Name="ServiceActions" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" RowSpacing="10" ColumnSpacing="10">
                     <Button Name="RouteViaTunnel" Classes="accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
                     <TextBlock Name="TunnelCaption" Grid.Column="1" VerticalAlignment="Center" TextWrapping="Wrap"/>

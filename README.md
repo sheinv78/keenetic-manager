@@ -107,11 +107,11 @@ Find route comments under **Routes → Configured → All routes**. A plain comm
 
 In wide windows, the selected service stays on the right as you scroll through the catalog. In narrow windows, its settings appear below the tiles. The number of rows and columns adapts to the window size.
 
-Tiles and filters show the selected routing mode. **Automatic** means that the service has no dedicated assignment. Other services’ rules and manual routes can still cover its addresses. **Multiple exits** indicates explicit assignments to different connections. Pending choices are marked **Planned**.
+Opening **Services** reads the router’s active IPv4 table. Tiles show **Via VPN**, **Direct**, or **VPN and direct**. Select a service to see the percentage of its addresses using each path, including the default route. **Path unknown** indicates insufficient routing information.
 
-Choose **Automatic** to remove an assignment while preserving ranges used by other services. Manual routes already using the chosen exit stay in place.
+**No separate rule** means that existing routes determine the path, including manual routes and rules shared with other services. Choose **Remove service rule** to remove the assignment while preserving ranges used by other services. Choices marked **Planned** leave the current percentages unchanged until applied.
 
-Open **Details** on the selected tile for the address count, coverage percentage, matching exits and explicit links. Manual and shared routes count toward coverage. A network match alone does not allow the app to remove the route when switching connections. The calculation uses the main routing table and excludes the default route and pending changes. It does not test tunnel availability or traffic flow.
+Open **Details** for the read time, interfaces and coverage by configured routes excluding the default route. A network match alone does not allow the app to remove a route. Local files provide an estimate and cached tables show the last saved paths. Percentages count unique IPv4 addresses in the main table. They do not measure traffic volume or tunnel availability. Individual devices may use different routing policies.
 
 The **All routes** table shows service assignments even offline. For unassigned routes, RockBlack shows full and partial matches separately. When the catalog is unavailable or no ranges match, the app uses text comments as labels. A shared route can appear in several groups. Selecting it affects the entire route and adds it to the plan once.
 

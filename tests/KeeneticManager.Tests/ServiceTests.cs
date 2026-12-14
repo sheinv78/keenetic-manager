@@ -396,7 +396,7 @@ public class ServiceTests
             while (!filter.IsEnabled) await Task.Delay(10, timeout.Token);
             Assert.Contains("Wireguard0", details.Text);
             filter.SelectedIndex = 1;
-            Assert.Equal("Google", Assert.Single(window.FindControl<ListBox>("CatalogService")!.Items.Cast<string>()));
+            Assert.Equal(["Google", "Telegram", "YouTube"], window.FindControl<ListBox>("CatalogService")!.Items.Cast<string>());
             filter.SelectedIndex = 3;
             Assert.Equal(["Telegram", "YouTube"], window.FindControl<ListBox>("CatalogService")!.Items.Cast<string>());
             Click("RouterPageButton");
@@ -862,6 +862,59 @@ public class ServiceTests
     }
 
     [AvaloniaFact]
+    public async Task Services_show_live_paths_even_without_an_assignment_and_drop_stale_paths_on_error()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"service-paths-{Guid.NewGuid():N}");
+        File.WriteAllText(path + ".language", "ru");
+        var device = new ServiceApplyHandler(Baseline)
+        {
+            ActiveOverride = () => ActiveResponse("ip route default Wireguard0\nip route 192.0.2.0/25 ISP")
+        };
+        var catalog = TestCatalog.Create(name => name switch
+        {
+            "Google" => "route add 198.51.100.0 mask 255.255.255.0 0.0.0.0",
+            "Telegram" => "route add 192.0.2.0 mask 255.255.255.0 0.0.0.0",
+            _ => "route add 192.0.2.0 mask 255.255.255.128 0.0.0.0"
+        });
+        var window = new MainWindow(path, address => new RouterClient(address, device),
+            downloadCatalog: _ => Task.FromResult(catalog));
+        T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+        void Click(string name) => Find<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var filter = Find<ComboBox>("CoverageFilter");
+        var current = Find<TextBlock>("ServiceCurrent");
+        var tiles = Find<ListBox>("CatalogService");
+        window.Show();
+        try
+        {
+            Find<TextBox>("Address").Text = Address.ToString();
+            Find<TextBox>("Password").Text = "example";
+            Click("ConnectButton");
+            while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, timeout.Token);
+            Click("ServicesPageButton");
+            Click("RefreshCatalog");
+            while (!filter.IsVisible || !filter.IsEnabled) await Task.Delay(10, timeout.Token);
+            tiles.SelectedItem = "Google";
+            Assert.Equal("Через VPN · 100% адресов", current.Text);
+            tiles.SelectedItem = "YouTube";
+            Assert.Equal("Напрямую · 100% адресов", current.Text);
+            tiles.SelectedItem = "Telegram";
+            Assert.Equal("Через VPN · 50% адресов\nНапрямую · 50% адресов", current.Text);
+            Assert.Equal("Без отдельного правила", Find<TextBlock>("ServiceSetting").Text);
+            Assert.True(Find<Grid>("ServicePathBar").IsVisible);
+
+            device.ActiveOverride = () => new HttpResponseMessage(HttpStatusCode.Forbidden);
+            Click("RouterPageButton");
+            Click("ServicesPageButton");
+            while (!filter.IsEnabled) await Task.Delay(10, timeout.Token);
+            Assert.Equal("Путь не определён", current.Text);
+            Assert.False(Find<Grid>("ServicePathBar").IsVisible);
+            Assert.Empty(device.Commands);
+        }
+        finally { window.Close(); File.Delete(path); File.Delete(path + ".language"); File.Delete(path + ".updates.json"); }
+    }
+
+    [AvaloniaFact]
     public async Task Service_tiles_show_intent_and_a_shared_plan_can_be_extended_or_reset()
     {
         var path = Path.Combine(Path.GetTempPath(), $"services-{Guid.NewGuid():N}");
@@ -889,7 +942,9 @@ public class ServiceTests
             var plans = Find<ListBox>("PlanList");
             var current = Find<TextBlock>("ServiceCurrent");
             await WaitFor(() => Find<ComboBox>("CoverageFilter").IsEnabled);
-            Assert.Equal("Автоматически", current.Text);
+            var setting = Find<TextBlock>("ServiceSetting");
+            Assert.Equal("Напрямую · 100% адресов", current.Text);
+            Assert.Equal("Без отдельного правила", setting.Text);
             Click("RouteViaTunnel");
             await WaitFor(() => plans.ItemCount == 1);
             var first = Assert.Single(plans.Items.Cast<PlanRow>());
@@ -897,6 +952,9 @@ public class ServiceTests
             Assert.Contains("Telegram", first.Description);
             Assert.True(Find<Button>("AddServiceToPlan").IsVisible);
             Click("AddServiceToPlan");
+            await WaitFor(() => Find<ComboBox>("CoverageFilter").IsEnabled);
+            Assert.Equal("Напрямую · 100% адресов", current.Text);
+            Assert.Contains("В плане", setting.Text);
             tiles.SelectedItem = "Telegram";
             Click("RouteDirect");
             await WaitFor(() => Find<TextBlock>("ServiceStatus").Text?.Contains("192.0.2.0/24") == true);
@@ -915,22 +973,24 @@ public class ServiceTests
             Click("ServicesPageButton");
             await WaitFor(() => Find<ComboBox>("CoverageFilter").IsEnabled);
             tiles.SelectedItem = "YouTube";
-            Assert.Equal("Автоматически", current.Text);
+            Assert.Equal("Через VPN · 100% адресов", current.Text);
+            Assert.Equal("Без отдельного правила", setting.Text);
             Assert.Contains("100%", Find<TextBlock>("CoverageDetails").Text);
             tiles.SelectedItem = "Google";
-            Assert.Contains("Wireguard0", current.Text);
+            Assert.Contains("Wireguard0", setting.Text);
             Assert.True(Find<Button>("RouteAutomatic").IsVisible);
             Click("RouteAutomatic");
             await WaitFor(() => plans.ItemCount == 1);
             var reset = Assert.Single(plans.Items.Cast<PlanRow>());
-            Assert.Contains("Google → Автоматически", reset.Description);
+            Assert.Contains("Google → Без отдельного правила", reset.Description);
             Assert.Contains("!KM:Telegram", reset.Commands);
             Click("ApplyPlanButton");
             await WaitFor(() => plans.ItemCount == 0);
             Click("ServicesPageButton");
             await WaitFor(() => Find<ComboBox>("CoverageFilter").IsEnabled);
             tiles.SelectedItem = "Google";
-            Assert.Equal("Автоматически", current.Text);
+            Assert.Equal("Через VPN · 100% адресов", current.Text);
+            Assert.Equal("Без отдельного правила", setting.Text);
             Assert.False(Find<Button>("RouteAutomatic").IsVisible);
             Assert.DoesNotContain("!KM:Google", device.Saved);
             Assert.Contains("!KM:Telegram", device.Saved);
@@ -940,6 +1000,7 @@ public class ServiceTests
 
     private sealed class ServiceApplyHandler(string baseline) : HttpMessageHandler
     {
+        public Func<HttpResponseMessage>? ActiveOverride { get; set; }
         public string Saved { get; private set; } = baseline;
         public List<string> Commands { get; } = [];
         private readonly List<string> running = baseline.Split('\n').ToList();
@@ -952,7 +1013,7 @@ public class ServiceTests
             if (request.RequestUri.AbsolutePath == "/rci/show/running-config")
                 return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { message = running.ToArray() }) };
             if (request.RequestUri.AbsolutePath == "/rci/show/ip/route")
-                return ActiveResponse(string.Join('\n', running));
+                return ActiveOverride?.Invoke() ?? ActiveResponse(string.Join('\n', running));
             Assert.Equal("/rci/", request.RequestUri.AbsolutePath);
             var body = await request.Content!.ReadFromJsonAsync<Dictionary<string, string>>(token);
             var command = body!["parse"];

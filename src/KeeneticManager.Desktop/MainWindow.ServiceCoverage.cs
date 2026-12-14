@@ -8,20 +8,13 @@ namespace KeeneticManager.Desktop;
 
 public partial class MainWindow
 {
-    private enum RoutingMode { Tunnel = 1, Direct, Automatic, Mixed }
+    private enum RoutingMode { Tunnel = 1, Direct, Automatic, Mixed, Unknown }
 
     private IReadOnlyList<ServiceSelection> PendingServices =>
         draft?.Rebuild is { GroupName: null } plan ? plan.Selections : [];
 
     private string[] SavedExits(string name) => routingIndex?.BoundExits(name) ??
         snapshotServices.Where(s => s.HasBinding && s.Name == name).Select(s => s.Exit).Distinct().ToArray();
-
-    private static RoutingMode ModeOf(string[] exits) => exits.Length switch
-    {
-        0 => RoutingMode.Automatic,
-        1 => RouteDraft.IsTunnelInterface(exits[0]) ? RoutingMode.Tunnel : RoutingMode.Direct,
-        _ => RoutingMode.Mixed
-    };
 
     private string[] SelectedExits(string name) => PendingServices.FirstOrDefault(s => s.Name == name) switch
     {
@@ -30,19 +23,12 @@ public partial class MainWindow
         _ => []
     };
 
-    private string DestinationLabel(string name, bool compact)
+    private string DestinationLabel(string name)
     {
         var exits = SelectedExits(name);
-        var label = ModeOf(exits) switch
-        {
-            RoutingMode.Tunnel => compact ? "VPN" : T("RouteViaTunnel"),
-            RoutingMode.Direct => T("RouteDirect"),
-            RoutingMode.Mixed => T("ServiceMixed"),
-            _ => T("RouteAutomatic")
-        };
-        if (exits.Length == 1 || !compact && exits.Length > 1)
-            label += " · " + string.Join(", ", exits.Select(exit => compact ? RouterText.ForDisplay(exit) : ExitLabel(exit)));
-        return PendingServices.Any(s => s.Name == name) ? T("ServicePlanned") + " · " + label : label;
+        var label = exits.Length == 0 ? T("RouteAutomatic") : string.Join(", ", exits.Select(ExitLabel));
+        if (PendingServices.Any(s => s.Name == name)) return T("ServicePlanned") + " · " + label;
+        return exits.Length == 0 ? label : T("ServiceRule") + " · " + label;
     }
 
     private RouteReport? coverageReport;
@@ -70,6 +56,7 @@ public partial class MainWindow
             coverageReport = snapshot;
             routingIndex = null;
             coverage.Clear();
+            servicePaths.Clear();
             CoverageFilter.SelectedIndex = 0;
             RefreshTileTemplate();
         }
@@ -82,8 +69,10 @@ public partial class MainWindow
         using var request = new CancellationTokenSource();
         coverageRead = request;
         var profiles = catalogProfiles;
-        var files = customProfiles.ToArray();
+        var files = new Dictionary<string, string>(customProfiles);
         var index = routingIndex;
+        var active = activeError == null && activeRead == null ? activeRows : null;
+        var file = fileCommentPlan != null && snapshot.Skipped == 0;
         RenderCoverage(CatalogService.SelectedItem as string);
         try
         {
@@ -91,10 +80,19 @@ public partial class MainWindow
             {
                 var routes = index ?? new ServiceRoutingIndex(snapshot);
                 var results = new Dictionary<string, Core.Router.ServiceCoverage>();
+                var paths = new Dictionary<string, ServicePaths>();
+                var table = active != null ? new ServicePathIndex(active) :
+                    file ? new ServicePathIndex(snapshot.Routes.Select(r => new ActiveRoute(r.Network,
+                        r.Fields.Options is "" or "auto" ? r.Fields.Exit : "", "", null))) : null;
+                void Measure(ServiceProfile profile)
+                {
+                    results[profile.Name] = routes.Measure(profile);
+                    if (table != null) paths[profile.Name] = table.Measure(profile);
+                }
                 foreach (var profile in profiles.Values)
                 {
                     request.Token.ThrowIfCancellationRequested();
-                    results[profile.Name] = routes.Measure(profile);
+                    Measure(profile);
                 }
                 foreach (var (name, path) in files)
                 {
@@ -102,17 +100,23 @@ public partial class MainWindow
                     try
                     {
                         var profile = ServiceProfile.FromSavedProfile(name, LocalTextFile.Read(path));
-                        results[name] = routes.Measure(profile);
+                        Measure(profile);
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
                     {
                         // Недоступный профиль не означает отсутствие маршрутов.
                     }
                 }
-                return (routes, results);
+                foreach (var owner in routes.Owners)
+                {
+                    request.Token.ThrowIfCancellationRequested();
+                    if (!profiles.ContainsKey(owner) && !files.ContainsKey(owner))
+                        Measure(routes.AssignedProfile(owner));
+                }
+                return (routes, results, paths);
             }, request.Token);
             if (request.IsCancellationRequested || snapshot != ServiceReport) return;
-            (routingIndex, coverage) = result;
+            (routingIndex, coverage, servicePaths) = result;
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { return; }
         finally
@@ -128,18 +132,20 @@ public partial class MainWindow
     {
         var bound = SavedExits(name);
         var parts = new List<string>();
+        if (servicePaths.TryGetValue(name, out var distribution))
+        {
+            parts.Add(PathSource());
+            foreach (var (exit, count) in distribution.ByExit.OrderByDescending(p => p.Value))
+                parts.Add($"{ExitLabel(exit)} · {Share(count, distribution.Total)}");
+            if (distribution.Unknown != 0) parts.Add(T("PathUnknown") + " · " + Share(distribution.Unknown, distribution.Total));
+            parts.Add(T("PathScope"));
+        }
+        else if (connected && activeError != null) parts.Add(T(activeError));
         if (coverage.TryGetValue(name, out var match))
         {
             parts.Add(T(connected ? "SnapshotRoutes" : "FileRoutes"));
-            var percent = 100m * match.Covered / match.Total;
-            var share = percent switch
-            {
-                > 0 and < 0.0001m => "<" + 0.0001m.ToString(culture),
-                > 99.9999m and < 100 => ">" + 99.9999m.ToString(culture),
-                _ => percent.ToString("0.####", culture)
-            };
             parts.Add(string.Format(culture, T("CoveredAddresses"), match.Covered, match.Total) +
-                " · " + share + "%");
+                " · " + Share(match.Covered, match.Total));
             if (match.Exits.Count > 0 && !match.Exits.SequenceEqual(bound))
                 parts.Add(string.Join(", ", match.Exits.Select(ExitLabel)));
         }
@@ -163,13 +169,13 @@ public partial class MainWindow
     private void RenderCoverage(string? name)
     {
         CoverageFilter.IsVisible = coverageReport != null && (catalog != null || customProfiles.Count > 0 || boundServices.Count > 0);
-        CoverageFilter.IsEnabled = !Observing && serviceRead == null && coverageRead == null;
+        CoverageFilter.IsEnabled = !Observing && serviceRead == null && coverageRead == null && !ReadingPaths;
         CoverageAll.Content = T("CoverageAll");
-        FilterTunnel.Content = T("RouteViaTunnel");
+        FilterTunnel.Content = T("PathTunnel");
         FilterDirect.Content = T("RouteDirect");
         FilterAutomatic.Content = T("RouteAutomatic");
-        FilterMixed.Content = T("ServiceMixed");
-        FilterMixed.IsVisible = CoverageFilter.SelectedIndex == (int)RoutingMode.Mixed || boundServices.Any(key => SelectedExits(key).Length > 1);
+        FilterMixed.Content = T("PathMixed");
+        FilterUnknown.Content = T("PathUnknown");
         CoverageDetails.IsVisible = name != null;
         CoverageDetails.Text = name == null ? "" : coverageReport == null ? T("CoverageNoSnapshot") :
             coverageRead != null ? T("ServiceLoading") : CoverageSummary(name);
@@ -185,24 +191,25 @@ public partial class MainWindow
             var source = local ? T("LocalProfile") : ServiceProfile.IsCatalogId(name) ? "RockBlack" :
                 T(connected ? "RouterBinding" : "FileBinding");
             var tile = new StackPanel { Spacing = 2 };
-            tile.Children.Add(new TextBlock { Text = routingIndex != null && local
-                    ? title + " · " + source : title, FontWeight = FontWeight.SemiBold,
+            var caption = PendingServices.Any(s => s.Name == name) ? title + " · " + T("ServicePlanned") :
+                routingIndex != null && local ? title + " · " + source : title;
+            tile.Children.Add(new TextBlock { Text = caption, FontWeight = FontWeight.SemiBold,
                 TextTrimming = TextTrimming.CharacterEllipsis });
             var label = new TextBlock { FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis,
                 Foreground = Brush.Parse("#52666B"), Text = source };
             var tip = $"{title} · {source}";
             if (routingIndex != null)
             {
-                var state = ModeOf(SelectedExits(name));
-                label.Text = "● " + DestinationLabel(name, true);
-                label.Foreground = PendingServices.Any(s => s.Name == name) ? Brush.Parse("#805000") : state switch
+                var state = PathFor(name).Mode;
+                label.Text = ReadingPaths ? T("ServiceLoading") : "● " + PathLabel(state);
+                label.Foreground = state switch
                 {
                     RoutingMode.Tunnel => Brush.Parse("#00664C"),
                     RoutingMode.Direct => Brush.Parse("#285C9A"),
                     RoutingMode.Mixed => Brush.Parse("#924300"),
                     _ => label.Foreground
                 };
-                tip += "\n" + CoverageSummary(name);
+                tip += "\n" + DestinationLabel(name) + "\n" + CoverageSummary(name);
             }
             tile.Children.Add(label);
             ToolTip.SetTip(tile, tip);
