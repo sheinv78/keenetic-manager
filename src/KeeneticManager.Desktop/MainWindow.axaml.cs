@@ -78,6 +78,7 @@ public partial class MainWindow : Window
         InitializeRouteActions();
         InitializeActiveRoutes();
         InitializeRouteAnalysis();
+        InitializeOptimization();
         CheckNested.Click += async (_, _) => await ToggleRangesAsync(adjacent: false);
         CheckAdjacent.Click += async (_, _) => await ToggleRangesAsync(adjacent: true);
         OnlyCandidates.IsCheckedChanged += (_, _) => RenderAnalysis();
@@ -149,6 +150,7 @@ public partial class MainWindow : Window
             previewRequest?.Cancel();
             ClearDnsResults();
             rangeRead?.Cancel();
+            optimizationRead?.Cancel();
             registryRead?.Cancel();
             commentRead?.Cancel();
             resolverRead?.Cancel();
@@ -387,6 +389,7 @@ public partial class MainWindow : Window
         if (page != "routes")
         {
             ResetRanges();
+            ResetOptimization();
             CloseCommentEditor();
             commentRead?.Cancel();
         }

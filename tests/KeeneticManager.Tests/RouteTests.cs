@@ -22,6 +22,12 @@ public static class TestApp
 
 internal static class RouteWindowAssertions
 {
+    internal static void OpenRouteDiagnostics(this MainWindow window)
+    {
+        window.FindControl<TabControl>("RouteTabs")!.SelectedIndex = 2;
+        window.FindControl<Button>("ToggleDiagnostics")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    }
+
     // Group headings and a shared route's extra appearances are not configuration lines.
     internal static int ConfiguredRouteCount(this MainWindow window) =>
         window.FindControl<ItemsControl>("Routes")!.Items.OfType<StaticRoute>().DistinctBy(row => row.Line).Count();
@@ -129,7 +135,7 @@ public class RouteTests
             Assert.Equal("Офис · 1", Assert.Single(rows.Items.OfType<RouteGroupHeading>()).Title);
             groups.SelectedIndex = 1;
             Assert.Equal("Дом · 1", Assert.Single(rows.Items.OfType<RouteGroupHeading>()).Title);
-            window.FindControl<TabControl>("RouteTabs")!.SelectedIndex = 2;
+            window.OpenRouteDiagnostics();
             var policy = window.FindControl<ItemsControl>("AnalysisRows")!.Items.OfType<MainWindow.AnalysisRow>().Last();
             Assert.Equal("Офис", policy.DisplayTable);
             Assert.Contains("Дом auto !Офис", policy.DisplaySource);

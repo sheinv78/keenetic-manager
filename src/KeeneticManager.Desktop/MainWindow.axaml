@@ -609,13 +609,10 @@
           </TabControl.Styles>
           <TabItem Name="ConfiguredTab">
             <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto" Margin="0,10,0,0">
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" Margin="0,0,0,10">
-                <StackPanel>
+              <StackPanel Margin="0,0,0,10">
                   <TextBlock Name="SnapshotLabel" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="#52666B"/>
                   <TextBlock Name="ServiceGroupingHint" TextWrapping="Wrap" IsVisible="False" Foreground="#52666B"/>
-                </StackPanel>
-                <Button Name="AnalyzeRoutesButton" Grid.Column="1"/>
-              </Grid>
+              </StackPanel>
               <WrapPanel Grid.Row="1" Margin="0,0,0,8">
                 <StackPanel Margin="0,0,12,4"><TextBlock Name="GroupTitle"/><ComboBox Name="RouteGroup" MinWidth="164"/></StackPanel>
                 <StackPanel Margin="0,0,12,4"><TextBlock Name="SortTitle"/><ComboBox Name="RouteOrder" MinWidth="200"/></StackPanel>
@@ -765,9 +762,41 @@
             </Grid>
           </TabItem>
           <TabItem Name="AnalysisTab">
-            <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="0,10,0,0">
+            <Grid RowDefinitions="*,Auto" Margin="0,12,0,0">
+              <ScrollViewer Name="OptimizationView" HorizontalScrollBarVisibility="Disabled">
+                <Border Background="White" BorderBrush="#CFDBD9" BorderThickness="1" CornerRadius="10"
+                        VerticalAlignment="Top" Padding="22,20">
+                  <StackPanel Spacing="12">
+                    <TextBlock Name="OptimizationTitle" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="#172E32"/>
+                    <ProgressBar Name="OptimizationProgress" Height="4" IsIndeterminate="True" IsVisible="False"/>
+                    <TextBlock Name="OptimizationHint" Foreground="#52666B" TextWrapping="Wrap"/>
+                    <ItemsControl Name="OptimizationExits">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                          <Border BorderBrush="#E0E8E7" BorderThickness="0,1,0,0" Padding="0,10">
+                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="20">
+                              <TextBlock Text="{Binding Interface}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Interface}"/>
+                              <TextBlock Grid.Column="1" Text="{Binding Counts}"/>
+                              <TextBlock Grid.Column="2" Text="{Binding Reduction}" FontWeight="SemiBold" Foreground="#00664C"/>
+                            </Grid>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <WrapPanel>
+                      <Button Name="StageOptimization" Classes="accent" FontWeight="SemiBold" Padding="16,8" Margin="0,0,10,4" IsVisible="False"/>
+                      <Button Name="RetryOptimization" Margin="0,0,10,4"/>
+                      <Button Name="ToggleDiagnostics" Background="Transparent" Foreground="#23554E" Margin="0,0,0,4"/>
+                    </WrapPanel>
+                  </StackPanel>
+                </Border>
+              </ScrollViewer>
+              <Button Grid.Row="1" Name="BackToOptimization" Background="Transparent" Foreground="#23554E" Margin="0,8,0,0"
+                      IsVisible="{Binding IsVisible, ElementName=RouteDiagnostics}"/>
+              <Grid Name="RouteDiagnostics" IsVisible="False" RowDefinitions="Auto,Auto,*,Auto">
               <StackPanel Spacing="6">
                 <WrapPanel>
+                  <Button Name="AnalyzeRoutesButton" Margin="0,0,10,0"/>
                   <Button Name="CheckAdjacent" Margin="0,0,10,0"/>
                   <Button Name="CheckNested" Margin="0,0,10,0"/>
                   <CheckBox Name="OnlyCandidates" Margin="0,0,10,0" IsVisible="False"/>
@@ -839,6 +868,7 @@
                   </StackPanel>
                 </ScrollViewer>
               </Border>
+            </Grid>
             </Grid>
           </TabItem>
           <TabItem Name="DetailedAnalysisTab">

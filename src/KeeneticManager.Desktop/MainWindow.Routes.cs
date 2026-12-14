@@ -307,6 +307,8 @@ public partial class MainWindow
     private PlanRow FormatServiceRebuild(ServiceRebuild plan)
     {
         var title = string.Format(culture, T("ServiceRebuild"), plan.Target, plan.Before, plan.After);
+        if (plan.VerifiedIntervals > 0)
+            title = string.Format(culture, T("OptimizationCounts"), plan.Before, plan.After);
         if (plan.UpdatedService != null)
             title = $"{ServiceProfile.DisplayLabel(plan.UpdatedService)} → {ExitLabel(plan.Target)} · " +
                 string.Format(culture, T("ServicePlanCount"), plan.Steps.Count);
@@ -384,7 +386,7 @@ public partial class MainWindow
         PlanSummary.Text = duplicatePreviews.Count > 0 ? T("DuplicatePreviewHint") : count > 0 && planMessage == null ? T(fileCommentPlan == null ? "SaveSummary" : "FileCommentPreview") : result.Length > 0 ? result : T("NoPlan");
         if (draft?.ReturningDns == true && planMessage == null) PlanSummary.Text = T("DnsReturnWarning");
         if (draft?.Rebuild != null && planMessage == null && duplicatePreviews.Count == 0)
-            PlanSummary.Text = T("ServiceRebuildHint");
+            PlanSummary.Text = T(draft.Rebuild.VerifiedIntervals > 0 ? "OptimizationPlanHint" : "ServiceRebuildHint");
         if (draft?.Cleanup is { } simulation && planMessage == null)
             PlanSummary.Text += "\n" + string.Format(culture, T("CleanupSummary"), draft.Report.Routes.Count,
                 draft.Report.Routes.Count - simulation.Items.Count, simulation.Intervals);

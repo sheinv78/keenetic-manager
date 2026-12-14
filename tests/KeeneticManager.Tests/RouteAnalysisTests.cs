@@ -151,12 +151,16 @@ public class RouteAnalysisTests
             using var stream = new MemoryStream(Encoding.UTF8.GetBytes(Config), false);
             await window.ReadConfigurationAsync("example.txt", stream);
             tabs.SelectedIndex = 2;
+            Assert.True(window.FindControl<ScrollViewer>("OptimizationView")!.IsVisible);
+            Assert.False(window.FindControl<Button>("StageOptimization")!.IsVisible);
+            Assert.Empty(rows.Items);
+            window.OpenRouteDiagnostics();
             Assert.Equal(6, rows.ItemCount);
             Assert.Contains("example.txt", window.FindControl<TextBlock>("AnalysisStatus")!.Text);
             Assert.False(window.FindControl<WrapPanel>("EditActions")!.IsVisible);
             using var next = new MemoryStream(Encoding.UTF8.GetBytes("ip route default ISP"), false);
             await window.ReadConfigurationAsync("next.txt", next);
-            tabs.SelectedIndex = 2;
+            window.OpenRouteDiagnostics();
             Assert.Equal(0, rows.ItemCount);
             Assert.Contains("next.txt", window.FindControl<TextBlock>("AnalysisStatus")!.Text);
         }

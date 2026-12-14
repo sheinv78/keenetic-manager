@@ -59,7 +59,8 @@ public class RouteVirtualizationTests
         {
             window.FindControl<Button>("RoutesPageButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             if (tabIndex == 2) window.FindControl<TabItem>("AnalysisTab")!.IsEnabled = true;
-            window.FindControl<TabControl>("RouteTabs")!.SelectedIndex = tabIndex;
+            if (tabIndex == 2) window.OpenRouteDiagnostics();
+            else window.FindControl<TabControl>("RouteTabs")!.SelectedIndex = tabIndex;
             var table = window.FindControl<ItemsControl>(tableName)!;
             table.ItemsSource = Enumerable.Range(0, rowCount).Select<int, object>(i =>
             {

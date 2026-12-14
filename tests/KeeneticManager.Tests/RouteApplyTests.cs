@@ -241,7 +241,7 @@ public class RouteApplyTests
             Click("ConnectButton");
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             while (window.ConfiguredRouteCount() != 2) await Task.Delay(10, timeout.Token);
-            window.FindControl<TabControl>("RouteTabs")!.SelectedIndex = 2;
+            window.OpenRouteDiagnostics();
             Click("SuggestComments");
             var rows = window.FindControl<ItemsControl>("AnalysisRows")!;
             while (rows.ItemCount != 1) await Task.Delay(10, timeout.Token);

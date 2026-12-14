@@ -115,7 +115,7 @@ public class NestedRouteTests
             window.FindControl<TextBox>("Password")!.Text = "example";
             Click("ConnectButton");
             while (window.ConfiguredRouteCount() != 3) await Task.Delay(10, timeout.Token);
-            window.FindControl<TabControl>("RouteTabs")!.SelectedIndex = 2;
+            window.OpenRouteDiagnostics();
             Assert.Equal(0, handler.Reads);
             Click("CheckNested");
             var rows = window.FindControl<ItemsControl>("AnalysisRows")!;
@@ -140,7 +140,7 @@ public class NestedRouteTests
         {
             using var stream = new MemoryStream(Encoding.UTF8.GetBytes(Pair));
             await window.ReadConfigurationAsync("nested.txt", stream);
-            window.FindControl<TabControl>("RouteTabs")!.SelectedIndex = 2;
+            window.OpenRouteDiagnostics();
             var button = window.FindControl<Button>("CheckNested")!;
             button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));

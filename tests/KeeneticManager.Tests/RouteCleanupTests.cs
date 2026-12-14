@@ -99,7 +99,7 @@ public class RouteCleanupTests
             window.FindControl<TextBox>("Password")!.Text = "example";
             Click("ConnectButton");
             while (window.ConfiguredRouteCount() != 4) await Task.Delay(10, timeout.Token);
-            window.FindControl<TabControl>("RouteTabs")!.SelectedIndex = 2;
+            window.OpenRouteDiagnostics();
             Click("CheckNested");
             var rows = window.FindControl<ItemsControl>("AnalysisRows")!;
             while (rows.ItemCount != 3) await Task.Delay(10, timeout.Token);

@@ -219,9 +219,13 @@ The transfer checks for ranges that include known IPv4 management or VPN endpoin
 
 The [full project roadmap](ROADMAP.md) covers all eleven application sections, the implementation order, hardware checks and release criteria.
 
-### Check existing routes
+### Optimize routes
 
-Open a configuration file or read a router snapshot, then select **Routes → Check existing routes**. The read-only report groups matching IPv4 prefixes. A higher explicit metric within the same table indicates a possible backup. The report does not test failover.
+Open **Routes → Optimize**. The app reads active routes and shows how many rules can be removed in total and per interface. Select **Add to plan** to review the changes. The app writes to the router only after you confirm the plan.
+
+The app combines adjacent networks without gaps and removes redundant nested rules when their settings can be preserved. It compares the winning route before and after the proposed changes on each IPv4 interval between route boundaries. The interface, gateway and metric must match. More specific exceptions and service ranges are preserved. If the live table changes unexpectedly, execution stops. Commands already sent may remain in the running configuration.
+
+For local files or source lines, select **Detailed checks**. The read-only report groups matching IPv4 prefixes. A higher explicit metric within the same table indicates a possible backup. The report does not test failover.
 
 - [x] **Adjacent routes** finds networks that form one IPv4 prefix without gaps. Files support preview only. Connect to check active paths and stage one group in a separate plan. Options and comments must match. Service-owned entries and occupied target prefixes are excluded. After approval, the app adds the covering rule first and verifies active paths throughout the range before removing the originals and again before saving. If interrupted, reload the configuration before proceeding because issued commands may remain active.
 - [x] **Nested routes** shows the closest covering prefix in the same table, excluding the default route. When connected, the app reads the active table on demand, compares exits, gateways and metrics, and checks for intermediate prefixes. **Candidates only** keeps matching options and comments without service ownership. Review labels found only on the covering route separately. Select rows and choose **Simulate and add to plan**. Routes with a label only on the covering prefix require separate confirmation. The plan shows the surviving prefixes and compares paths across active IPv4 address intervals. VPN failure is not simulated. Undo a row to recalculate the plan or cancel the entire cleanup before applying. After each removal the app checks the running configuration and active paths. A mismatch stops processing without automatically rolling back earlier commands.

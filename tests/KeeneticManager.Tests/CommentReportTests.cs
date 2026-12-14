@@ -74,7 +74,7 @@ public class CommentReportTests
         {
             using var input = new MemoryStream(Encoding.UTF8.GetBytes("ip route 192.0.2.0/24 ISP\nip route default ISP !keep"));
             await window.ReadConfigurationAsync("routes.txt", input);
-            window.FindControl<TabControl>("RouteTabs")!.SelectedIndex = 2;
+            window.OpenRouteDiagnostics();
             var button = window.FindControl<Button>("SuggestComments")!;
             var rows = window.FindControl<ItemsControl>("AnalysisRows")!;
             void Click() => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

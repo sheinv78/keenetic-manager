@@ -4,11 +4,14 @@ namespace KeeneticManager.Core.Router;
 
 public sealed record ServiceRebuild(string Target, string? DisabledService, int Before, int After,
     IReadOnlyList<RouteChange> Steps, IReadOnlyList<ActiveRoute> Active,
-    IReadOnlyDictionary<string, ActiveRoute> ExpectedPaths, string? UpdatedService = null);
+    IReadOnlyDictionary<string, ActiveRoute> ExpectedPaths, string? UpdatedService = null)
+{
+    public int VerifiedIntervals { get; internal init; }
+}
 
 public sealed partial class RouteDraft
 {
-    private sealed record Block(string Options, IReadOnlyList<ServiceRange> Parts, ActiveRoute? Path);
+    private sealed record Block(string Options, IReadOnlyList<ServiceRange> Parts, ActiveRoute? Path, string? ManualParameters = null);
 
     public ServiceRebuild? Rebuild { get; private set; }
 
@@ -153,11 +156,15 @@ public sealed partial class RouteDraft
         foreach (var (network, block) in blocks)
         {
             var prefix = network.ToString();
-            var label = ServiceOwnership.Format(network, block.Parts);
-            if (label == null) return new(0, prefix);
             // A split can leave another service on its original interface.
             var exit = block.Path?.Exit ?? target;
-            var parameters = exit + (block.Options == "" ? "" : " " + block.Options) + " !" + label;
+            var parameters = block.ManualParameters;
+            if (parameters == null)
+            {
+                var label = ServiceOwnership.Format(network, block.Parts);
+                if (label == null) return new(0, prefix);
+                parameters = exit + (block.Options == "" ? "" : " " + block.Options) + " !" + label;
+            }
             if (originals.Remove(prefix, out var original))
             {
                 if (original.Parameters == parameters || original.Fields.Exit == exit && (owner == null || update != null) &&
@@ -224,7 +231,9 @@ public sealed partial class RouteDraft
         combined = first;
         if (service != null && !first.Parts.Any(p => p.Owner == service) && !second.Parts.Any(p => p.Owner == service)) return false;
         if (first.Options != second.Options || first.Path is { } a && second.Path is { } b &&
-            (a.Metric != b.Metric || a.Gateway != b.Gateway)) return false;
+            (a.Exit != b.Exit || a.Metric != b.Metric || a.Gateway != b.Gateway)) return false;
+        if (first.ManualParameters != null || second.ManualParameters != null)
+            return first.ManualParameters == second.ManualParameters;
         ServiceRange[] parts = [.. first.Parts, .. second.Parts];
         if (ServiceOwnership.Format(network, parts) == null) return false;
         combined = new(first.Options, parts, first.Path ?? second.Path);

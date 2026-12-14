@@ -46,11 +46,12 @@ public sealed class RouteCleanup
 
     private readonly record struct Boundary(ulong Position, int Length, ActiveRoute Route, bool Enter);
 
-    private static int ComparePaths(IReadOnlyList<ActiveRoute> active, HashSet<string> removed)
+    internal static int ComparePaths(IReadOnlyList<ActiveRoute> active, HashSet<string> removed,
+        IReadOnlyDictionary<string, ActiveRoute>? added = null)
     {
         // Между соседними границами выбор самого длинного префикса постоянен.
         var events = new List<Boundary>(active.Count * 2);
-        foreach (var path in active)
+        foreach (var path in added == null ? active : active.Concat(added.Values))
         {
             var network = IPNetwork.Parse(path.Network);
             ulong start = ServiceProfile.Start(network);
@@ -66,13 +67,13 @@ public sealed class RouteCleanup
                 else levels[item.Length].Remove(item.Route);
 
             int before = 32;
-            while (before >= 0 && levels[before].Count == 0) before--;
-            if (before < 0) continue;
-            intervals++;
-            int after = before;
+            while (before >= 0 && (levels[before].Count == 0 || added?.ContainsKey(levels[before][0].Network) == true)) before--;
+            int after = 32;
             while (after >= 0 && (levels[after].Count == 0 || removed.Contains(levels[after][0].Network))) after--;
+            if (before < 0 && after < 0) continue;
+            intervals++;
             if (after == before) continue;
-            if (after < 0 || levels[before].Count != 1 || levels[after].Count != 1) return 0;
+            if (before < 0 || after < 0 || levels[before].Count != 1 || levels[after].Count != 1) return 0;
             var original = levels[before][0];
             var replacement = levels[after][0];
             if (original.Exit != replacement.Exit || original.Gateway != replacement.Gateway ||

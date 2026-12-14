@@ -123,7 +123,7 @@ public class AdjacentRouteTests
             window.FindControl<TextBox>("Password")!.Text = "example";
             Click("ConnectButton");
             while (window.ConfiguredRouteCount() != 2) await Task.Delay(10, timeout.Token);
-            window.FindControl<TabControl>("RouteTabs")!.SelectedIndex = 2;
+            window.OpenRouteDiagnostics();
             Click("CheckAdjacent");
             var rows = window.FindControl<ItemsControl>("AnalysisRows")!;
             while (rows.ItemCount == 0) await Task.Delay(10, timeout.Token);
@@ -139,6 +139,63 @@ public class AdjacentRouteTests
             Assert.Equal("interface VPN\nexit\n" + Add, device.Saved);
         }
         finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task Optimization_opens_with_only_a_summary_and_does_not_write_until_approved()
+    {
+        var device = new Device();
+        var window = new MainWindow(Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt"),
+            address => new RouterClient(address, device));
+        window.Show();
+        try
+        {
+            T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+            void Click(string name) => Find<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            Find<TextBox>("Address").Text = Address.ToString();
+            Find<TextBox>("Password").Text = "example";
+            Click("ConnectButton");
+            while (window.ConfiguredRouteCount() != 2) await Task.Delay(10, timeout.Token);
+            Find<TabControl>("RouteTabs").SelectedIndex = 2;
+            while (Find<ProgressBar>("OptimizationProgress").IsVisible) await Task.Delay(10, timeout.Token);
+            window.UpdateLayout();
+            Assert.False(Find<Grid>("RouteDiagnostics").IsVisible);
+            Assert.Empty(Find<ItemsControl>("AnalysisRows").Items);
+            Assert.False(Find<Button>("CheckNested").IsEffectivelyVisible);
+            Assert.True(Find<Button>("StageOptimization").IsEffectivelyVisible);
+            Assert.Contains("2 → 1", Find<TextBlock>("OptimizationTitle").Text);
+            Assert.Empty(Find<ItemsControl>("PlanList").Items);
+            Click("StageOptimization");
+            var plan = Assert.IsType<PlanRow>(Assert.Single(Find<ItemsControl>("PlanList").Items));
+            Assert.StartsWith(Add, plan.Commands);
+            Assert.Contains("2 → 1", plan.Description);
+            Assert.Empty(device.Commands);
+            Click("ApplyPlanButton");
+            while (window.ConfiguredRouteCount() != 1) await Task.Delay(10, timeout.Token);
+            Assert.Equal(new[] { Add, $"no ip route {Left} VPN", $"no ip route {Right} VPN", Save }, device.Commands);
+            Click("RoutesPageButton");
+            while (Find<ProgressBar>("OptimizationProgress").IsVisible) await Task.Delay(10, timeout.Token);
+            window.UpdateLayout();
+            Assert.False(Find<Button>("StageOptimization").IsVisible);
+            Assert.Empty(Find<ItemsControl>("OptimizationExits").Items);
+        }
+        finally { window.Close(); }
+    }
+
+    [Theory]
+    [InlineData("stale", 0)]
+    [InlineData("wrong-exit", 1)]
+    [InlineData("lost", 3)]
+    public async Task Optimization_stops_on_a_changed_path_before_saving(string fault, int commands)
+    {
+        var device = new Device(fault);
+        using var client = new RouterClient(Address, device);
+        var preview = new RouteDraft(Address, Pair).PreviewOptimization([Active(Left), Active(Right)]);
+        Assert.NotNull(preview);
+        await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(preview, null, default));
+        Assert.Equal(commands, device.Commands.Count);
+        Assert.DoesNotContain(Save, device.Commands);
     }
 
     private sealed class Device(string? fault = null) : HttpMessageHandler

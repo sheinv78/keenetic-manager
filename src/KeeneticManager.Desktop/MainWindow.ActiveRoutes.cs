@@ -25,6 +25,7 @@ public partial class MainWindow
             if (args.Source != RouteTabs) return;
             if (RouteTabs.SelectedIndex != 2)
             {
+                ResetOptimization();
                 ResetRanges();
                 ResetComments();
             }

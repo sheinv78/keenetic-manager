@@ -88,6 +88,12 @@ public partial class MainWindow
     private void RenderAnalysis()
     {
         CloseCommentEditor();
+        RenderOptimization();
+        if (!RouteDiagnostics.IsVisible)
+        {
+            AnalysisRows.ItemsSource = null;
+            return;
+        }
         RenderCatalogStatus();
         RenderRangeControls();
         if (RouteTabs.SelectedIndex != 2 || configurationText == null)

@@ -121,7 +121,7 @@ public class RockBlackCatalogTests
             while (rows.Items.OfType<RouteGroupHeading>().Count() != 8) await Task.Delay(10, timeout.Token);
             Assert.Equal(6, rows.Items.OfType<StaticRoute>().Count(row => row.Line == 1));
             Assert.Equal(2, rows.Items.OfType<StaticRoute>().Count(row => row.Line == 2));
-            window.FindControl<TabControl>("RouteTabs")!.SelectedIndex = 2;
+            window.OpenRouteDiagnostics();
             Click("SuggestComments");
             while (!window.FindControl<Button>("SuggestComments")!.IsEnabled) await Task.Delay(10, timeout.Token);
             Assert.Equal(2, requests);

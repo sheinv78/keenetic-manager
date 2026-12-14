@@ -222,7 +222,7 @@ public partial class MainWindow
             routeAnalysis?.Entries.Any(e => !e.HasComment) == true;
         AnalysisMatchesTitle.Text = "RockBlack / RIPEstat";
         DetailedAnalysisTab.Header = T("AnalysisTitle");
-        DetailedAnalysisTab.IsEnabled = routeAnalysis != null;
+        DetailedAnalysisTab.IsVisible = DetailedAnalysisTab.IsEnabled = routeAnalysis != null;
         AnalysisDescription.Text = T("AnalysisDescription");
         AnalysisLineTitle.Text = T("Line");
         AnalysisNetworkTitle.Text = T("Network");
