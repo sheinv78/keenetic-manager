@@ -16,8 +16,13 @@ namespace KeeneticManager.Tests;
 
 public static class TestApp
 {
-    public static AppBuilder BuildAvaloniaApp() =>
-        AppBuilder.Configure<App>().UseHeadless(new AvaloniaHeadlessPlatformOptions());
+    public static AppBuilder BuildAvaloniaApp()
+    {
+        var builder = AppBuilder.Configure<App>();
+        return DocumentationTests.CaptureEnabled
+            ? builder.UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+            : builder.UseHeadless(new AvaloniaHeadlessPlatformOptions());
+    }
 }
 
 internal static class RouteWindowAssertions

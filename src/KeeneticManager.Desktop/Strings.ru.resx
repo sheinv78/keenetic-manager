@@ -177,7 +177,6 @@
   <data name="CustomServiceDetails"><value>Адреса и домены</value></data>
   <data name="NoServiceNetworks"><value>Нет маршрутов</value></data>
   <data name="ServiceNetworksUnknown"><value>Адреса с неопределённым путём не включены в списки.</value></data>
-  <data name="ServiceDetails"><value>Подробнее</value></data>
   <data name="ServicePlanDetails"><value>Что изменится</value></data>
   <data name="ServiceChangedAddresses"><value>IPv4-адресов со сменой выхода — {0:N0}</value></data>
   <data name="ServiceAffected"><value>Другие сервисы RockBlack на этих адресах — {0}</value></data>

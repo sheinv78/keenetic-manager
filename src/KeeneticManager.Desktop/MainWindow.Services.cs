@@ -234,10 +234,6 @@ public partial class MainWindow
         CatalogSearch.TextChanged += (_, _) => FilterServiceNames();
         CatalogService.ItemsSource = CatalogNames;
         CatalogService.SelectedIndex = 0;
-        ServiceDetails.PropertyChanged += (_, args) =>
-        {
-            if (args.Property == Expander.IsExpandedProperty) RenderPathLists(CatalogService.SelectedItem as string);
-        };
         CatalogService.SelectionChanged += (_, _) =>
         {
             ServiceDetailsScroll.ScrollToHome();
@@ -425,8 +421,7 @@ public partial class MainWindow
         ShowAllServiceExits.IsVisible = draft != null;
         CustomServiceDetails.Header = T("CustomServiceDetails");
         ServiceExit.IsEnabled = serviceRead == null;
-        ServiceDetails.Header = T("ServiceDetails");
-        ServiceDetails.IsVisible = name != null;
+        ServiceNetworks.IsVisible = name != null;
         ServiceActions.IsVisible = connected && draft != null && name != null &&
             (serviceProfile != null || customProfiles.ContainsKey(name) || boundServices.Contains(name));
         RenderServiceRefresh();

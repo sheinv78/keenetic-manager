@@ -313,15 +313,15 @@ public class ServiceCoverageTests
             Assert.Contains("128 из 256", details.Text);
             Assert.Contains("50%", details.Text);
             Assert.Contains("Привязка к сервису на Wireguard1", details.Text);
-            var expander = window.FindControl<Expander>("ServiceDetails")!;
-            Assert.True(expander.IsExpanded);
+            var networks = window.FindControl<StackPanel>("ServiceNetworkLists")!;
+            Assert.True(networks.IsEffectivelyVisible);
             var tunnels = window.FindControl<ListBox>("TunnelNetworks")!;
             var direct = window.FindControl<ListBox>("DirectNetworks")!;
             Assert.Equal("192.0.2.0/25", Assert.Single(tunnels.Items.Cast<ServiceNetworkRow>()).Network);
             Assert.Equal("192.0.2.128/25", Assert.Single(direct.Items.Cast<ServiceNetworkRow>()).Network);
             filter.SelectedIndex = 1;
             Assert.Equal("Work", Assert.Single(tiles.Items.Cast<string>()));
-            Assert.True(expander.IsExpanded);
+            Assert.True(networks.IsEffectivelyVisible);
             Assert.Equal("192.0.2.17/32", Assert.Single(tunnels.Items.Cast<ServiceNetworkRow>()).Network);
             Assert.True(window.FindControl<Expander>("CustomServiceDetails")!.IsVisible);
             filter.SelectedIndex = 2;
@@ -343,7 +343,7 @@ public class ServiceCoverageTests
             Assert.Contains("Оценка по файлу", current.Text);
             await Load("ip route default ISP\nip route 192.0.2.0/25 Bridge0");
             tiles.SelectedItem = "Google";
-            Assert.True(expander.IsExpanded);
+            Assert.True(networks.IsEffectivelyVisible);
             Assert.Empty(tunnels.Items);
             Assert.Equal("192.0.2.128/25", Assert.Single(direct.Items.Cast<ServiceNetworkRow>()).Network);
             Assert.True(window.FindControl<TextBlock>("ServiceNetworksStatus")!.IsVisible);

@@ -235,7 +235,7 @@ public class ServiceTests
                 await Task.Delay(10, timeout.Token);
             Click("ServicesPageButton");
             Click("RefreshCatalog");
-            Assert.True(window.FindControl<Expander>("ServiceDetails")!.IsExpanded);
+            Assert.True(window.FindControl<Border>("ServiceNetworks")!.IsEffectivelyVisible);
             Assert.False(window.FindControl<ComboBox>("ServiceTunnel")!.IsVisible);
             Assert.False(window.FindControl<ComboBox>("ServiceProvider")!.IsVisible);
             Assert.True(window.FindControl<Button>("RouteViaTunnel")!.IsEnabled);
@@ -436,7 +436,7 @@ public class ServiceTests
             Click("ServicesPageButton");
             Click("RefreshCatalog");
             while (!Find<ComboBox>("CoverageFilter").IsEnabled) await Task.Delay(10, timeout.Token);
-            Assert.True(Find<Expander>("ServiceDetails").IsExpanded);
+            Assert.True(Find<Border>("ServiceNetworks").IsEffectivelyVisible);
             var page = Find<ScrollViewer>("ServicesPage");
             var catalogPane = Find<Border>("CatalogPane");
             var details = Find<Border>("ServicePane");
@@ -678,7 +678,7 @@ public class ServiceTests
             Assert.Equal("Через туннель", Find<Button>("RouteViaTunnel").Content);
             Assert.Equal("Напрямую", Find<Button>("RouteDirect").Content);
             Assert.Equal("PPPoE0", Find<TextBlock>("ProviderCaption").Text);
-            Assert.True(Find<Expander>("ServiceDetails").IsExpanded);
+            Assert.True(Find<Border>("ServiceNetworks").IsEffectivelyVisible);
             Click("RouteDirect");
             var plans = Find<ListBox>("PlanList");
             while (plans.ItemCount == 0) await Task.Delay(10, timeout.Token);
@@ -881,7 +881,7 @@ public class ServiceTests
             downloadCatalog: _ => Task.FromResult(catalog));
         T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
         void Click(string name) => Find<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        var details = Find<Expander>("ServiceDetails");
+        var networks = Find<StackPanel>("ServiceNetworkLists");
         var vpn = Find<ListBox>("TunnelNetworks");
         var direct = Find<ListBox>("DirectNetworks");
         var pane = Find<Border>("ServicePane");
@@ -889,7 +889,7 @@ public class ServiceTests
         void SelectService(string service)
         {
             Find<ListBox>("CatalogService").SelectedItem = service;
-            Assert.True(details.IsExpanded);
+            Assert.True(networks.IsEffectivelyVisible);
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
         }
@@ -973,33 +973,34 @@ public class ServiceTests
             while (!filter.IsVisible || !filter.IsEnabled) await Task.Delay(10, timeout.Token);
             tiles.SelectedItem = "Google";
             Assert.Equal("Через VPN · 100% адресов", current.Text);
-            var details = Find<Expander>("ServiceDetails");
+            var networks = Find<StackPanel>("ServiceNetworkLists");
             var tunnel = Find<ListBox>("TunnelNetworks");
             var direct = Find<ListBox>("DirectNetworks");
-            Assert.True(details.IsExpanded);
+            Assert.DoesNotContain(networks.GetVisualAncestors(), control => control is Expander);
+            Assert.True(tunnel.IsEffectivelyVisible);
             Assert.Equal("198.51.100.0/24", Assert.Single(tunnel.Items.Cast<ServiceNetworkRow>()).Network);
             Assert.Empty(direct.Items);
             Assert.True(Find<TextBlock>("DirectNetworksEmpty").IsVisible);
             tiles.SelectedItem = "YouTube";
             Assert.Equal("Напрямую · 100% адресов", current.Text);
-            Assert.True(details.IsExpanded);
+            Assert.True(direct.IsEffectivelyVisible);
             Assert.Empty(tunnel.Items);
             Assert.Equal("192.0.2.0/25", Assert.Single(direct.Items.Cast<ServiceNetworkRow>()).Network);
             tiles.SelectedItem = "Telegram";
             Assert.Equal("Через VPN · 50% адресов\nНапрямую · 50% адресов", current.Text);
             Assert.Equal("Без отдельного правила", Find<TextBlock>("ServiceSetting").Text);
             Assert.True(Find<Grid>("ServicePathBar").IsVisible);
-            Assert.True(details.IsExpanded);
+            Assert.True(tunnel.IsEffectivelyVisible);
+            Assert.True(direct.IsEffectivelyVisible);
             window.UpdateLayout();
             Assert.Equal("192.0.2.128/25", Assert.Single(tunnel.Items.Cast<ServiceNetworkRow>()).Network);
             Assert.Equal("192.0.2.0/25", Assert.Single(direct.Items.Cast<ServiceNetworkRow>()).Network);
             Assert.False(Find<TextBlock>("ServiceNetworksStatus").IsVisible);
-            Assert.DoesNotContain(Find<Expander>("ComparisonEditor"), details.GetVisualDescendants());
+            Assert.DoesNotContain(Find<Expander>("ComparisonEditor"), networks.GetVisualDescendants());
 
-            details.IsExpanded = false;
             tiles.SelectedItem = "YouTube";
-            Assert.False(details.IsExpanded);
-            details.IsExpanded = true;
+            Assert.True(direct.IsEffectivelyVisible);
+            Assert.False(tunnel.IsEffectivelyVisible);
             Assert.Empty(tunnel.Items);
             Assert.Equal("192.0.2.0/25", Assert.Single(direct.Items.Cast<ServiceNetworkRow>()).Network);
 
@@ -1136,7 +1137,7 @@ public class ServiceTests
         }))
     };
 
-    private sealed class SnapshotHandler(string configuration = Baseline) : HttpMessageHandler
+    internal sealed class SnapshotHandler(string configuration = Baseline) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {

@@ -277,7 +277,7 @@
                   </Grid>
                   <Button Name="RouteAutomatic" IsVisible="False" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
                   <TextBlock Name="ServiceStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-                  <Expander Name="ServiceDetails" IsExpanded="True" HorizontalAlignment="Stretch">
+                  <Border Name="ServiceNetworks" BorderBrush="#CFDBD9" BorderThickness="0,1,0,0" Padding="0,10,0,0">
                     <StackPanel Spacing="8">
                       <StackPanel Name="ServiceNetworkLists" Spacing="6" IsVisible="False">
                         <StackPanel.DataTemplates>
@@ -305,7 +305,7 @@
                       </StackPanel>
                       <TextBlock Name="ServiceNetworksStatus" TextWrapping="Wrap" Foreground="#52666B"/>
                     </StackPanel>
-                  </Expander>
+                  </Border>
                   <Expander Name="CustomServiceDetails" HorizontalAlignment="Stretch" IsVisible="{Binding IsVisible, ElementName=LoadService}">
                     <StackPanel Spacing="8">
                       <Button Name="LoadService"/>

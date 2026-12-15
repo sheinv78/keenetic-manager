@@ -1,0 +1,120 @@
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using KeeneticManager.Core;
+using KeeneticManager.Core.Router;
+using KeeneticManager.Desktop;
+using Xunit;
+
+namespace KeeneticManager.Tests;
+
+public class DocumentationTests
+{
+    private static readonly string? Output = Environment.GetEnvironmentVariable("KEENETIC_SCREENSHOTS");
+    internal static bool CaptureEnabled => !string.IsNullOrWhiteSpace(Output);
+
+    [AvaloniaTheory]
+    [InlineData("ru")]
+    [InlineData("en")]
+    public async Task Configured_routes_service_paths_and_preview_agree(string language)
+    {
+        // Во всех трёх разделах один набор демонстрационных адресов. Обработчик допускает только чтение.
+        string[] names = ["Apple", "Cloudflare", "Discord", "Dropbox", "GitHub", "Google",
+            "Instagram", "LinkedIn", "Microsoft", "Netflix", "OpenAI", "Reddit",
+            "Signal", "Spotify", "Steam", "Telegram", "Wikipedia", "YouTube"];
+        var configuration = """
+            interface ISP
+                description Ethernet
+                ip global 1000
+            interface Wireguard0
+                description Amsterdam
+            ip route default ISP
+            """;
+        var profiles = new List<ServiceProfile>();
+        for (int i = 0; i < names.Length; i++)
+        {
+            var name = ServiceProfile.CatalogId(names[i]);
+            var address = i < 16 ? $"192.0.2.{i * 16}" : $"198.51.100.{(i - 15) * 16}";
+            var list = $"route add {address} mask 255.255.255.248 0.0.0.0";
+            if (name == "Google")
+                list += "\nroute add 198.51.100.0 mask 255.255.255.248 0.0.0.0" +
+                        "\nroute add 203.0.113.0 mask 255.255.255.248 0.0.0.0";
+            profiles.Add(ServiceProfile.Parse(name, list));
+            if (names[i] is "Discord" or "GitHub" or "Google" or "Netflix" or "Telegram" or "YouTube")
+                configuration += $"\nip route {address}/29 Wireguard0 !KM:{name}";
+            if (names[i] is "Cloudflare" or "Microsoft")
+                configuration += $"\nip route {address}/29 ISP !KM:{name}";
+        }
+        var catalog = new RockBlackCatalog("0123456789abcdef0123456789abcdef01234567",
+            new DateTimeOffset(2026, 12, 15, 12, 0, 0, TimeSpan.Zero), profiles.ToArray());
+        var directory = Directory.CreateTempSubdirectory();
+        var path = Path.Combine(directory.FullName, "router.txt");
+        File.WriteAllText(path + ".language", language);
+        var window = new MainWindow(path, address => new RouterClient(address, new ServiceTests.SnapshotHandler(configuration)),
+            downloadCatalog: _ => Task.FromResult(catalog)) { Width = 1320, Height = 890 };
+        T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+        void Click(string name) => Find<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        async Task WaitFor(Func<bool> ready)
+        {
+            while (!ready()) await Task.Delay(10, timeout.Token);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+        }
+        void Capture(string page)
+        {
+            if (!CaptureEnabled) return;
+            Directory.CreateDirectory(Output!);
+            using var frame = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("Missing frame.");
+            frame.Save(Path.Combine(Output!, $"{page}-{language}.png"));
+        }
+        window.Show();
+        try
+        {
+            Find<TextBox>("Address").Text = "http://192.0.2.1";
+            Find<TextBox>("Password").Text = "example";
+            Click("ConnectButton");
+            await WaitFor(() => Find<Grid>("RoutesPage").IsVisible && Find<ItemsControl>("RouteGroupList").ItemCount > 0);
+            var google = Assert.Single(Find<ItemsControl>("RouteGroupList").Items.Cast<RouteGroupRow>(),
+                row => row.Title == "Google");
+            Assert.Equal("192.0.2.80/29", Assert.Single(google.Group.Routes).Network);
+            Assert.Contains("Amsterdam (Wireguard0)", google.Current);
+            Capture("routes");
+            window.Height = 740;
+            Click("ServicesPageButton");
+            Click("RefreshCatalog");
+            Find<ListBox>("CatalogService").SelectedItem = "Google";
+            await WaitFor(() => Find<ComboBox>("CoverageFilter").IsEnabled &&
+                Find<ListBox>("DirectNetworks").ItemCount == 2 && Find<Button>("RouteViaTunnel").IsEnabled);
+            var tunnel = Find<ListBox>("TunnelNetworks");
+            var direct = Find<ListBox>("DirectNetworks");
+            Assert.True(tunnel.IsEffectivelyVisible && direct.IsEffectivelyVisible);
+            Assert.Equal("192.0.2.80/29", Assert.Single(tunnel.Items.Cast<ServiceNetworkRow>()).Network);
+            Assert.Equal(["198.51.100.0/29", "203.0.113.0/29"], direct.Items.Cast<ServiceNetworkRow>().Select(r => r.Network));
+            Capture("services");
+            Click("RouteViaTunnel");
+            var plan = Find<ListBox>("PlanList");
+            await WaitFor(() => plan.ItemCount == 1 && Find<Grid>("PlanPage").IsVisible);
+            var row = Assert.Single(plan.Items.Cast<PlanRow>());
+            Assert.DoesNotContain("192.0.2.80/29", row.Commands);
+            Assert.Contains("ip route 198.51.100.0/29 Wireguard0 !KM:Google", row.Commands);
+            Assert.Contains("ip route 203.0.113.0/29 Wireguard0 !KM:Google", row.Commands);
+            window.Height = 640;
+            var details = plan.GetVisualDescendants().OfType<Expander>().Single();
+            details.ContentTransition = null;
+            details.IsExpanded = true;
+            await WaitFor(() => details.GetVisualDescendants().OfType<TextBlock>()
+                .Any(text => text.IsVisible && text.Text == row.Commands && text.Bounds.Height > 0));
+            if (CaptureEnabled) await Task.Delay(400, timeout.Token);
+            Capture("plan");
+        }
+        finally
+        {
+            window.Close();
+            directory.Delete(true);
+        }
+    }
+}

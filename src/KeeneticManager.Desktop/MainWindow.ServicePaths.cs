@@ -46,7 +46,7 @@ public partial class MainWindow
     private void RenderPathLists(string? name)
     {
         var loading = ReadingPaths || coverageRead != null;
-        if (!ServiceDetails.IsExpanded || loading || name == null || coverageReport == null ||
+        if (loading || name == null || coverageReport == null ||
             !servicePaths.TryGetValue(name, out var paths))
         {
             displayedPaths = null;
@@ -83,7 +83,7 @@ public partial class MainWindow
 
     private void ArrangeServiceNetworks()
     {
-        if (!ServiceDetails.IsExpanded || !ServiceNetworkLists.IsVisible) return;
+        if (!ServiceNetworkLists.IsVisible) return;
 
         // Reserve the measured header, actions and any notices. A short list gives its spare room to the other.
         var height = ServicesPage.Bounds.Size.Deflate(ServicePane.BorderThickness).Deflate(ServicePane.Padding).Height;
