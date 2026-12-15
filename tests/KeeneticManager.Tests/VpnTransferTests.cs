@@ -282,6 +282,71 @@ public class VpnTransferTests
     }
 
     [Fact]
+    public async Task Routes_can_move_off_an_inactive_tunnel_and_back_only_after_it_recovers()
+    {
+        var original = Config.Replace("    description \"Old tunnel\"", """
+                ip address 10.1.0.1 255.255.255.0
+                wireguard peer primary
+                    endpoint 198.51.100.2:2345
+                    allow-ips 10.1.0.0/24
+                    allow-ips 203.0.113.0/24
+                !
+            """);
+        var device = new ProbeRouter("failover", original) { PrimaryDown = true };
+        using var client = new RouterClient(Address, device);
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            string path = Path.Combine(folder.FullName, "operations.db");
+            var plan = new RouteDraft(Address, original);
+            Assert.Equal(1, plan.StageTunnelTransfer("Wireguard0", "Wireguard1", false, IPAddress.Parse("10.0.0.2")).Count);
+            var moved = await ApplyJournal.ApplyAsync(path, client, plan, _ => { }, default);
+            Assert.Contains(AddNew, moved);
+            Assert.Contains(ManualOld, moved);
+            Assert.DoesNotContain(AddOld, moved);
+            var back = new RouteDraft(Address, moved);
+            Assert.Equal(1, back.StageTunnelTransfer("Wireguard1", "Wireguard0", false, IPAddress.Parse("10.1.0.2")).Count);
+            var error = await Assert.ThrowsAsync<RouterException>(() => ApplyJournal.ApplyAsync(path, client, back, _ => { }, default));
+            Assert.Equal(RouterError.TunnelUnavailable, error.Kind);
+            Assert.Equal([AddNew, RemoveOld, "system configuration save"], device.Commands);
+            device.PrimaryDown = false;
+            var restored = await ApplyJournal.ApplyAsync(path, client, back, _ => { }, default);
+            Assert.True(new RouterClient.ConfigurationState(original).Matches(restored));
+            Assert.Equal([AddNew, RemoveOld, "system configuration save", AddOld, RemoveNew, "system configuration save"], device.Commands);
+            Assert.Equal(4, device.Probes);
+            using var journal = new ApplyJournal(path);
+            Assert.Null(await journal.InspectAsync(client, restored, default));
+        }
+        finally { folder.Delete(true); }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_restart_during_transfer_restores_the_original_rule_before_removing_the_backup(bool removed)
+    {
+        var device = new ProbeRouter("success");
+        using var client = new RouterClient(Address, device);
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            string path = Path.Combine(folder.FullName, "operations.db");
+            using (var writing = new ApplyJournal(path)) writing.Begin(Transfer());
+            device.InterruptTransfer(removed);
+            using var restarted = new ApplyJournal(path);
+            var preview = await restarted.InspectAsync(client, Config, default);
+            Assert.Equal(removed ? new[] { AddOld, RemoveNew } : [RemoveNew], preview!.Commands);
+            Assert.Empty(device.Commands);
+            var result = await restarted.InspectAsync(client, Config, default, preview);
+            Assert.Equal("JournalOriginal", result!.Message);
+            Assert.Equal(preview.Commands, device.Commands);
+            Assert.True(new RouterClient.ConfigurationState(Config).Matches(device.Running));
+            Assert.Equal(Config, device.Saved);
+        }
+        finally { folder.Delete(true); }
+    }
+
+    [Fact]
     public async Task Missing_save_response_does_not_trigger_rollback_or_repeat_the_save()
     {
         var device = new ProbeRouter("save-lost");
@@ -300,6 +365,11 @@ public class VpnTransferTests
         public string Saved { get; private set; } = config;
         private string running = config;
         public string Running => running;
+        public bool PrimaryDown { get; set; }
+        private string probeHost = "10.0.0.2";
+
+        public void InterruptTransfer(bool removed) =>
+            running = (removed ? Config.Replace(AddOld, "") : Config) + "\n" + AddNew;
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
@@ -342,9 +412,11 @@ public class VpnTransferTests
                 case "/rci/show/ip/route":
                     var routes = new List<object> { new { destination = "0.0.0.0/0", @interface = "ISP" },
                         new { destination = "10.0.0.0/24", @interface = "Wireguard1" } };
-                    if (running.Contains(ManualOld)) routes.Add(new { destination = "203.0.113.77/32", @interface = "Wireguard0" });
+                    if (!PrimaryDown && scenario == "failover")
+                        routes.Add(new { destination = "10.1.0.0/24", @interface = "Wireguard0" });
+                    if (!PrimaryDown && running.Contains(ManualOld)) routes.Add(new { destination = "203.0.113.77/32", @interface = "Wireguard0" });
                     if (running.Contains(ManualNew)) routes.Add(new { destination = "203.0.113.77/32", @interface = "Wireguard1" });
-                    if (running.Contains(AddOld)) routes.Add(new { destination = "203.0.113.0/24", @interface = "Wireguard0" });
+                    if (!PrimaryDown && running.Contains(AddOld)) routes.Add(new { destination = "203.0.113.0/24", @interface = "Wireguard0" });
                     if (running.Contains(AddNew) && scenario != "inactive")
                         routes.Add(new { destination = "203.0.113.0/24", @interface = "Wireguard1" });
                     if (scenario is "other-path" or "equal-path")
@@ -354,14 +426,16 @@ public class VpnTransferTests
                     if (request.Method == HttpMethod.Post)
                     {
                         using var body = await request.Content!.ReadFromJsonAsync<JsonDocument>(token);
-                        Assert.Equal("Wireguard1", body!.RootElement.GetProperty("source-interface").GetString());
-                        Assert.Equal("10.0.0.2", body.RootElement.GetProperty("host").GetString());
+                        bool returning = scenario == "failover" && Saved.Contains(AddNew);
+                        probeHost = returning ? "10.1.0.2" : "10.0.0.2";
+                        Assert.Equal(returning ? "Wireguard0" : "Wireguard1", body!.RootElement.GetProperty("source-interface").GetString());
+                        Assert.Equal(probeHost, body.RootElement.GetProperty("host").GetString());
                         Probes++;
                         return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { continued = true }) };
                     }
                     Assert.Equal(HttpMethod.Get, request.Method);
                     var line = scenario != "no-reply" && (scenario is not ("lost-before-apply" or "lost-after-switch") || Probes == 1)
-                        ? "84 bytes from 10.0.0.2: icmp_req=1, ttl=64" : "0 packets received";
+                        ? $"84 bytes from {probeHost}: icmp_req=1, ttl=64" : "0 packets received";
                     return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { message = new[] { line } }) };
                 default: throw new InvalidOperationException("Unexpected router request.");
             }
