@@ -107,13 +107,15 @@ Review the number of IPv4 addresses that would change exit and the other RockBla
 
 Find route comments under **Routes → Configured → All routes**. A plain comment such as `!ChatGPT` does not create a service profile. The app checks coverage against the catalog networks.
 
+Service tiles show how traffic is routed. Green means VPN, blue means direct, and orange means some addresses use the VPN while others go directly. Tiles stay gray while routes load or the path is unknown. The same colors apply to services without a separate rule. A dark outline marks the selected service.
+
 In wide windows, the selected service stays on the right as you scroll through the catalog. In narrow windows, its settings appear below the tiles. The number of rows and columns adapts to the window size.
 
 Opening **Services** reads the router’s active IPv4 table. Tiles show **Via VPN**, **Direct**, or **VPN and direct**. Select a service to see the percentage of its addresses using each path, including the default route. **Path unknown** indicates insufficient routing information.
 
 **No separate rule** means that existing routes determine the path, including manual routes and rules shared with other services. Choose **Remove service rule** to remove the assignment while preserving ranges used by other services. Choices marked **Planned** leave the current percentages unchanged until applied.
 
-Open **Details** to see the service networks grouped under **Via VPN** and **Direct**. Each row shows the exit. For example, if the first half of `192.0.2.0/24` goes through the VPN and the rest goes directly, the lists show `192.0.2.0/25` and `192.0.2.128/25` respectively. Both lists exclude addresses with unknown paths. Each heading counts the subnets after splitting.
+**Details** opens by default and stays collapsed across service changes if you close it. Networks are grouped under **Via VPN** and **Direct**. Each row shows the exit. For example, if the first half of `192.0.2.0/24` goes through the VPN and the rest goes directly, the lists show `192.0.2.0/25` and `192.0.2.128/25` respectively. Both lists exclude addresses with unknown paths. Each heading counts the subnets after splitting.
 
 Open **List updates → Compare service routes** to compare selected services with configured routes. A network match alone does not allow the app to remove a route. Local files provide an estimate and cached tables show the last saved paths. Percentages count unique IPv4 addresses in the main table. They do not measure traffic volume or tunnel availability. Individual devices may use different routing policies.
 
@@ -184,11 +186,15 @@ Opening the page reads the running configuration and DNS proxy diagnostics. If t
 
 To choose a different server or review commands before writing, expand **Manual setup and plan preview**. **Disable plain DNS on external connections** is selected by default on local routers. With this option use an IPv4 URL for DoH or an IPv4 address and certificate name for DoT. The form suggests the first configured DoT or IPv4 DoH server with path `/dns-query`. If none are configured, it suggests `https://1.1.1.1/dns-query`. You can enter another configured server manually. After the computer test, choose **Check diagnostics and prepare plan**. The manual plan requires separate approval.
 
-- For recognized external connections the app disables DNS learned through DHCP, IPCP, OpenVPN, IPsec or a mobile operator. Other IP interfaces use the IPv4 DNS acceptance setting. Automatic IPv6 DNS is disabled where enabled.
+- For recognized external connections the app disables DNS learned through DHCP, IPCP, OpenVPN, IPsec or a mobile operator. For WireGuard, a tunnel address or an Internet connection priority alone does not trigger a command to disable DNS. The app still checks explicit `ip name-servers` settings and DNS servers bound to the interface. Automatic IPv6 DNS is disabled where enabled.
 - Private and protected interfaces are excluded. Manual IPv4 and IPv6 servers are removed only when explicitly bound to a recognized external interface without a domain restriction. Global servers, ambiguous aliases, unsupported formats or conflicting filter profiles block staging.
 - The system profile intercepts plain transit DNS requests. If the encrypted server goes offline, name resolution may stop. There is no automatic restoration of ISP DNS.
 
-The app tests each encrypted server from the computer and verifies each change. Before saving, the proxy must list only the expected encrypted servers and its counters must confirm one reply to the test query over TCP port 53. On failure the app attempts to undo its own steps in reverse order while the state remains recognizable. After a connection loss inspect both running and saved settings. Repeat the check after adding a connection or changing DNS settings.
+When strict mode and interception are already enabled, the shortcut to disable DNS learning on interfaces queries `example.org` through the router before the change and `example.net` afterwards. If the router replies from cache or receives concurrent requests and the encrypted servers stay the same, the app can try `example.com` once. It does not repeat configuration commands.
+
+Other setup operations test each encrypted server from the computer. The app verifies each change. Before saving, the proxy must list only the expected encrypted servers and its counters must confirm that the router forwarded the test query and received one reply from an upstream server. A cached reply alone is insufficient.
+
+On failure the app attempts to undo its own steps in reverse order while the state remains recognizable. Once it verifies the original settings, the app clears the automatic plan and shows the cause on the encrypted DNS page. A manual plan stays open for review. After a connection loss inspect both running and saved settings. Repeat the check after adding a connection or changing DNS settings.
 
 **Leaving strict mode.** Both options under **Advanced settings** open a plan and require **Confirm and apply to router**. The app never switches to plain DNS automatically when encrypted servers fail.
 
