@@ -124,6 +124,7 @@ public partial class MainWindow
             downloadPercent = null;
             UpdateReadProgress();
             var snapshot = await Task.Run(() => new RouteDraft(endpoint, configuration), cancellation.Token);
+            var review = await Task.Run(() => InspectJournalAsync(client, endpoint, configuration, cancellation.Token));
             cancellation.Token.ThrowIfCancellationRequested();
             connectionMessage = null;
             if (client != session || draft != original || original.PlanCount != 0) return;
@@ -132,6 +133,7 @@ public partial class MainWindow
             ResetRanges();
             ResetComments();
             planMessage = lastCommand = null;
+            journalReview = review;
             SetRouterSnapshot(snapshot, configuration);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { connectionMessage = "Cancelled"; }

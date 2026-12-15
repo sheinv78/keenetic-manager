@@ -8,7 +8,11 @@ public sealed partial class RouterClient
 {
     private readonly SemaphoreSlim applyLock = new(1, 1);
 
-    public async Task<string> ApplyRoutesAsync(RouteDraft draft, Action<string>? executing, CancellationToken token)
+    public Task<string> ApplyRoutesAsync(RouteDraft draft, Action<string>? executing, CancellationToken token) =>
+        ApplyRoutesAsync(draft, executing, token, null);
+
+    internal async Task<string> ApplyRoutesAsync(RouteDraft draft, Action<string>? executing, CancellationToken token,
+        Action<string>? beforeSave)
     {
         if (draft.Address != baseAddress || draft.PlanCount == 0 || !await applyLock.WaitAsync(0, token))
             throw new RouterException(RouterError.InvalidResponse, "The plan cannot be applied to this session.");
@@ -197,12 +201,17 @@ public sealed partial class RouterClient
                     }
                 }
                 deadline.CancelAfter(timeout);
-                if (!transfer && resolver == null && zone == null && (!original.Matches(await DownloadStartupAsync(deadline.Token)) ||
-                    !MatchesResult(await ReadRunningAsync(deadline.Token))))
-                    throw Changed();
+                string? verified = null;
+                if (beforeSave != null || !transfer && resolver == null && zone == null)
+                {
+                    if (!original.Matches(await DownloadStartupAsync(deadline.Token))) throw Changed();
+                    verified = await ReadRunningAsync(deadline.Token);
+                    if (!MatchesResult(verified)) throw Changed();
+                }
                 pending = false;
                 if (merge != null) await VerifyMergedPathAsync(merge, expectedPaths!, deadline.Token);
                 if (cleanup != null || rebuild != null) VerifyPaths(expectedPaths!, await ReadActiveRoutesAsync(deadline.Token));
+                if (beforeSave != null) beforeSave(verified!);
                 executing?.Invoke(save);
                 deadline.Token.ThrowIfCancellationRequested();
             }
@@ -354,7 +363,7 @@ public sealed partial class RouterClient
             throw new RouterException(RouterError.CommandFailed, "The router did not confirm the command.");
     }
 
-    internal sealed class ConfigurationState
+    internal sealed partial class ConfigurationState
     {
         private readonly List<string> other = [];
         private readonly Dictionary<(string Network, string Parameters), int> routes = [];

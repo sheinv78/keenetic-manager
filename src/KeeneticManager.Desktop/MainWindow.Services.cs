@@ -389,7 +389,7 @@ public partial class MainWindow
             RenderServices();
         }
     }
-    private bool CanEditServices => !Observing && !recoveryPending && draft is { HasExclusivePlan: false } && connected && session != null && applyCancellation == null &&
+    private bool CanEditServices => !Observing && !JournalBlocked && !recoveryPending && draft is { HasExclusivePlan: false } && connected && session != null && applyCancellation == null &&
         connectionCancellation == null && !openingFile && serviceRead == null;
 
     private void RenderServices()

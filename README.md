@@ -71,6 +71,12 @@ For manual local connections without a default profile, closing the window while
 
 Windows stores the password in the current user's Credential Manager. On Linux, automatic reconnection requires a Secret Service provider and the `secret-tool` utility (the `libsecret-tools` package on Debian and Ubuntu). Manual sign-in is available when the credential store is unavailable.
 
+## Recover an interrupted plan
+
+Reconnect to the same router address and refresh the data. The app compares the saved and running configurations. If both match the original or the confirmed target, the app reports the result without resending commands. If the plan stopped before saving and the route changes match the beginning of the plan exactly, open the recovery plan and review each command. Only confirmation sends the commands. Recovery does not save or reboot the router.
+
+If saving may still be in progress, refresh again. For unrelated changes or an incomplete DNS, zone or VPN import, check the router interface. New writes are blocked until the two configurations agree or you complete a verified recovery. A local SQLite journal per router address stores an operation ID and hashes of the configurations and route steps. It stores no configuration text, passwords or VPN keys.
+
 ## Inspect and edit routes
 
 When connected, open **Routes → Configured** to find a group by name and see its current connection. Choose **Direct** to use your provider or **Switch tunnel** (**Via tunnel** for a direct connection). If multiple connections are available, choose one by name. Review and confirm the plan.

@@ -96,7 +96,7 @@ public partial class MainWindow
         if (!connected || dnsRead != null || Observing || session is not { } device ||
             draft == null || connectionCancellation != null || applyCancellation != null) return;
         var valid = ValidDevice(out var ip);
-        if (!restore && (!valid || recoveryPending || draft.PlanCount > 0 || serviceRead != null || previewRequest != null)) return;
+        if (!restore && (!valid || JournalBlocked || recoveryPending || draft.PlanCount > 0 || serviceRead != null || previewRequest != null)) return;
         using var request = new CancellationTokenSource();
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         updateRequest?.Cancel();
@@ -169,7 +169,7 @@ public partial class MainWindow
         LoadHosts.IsEnabled = available;
         ObservationHost.IsEnabled = ObservationIp.IsEnabled = !Observing;
         StartObservation.IsVisible = !Observing;
-        StartObservation.IsEnabled = available && !recoveryPending && draft?.PlanCount == 0 &&
+        StartObservation.IsEnabled = available && !JournalBlocked && !recoveryPending && draft?.PlanCount == 0 &&
             serviceRead == null && previewRequest == null && ValidDevice(out _);
         StopObservation.IsVisible = Observing;
         StopObservation.IsEnabled = Observing && dnsRead?.IsCancellationRequested == false && observationMessage != "ObservationStopping";

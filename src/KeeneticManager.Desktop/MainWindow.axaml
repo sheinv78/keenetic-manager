@@ -1045,6 +1045,8 @@
       </Grid>
       <Grid Name="PlanPage" Grid.Row="1" IsVisible="False" RowDefinitions="Auto,*,Auto,Auto">
         <TextBlock Name="PlanTarget" Margin="0,0,0,12" TextWrapping="Wrap"/>
+        <TextBox Grid.Row="1" Name="JournalCommands" IsVisible="False" IsReadOnly="True" AcceptsReturn="True"
+                 FontFamily="monospace" TextWrapping="Wrap" ScrollViewer.VerticalScrollBarVisibility="Auto"/>
         <ListBox Grid.Row="1" Name="PlanList"><ListBox.ItemTemplate><DataTemplate>
           <StackPanel Margin="4" Spacing="4">
             <TextBlock Text="{Binding Description}" FontWeight="SemiBold" TextWrapping="Wrap"/>
@@ -1057,6 +1059,7 @@
         </DataTemplate></ListBox.ItemTemplate></ListBox>
         <TextBlock Grid.Row="2" Name="PlanSummary" Margin="0,10" TextWrapping="Wrap"/>
         <WrapPanel Grid.Row="3">
+          <Button Name="JournalConfirm" IsVisible="False" Classes="accent"/>
           <Button Name="ApplyPlanButton" Classes="accent"/>
           <Button Name="AddServiceToPlan" IsVisible="False" Margin="10,0,0,0"/>
           <Button Name="CancelCleanupButton" Margin="12,0,0,0" IsVisible="False"/>
@@ -1068,6 +1071,8 @@
                      AutomationProperties.LiveSetting="Polite"/>
           <Button Name="RetryCatalog" Grid.Column="1"/>
         </Grid>
+        <TextBlock Name="JournalNotice" Foreground="#8A5317" TextWrapping="Wrap" IsVisible="False" AutomationProperties.LiveSetting="Polite"/>
+        <Button Name="JournalOpen" IsVisible="False"/>
         <TextBlock Name="RouteCacheWarning" IsVisible="False" TextWrapping="Wrap" Foreground="#8A5317"/>
         <Button Name="UpdateNotice" IsVisible="False" Background="#DBF1EB" AutomationProperties.LiveSetting="Polite"/>
         <TextBlock Name="Footer" TextWrapping="Wrap" Foreground="#52666B"/>

@@ -13,6 +13,7 @@
     <AvaloniaResource Include="Assets/keenetic-manager.png" />
     <InternalsVisibleTo Include="KeeneticManager.Tests" />
     <ProjectReference Include="../KeeneticManager.Core/KeeneticManager.Core.csproj" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.1" />
     <PackageReference Include="Avalonia.Desktop" Version="$(AvaloniaVersion)" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="$(AvaloniaVersion)" />
   </ItemGroup>

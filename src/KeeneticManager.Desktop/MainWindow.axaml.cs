@@ -432,6 +432,7 @@ public partial class MainWindow : Window
         ConfigurationPage.IsVisible = page == "configuration";
         RenderConfiguration();
         PlanPage.IsVisible = page == "plan";
+        JournalOpen.IsVisible = JournalConfirm.IsVisible && !PlanPage.IsVisible;
         Heading.Text = PageTitle(page);
     }
 
@@ -594,6 +595,8 @@ public partial class MainWindow : Window
                 return;
             }
             cancellation.Token.ThrowIfCancellationRequested();
+            var review = await Task.Run(() => InspectJournalAsync(client, address!, configuration, cancellation.Token));
+            cancellation.Token.ThrowIfCancellationRequested();
             if (store != null)
             {
                 try
@@ -607,6 +610,7 @@ public partial class MainWindow : Window
                 catch (Exception ex) when (ReconnectStore.IsStorageError(ex)) { reconnectStorageError = true; }
             }
             cancellation.Token.ThrowIfCancellationRequested();
+            journalReview = review;
             activeRouter = profile;
             sessionUsername = username;
             SwitchServiceWorkspace(profile);

@@ -105,6 +105,8 @@ public partial class MainWindow
             OpenDraft();
         };
         ApplyPlanButton.Click += async (_, _) => await ApplyPlanAsync();
+        JournalOpen.Click += (_, _) => ShowPage("plan");
+        JournalConfirm.Click += async (_, _) => await ConfirmJournalAsync();
         CancelCleanupButton.Click += (_, _) =>
         {
             if (applyCancellation != null || draft?.Cleanup == null) return;
@@ -237,6 +239,7 @@ public partial class MainWindow
         editingConnection = false;
         sessionUsername = null;
         sessionCachePath = null;
+        journalReview = null;
         offlineCachePath = null;
         ExitRouteSelection();
         ResetActiveRoutes();
@@ -455,7 +458,9 @@ public partial class MainWindow
         CancelCleanupButton.IsEnabled = !busy;
         PlanList.IsEnabled = !busy;
         PlanPageButton.IsEnabled = !Observing;
-        ApplyPlanButton.IsEnabled = connected && duplicatePreviews.Count == 0 && draft != null && count > 0 && session != null && !busy && !recoveryPending;
+        RenderJournal(busy, count);
+        ApplyPlanButton.IsVisible = !JournalConfirm.IsVisible;
+        ApplyPlanButton.IsEnabled = !JournalBlocked && connected && duplicatePreviews.Count == 0 && draft != null && count > 0 && session != null && !busy && !recoveryPending;
         UpdateNotice.IsEnabled = UpdatesPageButton.IsEnabled = ResolverPageButton.IsEnabled = ZonesPageButton.IsEnabled = VpnPageButton.IsEnabled = ServicesPageButton.IsEnabled = RoutesPageButton.IsEnabled = RouterPageButton.IsEnabled = ConfigurationPageButton.IsEnabled = !busy;
         bool replaceable = !busy && !openingFile && (count == 0 || VisiblePlan == null);
         OpenFile.IsEnabled = replaceable && connectionCancellation == null;
@@ -477,7 +482,7 @@ public partial class MainWindow
 
     private async Task ApplyPlanAsync()
     {
-        if (!connected || Observing || recoveryPending || session == null || draft == null || draft.PlanCount == 0 || duplicatePreviews.Count > 0 || applyCancellation != null)
+        if (!connected || Observing || recoveryPending || JournalBlocked || session == null || draft == null || draft.PlanCount == 0 || duplicatePreviews.Count > 0 || applyCancellation != null)
             return;
         using var cancellation = new CancellationTokenSource();
         updateRequest?.Cancel();
@@ -490,7 +495,9 @@ public partial class MainWindow
         {
             var device = session;
             var approved = draft;
-            var saved = await Task.Run(() => device.ApplyRoutesAsync(approved, step =>
+            journalReview = null;
+            var path = ApplyJournal.FileFor(addressFile, approved.Address!);
+            var saved = await Task.Run(() => ApplyJournal.ApplyAsync(path, device, approved, step =>
             {
                 command = step;
                 Dispatcher.UIThread.Post(() =>
@@ -528,6 +535,11 @@ public partial class MainWindow
                 vpnMessage = created.Enable ? "WgCreated" : "WgCreatedDown";
                 vpnDetail = created.Name;
             }
+        }
+        catch (RouterException ex) when (ex.Kind == RouterError.JournalUnavailable && command == null)
+        {
+            planMessage = "JournalUnavailable";
+            journalReview = new(planMessage);
         }
         catch (RouterException ex) when (ex.Kind == RouterError.AuthenticationFailed && command == null)
         {
