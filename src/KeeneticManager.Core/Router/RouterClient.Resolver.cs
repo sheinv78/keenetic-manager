@@ -90,6 +90,22 @@ public sealed partial class RouterClient
         return ProxyCounters.Read(document?.RootElement ?? throw new JsonException(), resolvers);
     }
 
+    internal TimeSpan ProxyPollInterval { get; init; } = TimeSpan.FromSeconds(1);
+
+    internal async Task<ProxyCounters> ReadUpdatedProxyAsync(IReadOnlyList<EncryptedResolver> resolvers,
+        ProxyCounters before, CancellationToken token)
+    {
+        // Прошивка публикует статистику порциями. Повторяем только чтение неизменившегося снимка.
+        // Первое же отличие, включая смену сервера или сброс счётчика, должен проверить вызывающий код.
+        const int maxRetries = 12;
+        for (var attempt = 0; ; attempt++)
+        {
+            var current = await ReadProxyAsync(resolvers, token);
+            if (!before.SameSample(current) || attempt == maxRetries) return current;
+            await Task.Delay(ProxyPollInterval, token);
+        }
+    }
+
     public async Task<DnsStatus> ReadDnsStatusAsync(RouteDraft draft, CancellationToken token)
     {
         if (!SupportsLocalDnsCheck || draft.Address != baseAddress)
@@ -135,12 +151,7 @@ public sealed partial class RouterClient
         if (!plan.Resolvers.All(CanUseUpstream))
             throw new RouterException(RouterError.ResolverUnsupported, "Invalid resolver address.");
         ResolverCheck? result = null;
-        if (plan.CheckViaRouter)
-        {
-            result = await CheckRouterDnsAsync(token);
-            if (result.Error != null) return result;
-        }
-        else
+        if (!plan.CheckViaRouter)
         {
             foreach (var server in plan.Resolvers)
             {
@@ -155,6 +166,17 @@ public sealed partial class RouterClient
         {
             var current = await ReadProxyAsync(plan.Previous, deadline.Token);
             if (status != null && !current.Endpoints.SequenceEqual(status.Endpoints)) throw Changed();
+            if (plan.CheckViaRouter)
+            {
+                result = await CheckRouterDnsAsync(deadline.Token);
+                if (result.Error != null) return result;
+                // Не засчитываем запоздалую статистику предварительной пробы после изменения.
+                var updated = await ReadUpdatedProxyAsync(plan.Previous, current, deadline.Token);
+                if (!updated.Endpoints.SequenceEqual(current.Endpoints)) throw Changed();
+                if (updated.Incoming <= current.Incoming)
+                    return result with { Error = "DnsFailureCounters", Answer = null };
+                current = updated;
+            }
             token.ThrowIfCancellationRequested();
             draft.StageResolver(plan, current);
             return result!;
@@ -219,7 +241,7 @@ public sealed partial class RouterClient
                 failure = DnsFailure.Query;
                 await QueryProxy(IPAddress.Parse(baseAddress.Host), host, ct);
                 failure = DnsFailure.Proxy;
-                var after = await ReadProxyAsync(plan.Resolvers, ct);
+                var after = await ReadUpdatedProxyAsync(plan.Resolvers, before, ct);
                 if (!plan.Accepts(after)) throw Changed();
                 if (before.ConfirmsSingleAnswer(after, allowPlain: plan.Returning)) break;
 

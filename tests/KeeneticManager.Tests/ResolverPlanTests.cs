@@ -93,6 +93,82 @@ public class ResolverPlanTests
         Assert.Equal(Baseline, device.Saved);
     }
 
+    [Theory]
+    [InlineData(1, "", null)]
+    [InlineData(5, "", null)]
+    [InlineData(12, "", null)]
+    [InlineData(13, "", DnsFailure.Counters)]
+    [InlineData(5, "cached", DnsFailure.Cached)]
+    [InlineData(5, "concurrent-query", DnsFailure.Traffic)]
+    [InlineData(5, "late-plaintext", DnsFailure.Proxy)]
+    public async Task Delayed_proxy_statistics_never_repeat_the_query_or_the_change(int delay, string fault, DnsFailure? failure)
+    {
+        var device = new Device(Dot, fault) { DelayedReads = delay };
+        using var client = device.Client(Address);
+        var draft = new RouteDraft(Address, Baseline);
+        await client.PrepareResolverAsync(draft, Dot, default);
+        if (failure == null)
+        {
+            await client.ApplyRoutesAsync(draft, null, default);
+            Assert.Equal([Dot.AddCommand, Save], device.Commands);
+        }
+        else
+        {
+            var error = await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(draft, null, default));
+            Assert.Equal(RouterError.ResolverRestored, error.Kind);
+            Assert.Equal(failure, error.DnsFailure);
+            Assert.Equal([Dot.AddCommand, Dot.RemoveCommand], device.Commands);
+            Assert.Equal(Baseline, device.Running);
+            Assert.Equal(Baseline, device.Saved);
+        }
+        Assert.Equal(delay, device.WaitingReads);
+        Assert.Equal(["example.org"], device.ProbeHosts);
+    }
+
+    [Fact]
+    public async Task Cancellation_while_waiting_for_counters_restores_the_original_settings()
+    {
+        using var stop = new CancellationTokenSource();
+        var device = new Device(Dot) { DelayedReads = 1, OnWaitingRead = stop.Cancel };
+        using var client = device.Client(Address);
+        var draft = new RouteDraft(Address, Baseline);
+        await client.PrepareResolverAsync(draft, Dot, default);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.ApplyRoutesAsync(draft, null, stop.Token));
+        Assert.Equal([Dot.AddCommand, Dot.RemoveCommand], device.Commands);
+        Assert.Equal(Baseline, device.Running);
+        Assert.Equal(Baseline, device.Saved);
+    }
+
+    [Theory]
+    [InlineData(5, "")]
+    [InlineData(5, "cached-once")]
+    [InlineData(5, "busy-once")]
+    [InlineData(13, "")]
+    public async Task Router_preflight_and_confirmation_wait_for_separate_samples(int delay, string fault)
+    {
+        var device = new Device(First, fault, existing: true, second: Second, protectedTunnel: true, tunnelDns: true)
+            { DelayedReads = delay };
+        using var client = device.Client(Address);
+        var draft = new RouteDraft(Address, device.Saved);
+        var status = await client.ReadDnsStatusAsync(draft, default);
+        var result = await client.PrepareStrictDnsAsync(draft, status, First, default);
+        Assert.Equal(delay, device.WaitingReads);
+        Assert.Empty(device.Commands);
+        if (delay == 13)
+        {
+            Assert.Equal("DnsFailureCounters", result.Error);
+            Assert.Equal(0, draft.PlanCount);
+            Assert.Equal(["example.org"], device.ProbeHosts);
+            return;
+        }
+        Assert.Null(result.Error);
+        await client.ApplyRoutesAsync(draft, null, default);
+        Assert.Equal(fault == "" ? new[] { "example.org", "example.net" } :
+            ["example.org", "example.net", "example.com"], device.ProbeHosts);
+        Assert.Equal(delay * device.ProbeHosts.Count, device.WaitingReads);
+        Assert.Equal([DisableTunnel, Save], device.Commands);
+    }
+
     [Fact]
     public async Task Remote_and_preconfigured_routers_do_not_receive_test_writes()
     {
@@ -996,7 +1072,10 @@ public class ResolverPlanTests
         private const string Tunnel = "interface Wireguard1\n    ip global 2\n    ip igmp upstream\nexit\n";
         private static string TunnelConfig(bool enabled) => enabled ? Tunnel.Replace("exit", "    ip name-servers\nexit") : Tunnel;
         private string tunnelConfig = protectedTunnel ? TunnelConfig(tunnelDns) : "";
-        private int queries;
+        private int queries, publishedQueries, staleReads;
+        public int DelayedReads { get; init; }
+        public int WaitingReads { get; private set; }
+        public Action? OnWaitingRead { get; init; }
         private bool installed = existing, intercept = protectedTunnel, pppDisabled, ipv6Disabled;
         public int Checks { get; private set; }
         public List<string> ProbeHosts { get; } = [];
@@ -1019,6 +1098,7 @@ public class ResolverPlanTests
 
         public RouterClient Client(Uri address) => new(address, this)
         {
+            ProxyPollInterval = TimeSpan.Zero,
             CheckResolver = (value, _) =>
             {
                 Assert.Equal(second != null && Checks % 2 == 1 ? second.AddCommand : resolver.AddCommand, value.AddCommand);
@@ -1035,6 +1115,7 @@ public class ResolverPlanTests
                 ProbeHosts.Add(host);
                 if (fault == "network" || FailQuery) throw new IOException();
                 queries++;
+                staleReads = DelayedReads;
                 return Task.FromResult(IPAddress.Parse("203.0.113.5"));
             }
         };
@@ -1042,15 +1123,23 @@ public class ResolverPlanTests
         private object Statistics()
         {
             if (fault == "unsupported") return new { message = "n/a" };
-            int received = queries * (fault == "concurrent-query" ? 2 : 1);
-            if (fault == "busy-once" && queries >= 2) received++;
-            int forwarded = fault == "cached" ? 0 : fault == "cached-once" && queries >= 2 ? queries - 1 : queries;
-            int plain = queries > 0 && (fault == "plaintext" || !installed || dialUp && !pppDisabled) ? 1 : 0;
+            if (staleReads > 0)
+            {
+                staleReads--;
+                WaitingReads++;
+                OnWaitingRead?.Invoke();
+            }
+            else publishedQueries = queries;
+            int received = publishedQueries * (fault == "concurrent-query" ? 2 : 1);
+            if (fault == "busy-once" && publishedQueries >= 2) received++;
+            int forwarded = fault == "cached" ? 0 : fault == "cached-once" && publishedQueries >= 2 ? publishedQueries - 1 : publishedQueries;
+            bool plaintext = fault == "plaintext" || fault == "late-plaintext" && publishedQueries > 0;
+            int plain = publishedQueries > 0 && (plaintext || !installed || dialUp && !pppDisabled) ? 1 : 0;
             int secure = forwarded - plain;
             var text = $"Total incoming requests: {received}\nProxy requests sent: {forwarded}\nDNS Servers\n" +
                 "Ip Port R.Sent A.Rcvd NX.Rcvd\n";
             var source = fault == "changed-servers" && Checks > 1 ? "192.0.2.5" : "192.0.2.4";
-            if (!installed || fault == "plaintext" || dialUp && !pppDisabled && !HideProvider) text += $"{source} 53 {plain} {plain} 0\n";
+            if (!installed || plaintext || dialUp && !pppDisabled && !HideProvider) text += $"{source} 53 {plain} {plain} 0\n";
             var result = new Dictionary<string, object>();
             if (installed)
             {

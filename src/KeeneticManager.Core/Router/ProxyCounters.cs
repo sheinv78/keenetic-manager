@@ -80,6 +80,10 @@ internal sealed record ProxyCounters(long Incoming, long Forwarded,
         return new(Counter("Total incoming requests:"), Counter("Proxy requests sent:"), servers);
     }
 
+    internal bool SameSample(ProxyCounters other) =>
+        Incoming == other.Incoming && Forwarded == other.Forwarded && Servers.Count == other.Servers.Count &&
+        Servers.All(pair => other.Servers.TryGetValue(pair.Key, out var current) && current == pair.Value);
+
     internal bool HasConcurrentSecureRequests(ProxyCounters after) =>
         after.Incoming - Incoming > 1 && after.Forwarded >= Forwarded && after.Servers.Count == Servers.Count &&
         Servers.All(pair => IPAddress.IsLoopback(pair.Key.Address) &&
