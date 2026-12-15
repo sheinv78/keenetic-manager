@@ -105,6 +105,10 @@ Open **Configuration** to see the latest router snapshot or a local file immedia
 
 In **Services**, choose **Download RockBlack catalog**, search by service name and select its tile. The app reads the Global directory of one [RockBlack](https://github.com/RockBlack-VPN/ip-address) ZIP snapshot as data. The catalog shows its date and revision, IPv4 network counts and informational domain counts. **Refresh catalog** checks for changes. The accepted snapshot stays available across restarts and failed downloads.
 
+![Services showing VPN, direct and mixed routes with the network details open](assets/services-en.png)
+
+*Sample data. Two of the three equally sized Google networks use the VPN and the third uses the direct connection.*
+
 Choose **Via tunnel** or **Direct**. Direct uses the provider connection even when the default route uses a VPN. If several connections are available, pick one next to the button. A single connection is selected automatically.
 
 Choose **Add another service** to adjust several services in one plan. The app rebuilds the plan from the saved snapshot, combines compatible networks and preserves each service’s ranges. If two services require different exits for a shared range, the app shows the network and both assignments and leaves your previous plan intact.

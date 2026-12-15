@@ -20,7 +20,11 @@ install -d "$stage/DEBIAN" "$stage/usr/bin" "$(dirname "$desktop")" "$docs/licen
 ln -s ../../opt/keenetic-manager/KeeneticManager.Desktop "$stage/usr/bin/keenetic-manager"
 install -Dm644 "$project/Assets/keenetic-manager.png" "$stage/usr/share/icons/hicolor/512x512/apps/keenetic-manager.png"
 install -m644 LICENSE "$docs/copyright"
-install -m644 README.md README.ru.md CHANGELOG.md "$docs"
+ln -s copyright "$docs/LICENSE"
+install -m644 README.md README.ru.md CHANGELOG.md ARCHITECTURE.md ROADMAP.md ROADMAP.ru.md "$docs"
+install -d "$docs/assets" "$docs/design"
+install -m644 assets/keenetic-manager.jpg assets/services-en.png assets/services-ru.png "$docs/assets"
+install -m644 design/workspace.html "$docs/design"
 cat > "$desktop" <<EOF
 [Desktop Entry]
 Type=Application
