@@ -236,12 +236,18 @@
                     <Style Selector="ListBoxItem">
                       <Setter Property="Height" Value="62"/>
                       <Setter Property="Margin" Value="4"/>
-                      <Setter Property="CornerRadius" Value="8"/>
-                      <Setter Property="Background" Value="#F1F5F4"/>
-                      <Setter Property="Padding" Value="14,6"/>
+                      <Setter Property="Padding" Value="0"/>
+                      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                      <Setter Property="VerticalContentAlignment" Value="Stretch"/>
                     </Style>
-                    <Style Selector="ListBoxItem:selected /template/ ContentPresenter">
-                      <Setter Property="Background" Value="#CBECE4"/>
+                    <Style Selector="ListBoxItem /template/ ContentPresenter">
+                      <Setter Property="Background" Value="Transparent"/>
+                    </Style>
+                    <Style Selector="ListBoxItem:pointerover Border.serviceTile">
+                      <Setter Property="BorderBrush" Value="#72928F"/>
+                    </Style>
+                    <Style Selector="ListBoxItem:selected Border.serviceTile">
+                      <Setter Property="BorderBrush" Value="#124F52"/>
                     </Style>
                   </ListBox.Styles>
                 </ListBox>
@@ -271,7 +277,7 @@
                   </Grid>
                   <Button Name="RouteAutomatic" IsVisible="False" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
                   <TextBlock Name="ServiceStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-                  <Expander Name="ServiceDetails" HorizontalAlignment="Stretch">
+                  <Expander Name="ServiceDetails" IsExpanded="True" HorizontalAlignment="Stretch">
                     <StackPanel Spacing="8">
                       <StackPanel Name="ServiceNetworkLists" Spacing="6" IsVisible="False">
                         <StackPanel.DataTemplates>

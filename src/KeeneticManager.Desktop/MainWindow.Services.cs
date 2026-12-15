@@ -109,7 +109,7 @@ public partial class MainWindow
         {
             serviceReport = ServiceReport;
             ResetProfileComparison();
-            coverageOwners = serviceReport?.Routes.SelectMany(r => r.Fields.ServiceOwners()).ToHashSet() ?? [];
+            coverageOwners = serviceReport?.Routes.SelectMany(RouteDraft.Owners).ToHashSet() ?? [];
             snapshotServices = serviceReport?.ReadServices() ?? [];
             boundServices = snapshotServices.Where(s => s.HasBinding).Select(s => s.Name).ToHashSet();
         }
@@ -241,7 +241,7 @@ public partial class MainWindow
         CatalogService.SelectionChanged += (_, _) =>
         {
             ServiceDetailsScroll.ScrollToHome();
-            ServiceDetails.IsExpanded = CustomServiceDetails.IsExpanded = false;
+            CustomServiceDetails.IsExpanded = false;
             if (currentPage == "services" && CatalogService.SelectedItem is string selected)
                 ComparisonService.SelectedItem = selected;
             serviceProfile = CatalogService.SelectedItem is string key ? catalogProfiles.GetValueOrDefault(key) : null;

@@ -1,4 +1,5 @@
 using System.Net;
+using KeeneticManager.Core.Router;
 
 namespace KeeneticManager.Core;
 
@@ -14,7 +15,15 @@ public static class ServiceCoverage
         public List<Rule> Rules { get; } = [];
     }
 
-    private sealed record Rule(string Parameters, bool CanMerge, List<CoverageSource> Sources);
+    private sealed record Rule(string Parameters, bool CanMerge, int OriginalPrefix, List<CoverageSource> Sources);
+
+    private static Node Find(Node node, IPNetwork network)
+    {
+        uint start = ServiceProfile.Start(network);
+        for (int i = 0; i < network.PrefixLength; i++)
+            node = (start & (1u << (31 - i))) == 0 ? node.Left ??= new() : node.Right ??= new();
+        return node;
+    }
 
     public static IReadOnlyList<CoverageRule> Calculate(RouteReport snapshot, string? excluded = null)
     {
@@ -23,29 +32,29 @@ public static class ServiceCoverage
         {
             var network = IPNetwork.Parse(group.Key);
             var sharedPrefix = group.Skip(1).Any();
-            var node = root;
-            uint start = ServiceProfile.Start(network);
-            for (int i = 0; i < network.PrefixLength; i++)
-                node = (start & (1u << (31 - i))) == 0 ? node.Left ??= new() : node.Right ??= new();
-
             foreach (var route in group)
             {
                 var fields = route.Fields;
-                var owners = fields.ServiceOwners();
-                bool managed = owners.Length > 0;
+                var parts = ServiceOwnership.Read(route);
+                bool managed = parts.Count > 0;
                 // Keep ambiguous and option-sensitive rules intact, even in the exclusion scenario.
                 bool canMerge = managed && !sharedPrefix && network.PrefixLength > 0 &&
                     fields.Options is "" or "auto" && fields.Exit.Length > 0 &&
                     fields.Exit.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.') &&
                     !IPAddress.TryParse(fields.Exit, out _);
-                if (canMerge && excluded != null)
-                {
-                    owners = owners.Where(name => name != excluded).ToArray();
-                    if (owners.Length == 0) continue;
-                }
                 var parameters = canMerge ? (fields.Exit + " " + fields.Options).TrimEnd() : route.Parameters;
-                node.Rules.Add(new(parameters, canMerge,
-                    [new(route.Line, route.Network, string.Join('+', owners))]));
+                var sources = parts.Where(part => !canMerge || part.Owner != excluded)
+                    .GroupBy(part => part.Network)
+                    .Select(part => new CoverageSource(route.Line, part.Key.ToString(),
+                        string.Join('+', part.Select(item => item.Owner).Distinct()))).ToList();
+                if (!managed) sources.Add(new(route.Line, route.Network, ""));
+                if (canMerge && parts.Any(part => part.Owner == excluded))
+                {
+                    // Для KM2 возвращаем только участки оставшихся владельцев.
+                    foreach (var source in sources)
+                        Find(root, IPNetwork.Parse(source.Network)).Rules.Add(new(parameters, true, network.PrefixLength, [source]));
+                }
+                else Find(root, network).Rules.Add(new(parameters, canMerge, network.PrefixLength, sources));
             }
         }
 
@@ -58,10 +67,16 @@ public static class ServiceCoverage
     private static Rule? Mergeable(Node? node) =>
         node?.Rules is [ { CanMerge: true } rule ] ? rule : null;
 
-    private static void MergeSiblings(Node node, int depth)
+    private static void MergeSiblings(Node node, int depth, int priority = 0)
     {
-        if (node.Left != null) MergeSiblings(node.Left, depth + 1);
-        if (node.Right != null) MergeSiblings(node.Right, depth + 1);
+        // Разделение KM2 не должно повышать приоритет маршрута над вложенным исключением.
+        if (node.Rules.Count > 0)
+        {
+            priority = Math.Max(priority, node.Rules.Max(rule => rule.OriginalPrefix));
+            node.Rules.RemoveAll(rule => rule.OriginalPrefix < priority);
+        }
+        if (node.Left != null) MergeSiblings(node.Left, depth + 1, priority);
+        if (node.Right != null) MergeSiblings(node.Right, depth + 1, priority);
         var left = Mergeable(node.Left);
         var right = Mergeable(node.Right);
         if (depth == 0 || node.Rules.Count != 0 || left == null || right == null ||

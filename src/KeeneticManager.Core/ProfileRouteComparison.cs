@@ -1,4 +1,5 @@
 using System.Net;
+using KeeneticManager.Core.Router;
 
 namespace KeeneticManager.Core;
 
@@ -20,16 +21,18 @@ public sealed record DroppedProfileRange(string Network, string Exit, IReadOnlyL
 
 public static class ProfileRouteComparison
 {
-    private sealed class Prefix
+    private sealed record Binding(StaticRoute Route, string Owner);
+
+    private sealed class Prefix<T>
     {
-        public Prefix? Left, Right;
+        public Prefix<T>? Left, Right;
         public List<AssignedProfile> Desired { get; } = [];
-        public List<StaticRoute> Saved { get; } = [];
+        public List<T> Saved { get; } = [];
     }
 
     public static IReadOnlyList<ProfileRange> Compare(RouteReport snapshot, IEnumerable<AssignedProfile> profiles)
     {
-        var root = new Prefix();
+        var root = new Prefix<StaticRoute>();
         foreach (var assignment in profiles)
             foreach (var network in assignment.Profile.Networks)
                 Find(root, network).Desired.Add(assignment);
@@ -43,12 +46,10 @@ public static class ProfileRouteComparison
     public static IReadOnlyList<DroppedProfileRange> FindDroppedRanges(RouteReport snapshot, IReadOnlyList<AssignedProfile> profiles)
     {
         var selected = profiles.Select(a => a.Name).ToHashSet(StringComparer.Ordinal);
-        var root = new Prefix();
+        var root = new Prefix<Binding>();
         foreach (var route in snapshot.Routes)
-        {
-            if (route.Fields.ServiceOwners().Length > 0)
-                Find(root, IPNetwork.Parse(route.Network)).Saved.Add(route);
-        }
+            foreach (var part in ServiceOwnership.Read(route))
+                Find(root, part.Network).Saved.Add(new(route, part.Owner));
         foreach (var profile in profiles)
             foreach (var network in profile.Profile.Networks)
                 Find(root, network).Desired.Add(profile);
@@ -58,8 +59,8 @@ public static class ProfileRouteComparison
         return result;
     }
 
-    private static void VisitOwnership(Prefix? node, uint address, int depth, IReadOnlyList<AssignedProfile> desired,
-        IReadOnlyList<StaticRoute> bindings, HashSet<string> selected, List<DroppedProfileRange> result)
+    private static void VisitOwnership(Prefix<Binding>? node, uint address, int depth, IReadOnlyList<AssignedProfile> desired,
+        IReadOnlyList<Binding> bindings, HashSet<string> selected, List<DroppedProfileRange> result)
     {
         if (node?.Desired.Count > 0) desired = desired.Concat(node.Desired).ToArray();
         // Ownership from a broader managed prefix still matters beneath a more specific route.
@@ -71,21 +72,22 @@ public static class ProfileRouteComparison
             return;
         }
 
-        foreach (var group in bindings.GroupBy(r => r.Fields.Exit))
+        foreach (var group in bindings.GroupBy(binding => binding.Route.Fields.Exit))
         {
-            var owners = group.SelectMany(r => r.Fields.ServiceOwners()).Distinct(StringComparer.Ordinal)
+            var owners = group.Select(binding => binding.Owner).Distinct(StringComparer.Ordinal)
                 .Order(StringComparer.Ordinal).ToArray();
             var dropped = owners.Where(o => selected.Contains(o) && !desired.Any(a => a.Name == o)).ToArray();
             if (dropped.Length == 0) continue;
             var retained = owners.Where(o => !selected.Contains(o) || desired.Any(a => a.Name == o && a.Exit == group.Key)).ToArray();
-            result.Add(new(FormatPrefix(address, depth), group.Key, dropped, retained, desired, group.ToArray()));
+            result.Add(new(FormatPrefix(address, depth), group.Key, dropped, retained, desired,
+                group.Select(binding => binding.Route).Distinct().ToArray()));
         }
     }
 
     private static string FormatPrefix(uint address, int depth) =>
         $"{address >> 24}.{address >> 16 & 255}.{address >> 8 & 255}.{address & 255}/{depth}";
 
-    private static Prefix Find(Prefix node, IPNetwork network)
+    private static Prefix<T> Find<T>(Prefix<T> node, IPNetwork network)
     {
         uint address = ServiceProfile.Start(network);
         for (int i = 0; i < network.PrefixLength; i++)
@@ -93,7 +95,7 @@ public static class ProfileRouteComparison
         return node;
     }
 
-    private static void Visit(Prefix? node, uint address, int depth, IReadOnlyList<AssignedProfile> desired,
+    private static void Visit(Prefix<StaticRoute>? node, uint address, int depth, IReadOnlyList<AssignedProfile> desired,
         IReadOnlyList<StaticRoute> saved, List<ProfileRange> result)
     {
         // All matching profiles apply, but only the most specific configured route group does.

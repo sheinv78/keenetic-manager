@@ -219,13 +219,16 @@ public partial class MainWindow
     {
         var parts = from range in droppedRanges
                     from source in range.Sources
-                    from owner in source.Fields.ServiceOwners().Intersect(range.DroppedOwners)
+                    let address = System.Net.IPNetwork.Parse(range.Network).BaseAddress
+                    from owner in ServiceOwnership.OwnersAt(source, address).Intersect(range.DroppedOwners)
                     group range by (Source: source, Owner: owner);
         return parts.Select(binding =>
         {
             var (source, owner) = binding.Key;
             var profile = assignments[owner].Profile;
-            bool partial = profile.CoveredAddresses(System.Net.IPNetwork.Parse(source.Network)) > 0;
+            // Предпросмотр разделения рассчитан на общее владение всей исходной сетью.
+            bool partial = !ServiceOwnership.IsSplit(source.Fields.Comment) &&
+                profile.CoveredAddresses(System.Net.IPNetwork.Parse(source.Network)) > 0;
             bool selectable = VisiblePlan?.CanDropBinding(source.Line, profile) == true;
             var detail = binding.Select(range => range.Network + " · " +
                 (range.RetainedOwners.Count == 0 ? T("NoRetainedOwners") :
