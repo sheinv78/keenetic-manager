@@ -445,10 +445,11 @@ public class ResolverPlanTests
     private static readonly EncryptedResolver Second = EncryptedResolver.Https("https://192.0.2.9/dns-query");
 
     [AvaloniaTheory]
-    [InlineData(true, true)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    public async Task Computer_timeout_and_router_answer_are_independent_of_manual_plan(bool complete, bool timeout)
+    [InlineData(true, true, false)]
+    [InlineData(true, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    public async Task Computer_timeout_and_router_answer_are_independent_of_manual_plan(bool complete, bool timeout, bool routerFirst)
     {
         var path = Path.Combine(Path.GetTempPath(), $"dns-{Guid.NewGuid():N}");
         File.WriteAllText(path + ".language", "ru");
@@ -473,6 +474,11 @@ public class ResolverPlanTests
             Assert.Equal(!complete, Find<CheckBox>("ResolverOnly").IsVisible);
             Assert.Equal(!complete, Find<TextBlock>("ResolverWarning").IsVisible);
             Assert.Equal(!complete, Find<Button>("ResolverStage").IsVisible);
+            if (routerFirst)
+            {
+                Click("DnsProbe");
+                while (!Find<Button>("DnsProbe").IsEnabled) await Task.Delay(10, deadline.Token);
+            }
             Click("ResolverTest");
             while (!Find<Button>("ResolverTest").IsEnabled) await Task.Delay(10, deadline.Token);
             Assert.False(Find<Button>("ResolverStage").IsEnabled);
@@ -482,10 +488,15 @@ public class ResolverPlanTests
             {
                 Assert.Contains("8 с", direct.Text);
                 Assert.Contains("TCP", direct.Text);
-                Assert.Empty(device.ProbeHosts);
-                Click("ResolverProbe");
-                while (!Find<Button>("ResolverProbe").IsEnabled) await Task.Delay(10, deadline.Token);
+                if (!routerFirst)
+                {
+                    Assert.Empty(device.ProbeHosts);
+                    Click("ResolverProbe");
+                    while (!Find<Button>("ResolverProbe").IsEnabled) await Task.Delay(10, deadline.Token);
+                }
                 var result = Find<TextBlock>("ResolverProbeResult");
+                Assert.True(Find<TextBlock>("DnsProbeResult").IsVisible);
+                Assert.Equal(Find<TextBlock>("DnsProbeResult").Text, result.Text);
                 Assert.True(result.IsVisible);
                 Assert.Contains("example.org → 203.0.113.5", result.Text);
                 Assert.Contains("кеша", result.Text);

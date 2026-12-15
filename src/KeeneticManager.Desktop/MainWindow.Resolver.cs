@@ -333,7 +333,6 @@ public partial class MainWindow
                 await resolver.CheckAsync(request.Token);
             if (request.IsCancellationRequested) return;
             resolverResult = result;
-            if (result.Error != null) dnsAnswer = null;
             if (stage && result.Error == null) OpenDraft();
         }
         catch (InvalidDataException) { resolverIssue = "ResolverInvalid"; }
