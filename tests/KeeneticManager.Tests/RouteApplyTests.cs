@@ -32,11 +32,15 @@ public class RouteApplyTests
     private const string FirstHalf = "ip route 192.0.2.0/25 Wireguard2 auto !KM:Calls+Work";
     private const string SecondHalf = "ip route 192.0.2.128/25 Wireguard2 auto !KM:Calls";
     private const string RemoveWhole = "no ip route 192.0.2.0/24 Wireguard2";
+    private const string RemoveFirstHalf = "no ip route 192.0.2.0/25 Wireguard2";
+    private const string RemoveSecondHalf = "no ip route 192.0.2.128/25 Wireguard2";
 
     [Theory]
     [InlineData(null)]
     [InlineData("second-prefix")]
     [InlineData("missing-prefix")]
+    [InlineData("lost-whole-removal")]
+    [InlineData("lost-first-addition")]
     public async Task Split_installs_retained_prefixes_before_removing_source_and_saving(string? failure)
     {
         const string exception = "ip route 192.0.2.16/28 Wireguard3 !Manual";
@@ -49,8 +53,16 @@ public class RouteApplyTests
         Assert.Empty(router.Commands);
         if (failure != null)
         {
-            await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(plan, null, default));
-            Assert.Equal(new[] { FirstHalf, SecondHalf }, router.Commands);
+            var error = await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(plan, null, default));
+            Assert.Equal(RouterError.RoutesRestored, error.Kind);
+            string[] expected = failure switch
+            {
+                "lost-whole-removal" => [FirstHalf, SecondHalf, RemoveWhole, SplitSource, RemoveSecondHalf, RemoveFirstHalf],
+                "lost-first-addition" => [FirstHalf, RemoveFirstHalf],
+                _ => [FirstHalf, SecondHalf, RemoveFirstHalf]
+            };
+            Assert.Equal(expected, router.Commands);
+            Assert.Equal(config, router.Running);
             Assert.Equal(config, router.Saved);
             return;
         }
@@ -572,13 +584,18 @@ public class RouteApplyTests
                 case SecondHalf when failure == "second-prefix": status = "error"; break;
                 case Add:
                 case FirstHalf:
+                case SplitSource:
                 case SecondHalf:
                 case NewRoute: running += "\n" + command; break;
+                case RemoveFirstHalf: running = running.Replace("\n" + FirstHalf, ""); break;
+                case RemoveSecondHalf: running = running.Replace("\n" + SecondHalf, ""); break;
                 case RemoveWhole: running = running.Replace("\n" + SplitSource, ""); break;
                 case "system configuration save": Saved = running; break;
                 default: Assert.Fail("Unexpected device command."); break;
             }
-            if (failure == "lost-remove" && command == Remove ||
+            if (failure == "lost-whole-removal" && command == RemoveWhole ||
+                failure == "lost-first-addition" && command == FirstHalf ||
+                failure == "lost-remove" && command == Remove ||
                 failure is "lost-add" or "drift-during-rollback" && command == Add ||
                 failure == "lost-rollback" && command is Add or RemoveAdded)
                 throw new HttpRequestException();

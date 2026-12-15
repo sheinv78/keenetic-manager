@@ -25,7 +25,8 @@ public sealed partial class RouterClient
             var changes = merge == null ? draft.Changes.SelectMany(change => change.Steps()).ToArray() : RouteDraft.BuildMergeSteps(merge);
             var transfer = changes.Any(change => change.ProbeHost != null);
             var undo = !transfer && merge == null && cleanup == null &&
-                (rebuild != null || changes.Any(change => !change.IsAddition && change.Target != null))
+                (rebuild != null || changes.Any(change => change.SplitAdditions.Count > 0 ||
+                    !change.IsAddition && change.Target != null))
                 ? new Stack<TransferStep>() : null;
 
             // При удалении комментарий отсутствует в команде, но понадобится для восстановления.
