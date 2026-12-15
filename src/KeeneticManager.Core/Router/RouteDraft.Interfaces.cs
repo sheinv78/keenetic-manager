@@ -13,7 +13,7 @@ public sealed partial class RouteDraft
         public bool IsOutbound => Global || Public && Addressed || IsTunnelOrDialUp(name);
 
         private static readonly string[] TunnelTypes =
-            ["Wireguard", "OpenVPN", "PPTP", "L2TP", "SSTP", "IPsec", "IKEv2", "VPN"];
+            ["Wireguard", "OpenVPN", "PPTP", "L2TP", "SSTP", "IPsec", "IKEv1", "IKEv2", "IKEv1Client", "IKEv2Client", "VPN"];
 
         private static bool IsTunnelOrDialUp(string id) => IsTunnel(id) || IsDialUp(id);
         public static bool IsDialUp(string id) => Matches(id, "PPPoE") || Matches(id, "PPP");

@@ -78,6 +78,22 @@ public class DomainZoneTests
         Assert.Null(draft.Zone);
     }
 
+    [Theory]
+    [InlineData("IKEv1")]
+    [InlineData("IKEv1Client0")]
+    [InlineData("IKEv2Client0")]
+    [InlineData("ikev2client12")]
+    public async Task Ike_clients_are_tunnels_even_when_configured_as_internet_uplinks(string exit)
+    {
+        var draft = new RouteDraft(Address, Config + $"\ninterface {exit}\n    ip global 50\nexit");
+        Assert.Contains(exit, draft.ServiceTunnels);
+        Assert.DoesNotContain(exit, draft.ServiceProviders);
+        var (_, issue) = await draft.StageZoneAsync("ru", "Wireguard0", exit, Examples, Paths,
+            (_, _) => throw new InvalidOperationException(), default);
+        Assert.Equal("ZoneSetup", issue);
+        Assert.Null(draft.Zone);
+    }
+
     [Fact]
     public async Task Zone_matches_whole_labels_and_is_an_exclusive_undoable_plan()
     {
