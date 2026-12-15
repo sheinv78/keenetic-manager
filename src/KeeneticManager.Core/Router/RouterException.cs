@@ -20,7 +20,8 @@ public enum RouterError
     ResolverPreflight,
     ResolverNoChanges,
     ResolverRestored,
-    RoutesRestored
+    RoutesRestored,
+    RouteCommandUnsupported
 }
 
 public enum DnsFailure { Command, Configuration, Proxy, Query, Traffic, Cached, Counters, Timeout }

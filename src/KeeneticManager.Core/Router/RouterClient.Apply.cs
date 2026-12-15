@@ -23,6 +23,22 @@ public sealed partial class RouterClient
             var merge = draft.Merge;
             List<ActiveRoute>? expectedPaths = null;
             var changes = merge == null ? draft.Changes.SelectMany(change => change.Steps()).ToArray() : RouteDraft.BuildMergeSteps(merge);
+            var transfer = changes.Any(change => change.ProbeHost != null);
+            var undo = !transfer && merge == null && cleanup == null &&
+                (rebuild != null || changes.Any(change => !change.IsAddition && change.Target != null))
+                ? new Stack<TransferStep>() : null;
+
+            // При удалении комментарий отсутствует в команде, но понадобится для восстановления.
+            bool CanSend(TransferStep step) => SupportsLiveCommand(step.Command) &&
+                (!transfer && undo == null || SupportsLiveCommand(step.Reverse().Command));
+
+            foreach (var change in changes)
+            {
+                if (!change.IsAddition && !CanSend(new(change.Route, false)) ||
+                    change.Result is { } result && !CanSend(new(result, true)))
+                    throw new RouterException(RouterError.RouteCommandUnsupported, "Unsupported route command or rollback.");
+            }
+
             deadline.CancelAfter(timeout);
             var expected = new ConfigurationState(draft.Baseline);
             if (!expected.Matches(await DownloadStartupAsync(deadline.Token)) ||
@@ -104,7 +120,6 @@ public sealed partial class RouterClient
                 deadline.Token.ThrowIfCancellationRequested();
                 await InstallZoneAsync(draft, zone, expected, executing, token);
             }
-            var transfer = changes.Any(change => change.ProbeHost != null);
             if (transfer)
             {
                 deadline.CancelAfter(Timeout.InfiniteTimeSpan);
@@ -117,9 +132,6 @@ public sealed partial class RouterClient
                 ? wg.VerifyAndRemoveInterface(config) is { } rest && expected.Matches(rest) : expected.Matches(config);
             var original = new ConfigurationState(draft.Baseline);
 
-            var undo = !transfer && merge == null && cleanup == null &&
-                (rebuild != null || changes.Any(change => !change.IsAddition && change.Target != null))
-                ? new Stack<TransferStep>() : null;
             bool pending = false;
 
             async Task SendRoute(TransferStep step)

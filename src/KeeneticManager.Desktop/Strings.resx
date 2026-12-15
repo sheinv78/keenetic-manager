@@ -220,6 +220,7 @@
   <data name="VpnProbeError"><value>The router could not confirm the interface-bound probe. Check support for ping with a source interface.</value></data>
   <data name="VpnProbePath"><value>The active routing table does not show an unambiguous path to this host through the new tunnel. Choose a host with such a route, such as the remote peer’s tunnel address.</value></data>
   <data name="VpnSeparate"><value>Transfer requires an empty plan and a snapshot with no unrecognized routes.</value></data>
+  <data name="RouteCommandUnsupported"><value>A route command or its rollback contains unsupported characters. Check the route parameters and comments in the plan. No commands were sent.</value></data>
   <data name="RoutesRestored"><value>Could not apply the plan. Original routes restored and verified. No changes were saved.</value></data>
   <data name="VpnRestored"><value>Transfer stopped. Original rules restored and verified. No configuration was saved.</value></data>
   <data name="VpnRecheck"><value>Test {1} via {0} before transfer and before saving. Add the new path first. On failure the app checks the configuration before attempting to restore the original rules.</value></data>

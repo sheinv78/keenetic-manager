@@ -77,6 +77,26 @@ public class RouteApplyTests
     }
 
     [Theory]
+    [InlineData(" !Label;note")]
+    [InlineData(" !Label\tnote")]
+    public async Task Mixed_plan_rejects_an_unsupported_restore_command_before_any_write(string comment)
+    {
+        var config = Baseline + comment;
+        var router = new TestRouter("second-command", config);
+        using var client = new RouterClient(Address, router);
+        var plan = new RouteDraft(Address, config);
+        Assert.True(plan.Stage([plan.Report.Routes[1]], null));
+        Assert.True(plan.Stage([plan.Report.Routes[0]], "Wireguard3"));
+
+        var error = await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(plan, null, default));
+
+        Assert.Equal(RouterError.RouteCommandUnsupported, error.Kind);
+        Assert.Empty(router.Commands);
+        Assert.Equal(config, router.Running);
+        Assert.Equal(config, router.Saved);
+    }
+
+    [Theory]
     [InlineData("second-command")]
     [InlineData("ignored-add")]
     [InlineData("lost-remove")]

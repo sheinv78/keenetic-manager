@@ -549,9 +549,9 @@ public partial class MainWindow
             planMessage = "ZoneRestored";
             ResetActiveRoutes();
         }
-        catch (RouterException ex) when (ex.Kind == RouterError.RoutesRestored)
+        catch (RouterException ex) when (ex.Kind is RouterError.RoutesRestored or RouterError.RouteCommandUnsupported)
         {
-            planMessage = "RoutesRestored";
+            planMessage = ex.Kind.ToString();
             ResetActiveRoutes();
         }
         catch (RouterException ex) when (ex.Kind == RouterError.TransferRestored)
