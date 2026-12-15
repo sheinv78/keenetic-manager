@@ -11,7 +11,7 @@ if ($Installer) {
         ) | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -First 1
     }
     if (!$Compiler -or !(Test-Path -LiteralPath $Compiler -PathType Leaf)) {
-        throw 'Установите Inno Setup 6 или передайте путь к ISCC.exe через -Compiler.'
+        throw 'Установите Inno Setup версии 6.5.2 или новее либо укажите путь к ISCC.exe через -Compiler.'
     }
 }
 $root = Split-Path $PSScriptRoot -Parent
@@ -72,7 +72,12 @@ $process = Start-Process -FilePath (Join-Path $verified $entry) -WorkingDirector
 if (!$process.WaitForExit(45000) -or $process.ExitCode -ne 0) { throw 'Проверка запуска из архива не пройдена.' }
 [void][IO.Directory]::CreateDirectory($output)
 if ($Installer) {
-    & $Compiler /Qp "/DAppVersion=$version" "/DPayload=$verified" "/O$work" (Join-Path $PSScriptRoot 'windows.iss')
+    # Inno Setup принимает BMP или PNG. Для мастера берём ту же обложку, что и для README.
+    $cover = Join-Path $work 'wizard-cover.bmp'
+    $image = [System.Drawing.Image]::FromFile((Join-Path $verified 'assets/keenetic-manager.jpg'))
+    try { $image.Save($cover, [System.Drawing.Imaging.ImageFormat]::Bmp) }
+    finally { $image.Dispose() }
+    & $Compiler /Qp "/DAppVersion=$version" "/DPayload=$verified" "/DWizardCover=$cover" "/O$work" (Join-Path $PSScriptRoot 'windows.iss')
     if ($LASTEXITCODE) { throw 'Не удалось собрать установщик Windows.' }
     $setup = "$name-setup.exe"
     $destination = Join-Path $output $setup

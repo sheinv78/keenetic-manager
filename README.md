@@ -12,7 +12,9 @@ Run `KeeneticManager-0.1.0-win-x64-setup.exe`. Setup adds a Start menu shortcut 
 
 Before updating, exit from the tray menu and run the new installer. If a portable copy starts at login, enable that option again in the installed app. Uninstalling from Installed apps keeps profiles, history and credentials. To remove saved passwords, forget them in the app first.
 
-To build the installer, install Inno Setup 6 with the Russian translation and run `pwsh -File packaging/build-windows.ps1 -Installer`. Use `-Compiler` to specify the path to ISCC.exe if needed. The installer, ZIP and SHA-256 files are written to `bin/releases`.
+The welcome and completion pages use the cover from this README. The build embeds the artwork in the installer.
+
+To build the installer, install Inno Setup 6.5.2 or later with the Russian translation and run `pwsh -File packaging/build-windows.ps1 -Installer`. Use `-Compiler` to specify the path to ISCC.exe if needed. The installer, ZIP and SHA-256 files are written to `bin/releases`.
 
 ## Windows x64 ZIP
 
