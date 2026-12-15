@@ -23,9 +23,12 @@ public enum RouterError
     RoutesRestored
 }
 
+public enum DnsFailure { Command, Configuration, Proxy, Query, Traffic, Cached, Counters, Timeout }
+
 public sealed class RouterException : Exception
 {
     public RouterError Kind { get; }
+    public DnsFailure? DnsFailure { get; internal init; }
 
     public RouterException(RouterError kind, string message) : base(message) => Kind = kind;
 }

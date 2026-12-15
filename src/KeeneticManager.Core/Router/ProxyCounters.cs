@@ -80,6 +80,17 @@ internal sealed record ProxyCounters(long Incoming, long Forwarded,
         return new(Counter("Total incoming requests:"), Counter("Proxy requests sent:"), servers);
     }
 
+    internal bool HasConcurrentSecureRequests(ProxyCounters after) =>
+        after.Incoming - Incoming > 1 && after.Forwarded >= Forwarded && after.Servers.Count == Servers.Count &&
+        Servers.All(pair => IPAddress.IsLoopback(pair.Key.Address) &&
+            after.Servers.TryGetValue(pair.Key, out var current) && current.Sent >= pair.Value.Sent &&
+            current.Received >= pair.Value.Received && current.Negative == pair.Value.Negative);
+
+    internal bool HasCachedAnswer(ProxyCounters after) =>
+        after.Incoming - Incoming == 1 && after.Forwarded == Forwarded && after.Servers.Count == Servers.Count &&
+        Servers.All(pair => IPAddress.IsLoopback(pair.Key.Address) &&
+            after.Servers.TryGetValue(pair.Key, out var current) && current == pair.Value);
+
     internal bool ConfirmsSingleAnswer(ProxyCounters after, bool allowPlain = false)
     {
         if (after.Incoming - Incoming != 1 || after.Forwarded - Forwarded != 1 ||

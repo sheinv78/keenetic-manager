@@ -531,6 +531,8 @@
                 <Button Grid.Column="1" Name="DnsRefresh"/>
               </Grid>
               <TextBlock Name="DnsSummary" TextWrapping="Wrap"/>
+              <TextBlock Name="DnsRollback" TextWrapping="Wrap" Foreground="#92400E" IsVisible="False"
+                         AutomationProperties.LiveSetting="Polite"/>
               <Button Name="DnsProbe"/>
               <TextBlock Name="DnsProbeResult" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
               <Border Name="DnsRecommendation" Background="#F0F6F5" CornerRadius="8" Padding="16">

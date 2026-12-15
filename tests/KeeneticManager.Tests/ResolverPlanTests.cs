@@ -4,6 +4,7 @@ using System.Text.Json;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using KeeneticManager.Core;
 using KeeneticManager.Core.Router;
 using KeeneticManager.Desktop;
@@ -17,6 +18,7 @@ public class ResolverPlanTests
     private const string Baseline = "interface ISP\nexit\ndns-proxy\n    route object-group Sites ISP auto\nexit";
     private static readonly EncryptedResolver Dot = EncryptedResolver.Tls("192.0.2.8", "853", "dns.example");
     private static readonly EncryptedResolver Doh = EncryptedResolver.Https("https://dns.example/dns-query");
+    private const string DisableTunnel = "interface Wireguard1 no ip name-servers";
     private const string Save = "system configuration save";
 
     [Theory]
@@ -74,6 +76,14 @@ public class ResolverPlanTests
             if (commands == 2)
             {
                 Assert.Equal(RouterError.ResolverRestored, error.Kind);
+                Assert.Equal(fault switch
+                {
+                    "network" => DnsFailure.Query,
+                    "wrong-server" or "plaintext" => DnsFailure.Proxy,
+                    "concurrent-query" => DnsFailure.Traffic,
+                    "cached" => DnsFailure.Cached,
+                    _ => DnsFailure.Counters
+                }, error.DnsFailure);
                 Assert.Equal(Dot.RemoveCommand, device.Commands.Last());
                 Assert.Equal(Baseline, device.Running);
             }
@@ -111,11 +121,14 @@ public class ResolverPlanTests
         Assert.Equal(0, draft.PlanCount);
     }
 
-    [AvaloniaFact]
-    public async Task Editing_an_endpoint_invalidates_the_result_and_plan_requires_confirmation()
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Editing_an_endpoint_invalidates_the_result_and_plan_requires_confirmation(bool failQuery)
     {
         var path = Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt");
-        var device = new Device(Doh);
+        File.WriteAllText(path + ".language", "en");
+        var device = new Device(Doh) { FailQuery = failQuery };
         var window = new MainWindow(path, device.Client);
         window.Show();
         try
@@ -155,10 +168,21 @@ public class ResolverPlanTests
             Assert.Contains("192.0.2.4:53", plan.Commands);
             Assert.Empty(device.Commands);
             Click("ApplyPlanButton");
+            if (failQuery)
+            {
+                while (!window.FindControl<Button>("ApplyPlanButton")!.IsEnabled) await Task.Delay(10, timeout.Token);
+                var summary = window.FindControl<TextBlock>("PlanSummary")!.Text;
+                Assert.Contains("did not return a valid DNS answer", summary);
+                Assert.Contains("No changes were saved", summary);
+                Assert.True(window.FindControl<Grid>("PlanPage")!.IsVisible);
+                Assert.Single(list.Items);
+                Assert.Equal([Doh.AddCommand, Doh.RemoveCommand], device.Commands);
+                return;
+            }
             while (list.ItemCount > 0) await Task.Delay(10, timeout.Token);
             Assert.Equal([Doh.AddCommand, Save], device.Commands);
         }
-        finally { window.Close(); File.Delete(path); }
+        finally { window.Close(); File.Delete(path); File.Delete(path + ".language"); }
     }
 
     [Theory]
@@ -302,20 +326,43 @@ public class ResolverPlanTests
         Assert.Equal([Dot.AddCommand, "interface GigabitEthernet0 no ip dhcp client name-servers",
             "interface GigabitEthernet0 no ipv6 name-servers auto", "interface IKEv2Client0 no ipsec name-servers",
             "interface OpenVPN0 no openvpn name-servers", "interface UsbQmi0 no mobile name-servers",
-            "interface Wireguard1 no ip name-servers", "no ip name-server 203.0.113.2 \"\" on Office",
+            "no ip name-server 203.0.113.2 \"\" on Office",
             "no ipv6 name-server 2001:db8::2 \"\" on Office", RouteDraft.InterceptCommand],
             plan.Steps.Select(s => s.Command));
         var expected = config.ReplaceLineEndings("\n").Replace("ip address dhcp\n    ipv6 name-servers auto\ninterface GigabitEthernet1",
                 "ip address dhcp\n    ip dhcp client no name-servers\ninterface GigabitEthernet1")
             .Replace("interface OpenVPN0", "interface OpenVPN0\n    no openvpn name-servers")
-            .Replace("    rename Office", "    rename Office\n    ip no name-servers")
             .Replace("    ip global 50", "    ip global 50\n    ipsec no name-servers")
             .Replace("interface UsbQmi0", "interface UsbQmi0\n    mobile no name-servers")
             .Split("\nip name-server")[0] + "\n" + Dot.AddCommand + "\n" + RouteDraft.InterceptCommand;
         var original = new RouterClient.ConfigurationState(config);
         Assert.True(plan.Matches(expected, plan.Steps.Count, original));
-        Assert.False(plan.Matches(expected.Replace("ip no name-servers", "ip name-servers"), plan.Steps.Count, original));
+        Assert.False(plan.Matches(expected.Replace("rename Office", "rename Office\n    ip no name-servers"), plan.Steps.Count, original));
         Assert.False(plan.Matches(expected.Replace("ipv6 name-servers auto", ""), plan.Steps.Count, original));
+    }
+
+    [Theory]
+    [InlineData("ip global 2")]
+    [InlineData("ip address 10.0.0.1 255.255.255.0")]
+    [InlineData("ip global 2\n    ip address 10.0.0.1 255.255.255.0\n    wireguard peer example\n        ip name-servers")]
+    public void WireGuard_address_and_priority_do_not_imply_a_DNS_source(string options)
+    {
+        var draft = new RouteDraft(Address, $"interface WireGuard1\n    {options}\nexit");
+        Assert.Empty(new ExternalDnsPlan(draft).Changes);
+    }
+
+    [Fact]
+    public void Explicit_WireGuard_DNS_settings_are_still_included()
+    {
+        var draft = new RouteDraft(Address, """
+            interface Wireguard1
+                ip global 2
+                ip name-servers
+                ipv6 name-servers auto
+            exit
+            """);
+        Assert.Equal([DisableTunnel, "interface Wireguard1 no ipv6 name-servers auto"],
+            new ExternalDnsPlan(draft).Changes.Select(change => change.Disable));
     }
 
     [Fact]
@@ -405,6 +452,7 @@ public class ResolverPlanTests
         var stale = new RouteDraft(Address, Baseline);
         var status = await client.ReadDnsStatusAsync(stale, default);
         Assert.False(status.MatchesSnapshot);
+        Assert.False(status.StrictSettingsComplete);
         Assert.Equal(DnsMode.Strict, status.Mode);
         Assert.True(status.Intercept);
         Assert.Equal(2, status.Servers.Count());
@@ -442,7 +490,13 @@ public class ResolverPlanTests
                 Assert.Contains("Не удалось сверить", Find<TextBlock>("DnsSummary").Text);
                 Assert.False(Find<Button>("DnsEnable").IsEnabled);
             }
-            else Assert.Equal(First.Url!.AbsoluteUri, Find<TextBox>("ResolverUrl").Text);
+            else
+            {
+                Assert.Equal(First.Url!.AbsoluteUri, Find<TextBox>("ResolverUrl").Text);
+                Assert.Contains("Дополнительных изменений не требуется", Find<TextBlock>("DnsSummary").Text);
+                Assert.False(Find<Border>("DnsRecommendation").IsVisible);
+                Assert.False(Find<Button>("DnsEnable").IsEnabled);
+            }
             Assert.False(Find<TextBlock>("DnsProbeResult").IsVisible);
             Click("DnsProbe");
             while (!Find<Button>("DnsProbe").IsEnabled) await Task.Delay(10, timeout.Token);
@@ -459,6 +513,144 @@ public class ResolverPlanTests
         finally { window.Close(); File.Delete(path); File.Delete(path + ".language"); }
     }
 
+    [Theory]
+    [InlineData("failed")]
+    [InlineData("cached")]
+    [InlineData("network")]
+    [InlineData("concurrent-query")]
+    [InlineData("busy-once")]
+    [InlineData("cached-once")]
+    public async Task Strict_interface_change_checks_the_router_even_when_direct_DNS_is_blocked(string fault)
+    {
+        var device = new Device(First, fault, existing: true, second: Second, protectedTunnel: true, tunnelDns: true);
+        using var client = device.Client(Address);
+        var draft = new RouteDraft(Address, device.Saved);
+        var status = await client.ReadDnsStatusAsync(draft, default);
+        var check = await client.PrepareStrictDnsAsync(draft, status, Dot, default);
+        if (fault == "network")
+        {
+            Assert.Equal("DnsProbeFailed", check.Error);
+            Assert.Empty(device.Commands);
+            Assert.Equal(0, draft.PlanCount);
+            return;
+        }
+        Assert.Null(check.Error);
+        Assert.Equal(Address.Host, check.Endpoint);
+        if (fault is "concurrent-query" or "cached")
+        {
+            var error = await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(draft, null, default));
+            Assert.Equal(RouterError.ResolverRestored, error.Kind);
+            Assert.Equal(fault == "cached" ? DnsFailure.Cached : DnsFailure.Traffic, error.DnsFailure);
+            Assert.Equal(["example.org", "example.net", "example.com"], device.ProbeHosts);
+            Assert.Equal(device.Saved, device.Running);
+            Assert.Equal([DisableTunnel, "interface Wireguard1 ip name-servers"], device.Commands);
+            return;
+        }
+        await client.ApplyRoutesAsync(draft, null, default);
+        Assert.Equal(0, device.Checks);
+        Assert.Equal([DisableTunnel, Save], device.Commands);
+        Assert.Equal(fault is "busy-once" or "cached-once" ? new[] { "example.org", "example.net", "example.com" } :
+            ["example.org", "example.net"], device.ProbeHosts);
+        Assert.Contains("no ip name-servers", device.Saved);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Quick_dns_respects_pending_previews_and_cannot_be_interrupted_by_closing(bool preview)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"dns-{Guid.NewGuid():N}");
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var device = new Device(First, preview ? "duplicates" : "", existing: true, second: Second,
+            protectedTunnel: true, tunnelDns: true) { CommandGate = gate.Task };
+        var window = new MainWindow(path, device.Client);
+        T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+        void Click(string name) => Find<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        window.Show();
+        try
+        {
+            Find<TextBox>("Address").Text = Address.ToString();
+            Find<TextBox>("Password").Text = "example";
+            Click("ConnectButton");
+            while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, timeout.Token);
+            if (preview)
+            {
+                await window.AnalyzeRoutesAsync();
+                window.UpdateLayout();
+                var items = Find<ItemsControl>("DetailedAnalysisRows");
+                var repeat = Assert.Single(items.Items.Cast<RouteAnalysisRow>(), row => row.CanPreviewDuplicate);
+                items.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.DataContext, repeat) &&
+                    Equals(button.Content, repeat.DuplicateCaption)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            }
+            Click("ResolverPageButton");
+            while (!Find<Button>("DnsRefresh").IsEnabled || !Find<Border>("DnsRecommendation").IsVisible)
+                await Task.Delay(10, timeout.Token);
+            Assert.Equal(!preview, Find<Button>("DnsEnable").IsEnabled);
+            Click("DnsEnable");
+            if (preview)
+            {
+                Assert.True(Assert.Single(Find<ListBox>("PlanList").Items.Cast<PlanRow>()).IsDuplicatePreview);
+                Assert.Empty(device.ProbeHosts);
+                Assert.Empty(device.Commands);
+                return;
+            }
+            await device.CommandStarted.Task.WaitAsync(timeout.Token);
+            window.Close();
+            Assert.True(window.IsVisible);
+            gate.SetResult();
+            while (!Find<Button>("DnsRefresh").IsEnabled || !Find<ScrollViewer>("ResolverPage").IsVisible)
+                await Task.Delay(10, timeout.Token);
+            Assert.Equal([DisableTunnel, Save], device.Commands);
+            window.Close();
+            Assert.False(window.IsVisible);
+        }
+        finally { gate.TrySetResult(); if (window.IsVisible) window.Close(); File.Delete(path); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData("ignored", "не совпали с планом")]
+    [InlineData("cached", "из кеша")]
+    [InlineData("command-error", "не подтвердил выполнение команды")]
+    [InlineData("concurrent-query", "несколько запросов")]
+    public async Task Failed_quick_change_shows_the_cause_and_leaves_no_pending_plan(string fault, string reason)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"dns-{Guid.NewGuid():N}");
+        File.WriteAllText(path + ".language", "ru");
+        var device = new Device(First, fault, existing: true, second: Second, protectedTunnel: true, tunnelDns: true);
+        var initial = device.Saved;
+        var window = new MainWindow(path, device.Client);
+        T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+        void Click(string name) => Find<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        window.Show();
+        try
+        {
+            Find<TextBox>("Address").Text = Address.ToString();
+            Find<TextBox>("Password").Text = "example";
+            Click("ConnectButton");
+            while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, timeout.Token);
+            Click("ResolverPageButton");
+            while (!Find<Button>("DnsEnable").IsEnabled) await Task.Delay(10, timeout.Token);
+            Click("DnsEnable");
+            var rollback = Find<TextBlock>("DnsRollback");
+            while (!rollback.IsVisible || !Find<Button>("DnsRefresh").IsEnabled) await Task.Delay(10, timeout.Token);
+            Assert.Contains(reason, rollback.Text);
+            Assert.Contains("Изменения не сохранены", rollback.Text);
+            Assert.True(Find<ScrollViewer>("ResolverPage").IsVisible);
+            Assert.False(Find<Grid>("PlanPage").IsVisible);
+            Assert.False(Find<Button>("ApplyPlanButton").IsEnabled);
+            Assert.Empty(Find<ListBox>("PlanList").Items);
+            Assert.Equal(initial, device.Running);
+            Assert.Equal(initial, device.Saved);
+            Assert.Single(device.Commands, command => command == DisableTunnel);
+            Assert.DoesNotContain(Save, device.Commands);
+            Click("DnsRefresh");
+            Assert.False(rollback.IsVisible);
+        }
+        finally { window.Close(); File.Delete(path); File.Delete(path + ".language"); }
+    }
+
     [Fact]
     public async Task Two_encrypted_servers_and_an_idle_tunnel_are_strict_without_any_probe_or_write()
     {
@@ -470,11 +662,14 @@ public class ResolverPlanTests
         Assert.Equal(2, status.Servers.Count());
         Assert.Equal(0, status.PlainCount);
         Assert.True(status.Intercept);
-        Assert.Equal(["Wireguard1"], status.Interfaces);
+        Assert.Empty(status.Interfaces);
+        Assert.True(status.StrictSettingsComplete);
+        Assert.False(status.CanSwitch);
+        await Assert.ThrowsAsync<RouterException>(() => client.PrepareStrictDnsAsync(draft, status, Dot, default));
+        var error = Assert.Throws<RouterException>(() => new ResolverPlan(draft, First, true));
+        Assert.Equal(RouterError.ResolverNoChanges, error.Kind);
+        Assert.Empty(draft.ResolverCommands);
         Assert.Equal(0, device.Checks);
-        Assert.Empty(device.Commands);
-        await client.PrepareStrictDnsAsync(draft, status, Dot, default);
-        Assert.Equal(["interface Wireguard1 no ip name-servers"], draft.ResolverCommands);
         Assert.Empty(device.Commands);
     }
 
@@ -721,16 +916,23 @@ public class ResolverPlanTests
     }
 
     private sealed class Device(EncryptedResolver resolver, string fault = "", bool dialUp = false, bool existing = false,
-        EncryptedResolver? second = null, bool protectedTunnel = false) : HttpMessageHandler
+        EncryptedResolver? second = null, bool protectedTunnel = false, bool tunnelDns = false) : HttpMessageHandler
     {
+        public Task? CommandGate { get; init; }
+        public TaskCompletionSource CommandStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private const string Duplicates = "\nip route 203.0.113.0/24 ISP\nip route 203.0.113.0/24 ISP";
         private const string Tunnel = "interface Wireguard1\n    ip global 2\n    ip igmp upstream\nexit\n";
-        private readonly string tunnelConfig = protectedTunnel ? Tunnel : "";
-        private bool installed = existing, queried, intercept = protectedTunnel, pppDisabled, ipv6Disabled;
+        private static string TunnelConfig(bool enabled) => enabled ? Tunnel.Replace("exit", "    ip name-servers\nexit") : Tunnel;
+        private string tunnelConfig = protectedTunnel ? TunnelConfig(tunnelDns) : "";
+        private int queries;
+        private bool installed = existing, intercept = protectedTunnel, pppDisabled, ipv6Disabled;
         public int Checks { get; private set; }
+        public List<string> ProbeHosts { get; } = [];
         public bool FailQuery { get; set; }
         public bool HideProvider { get; set; }
         public string Saved { get; private set; } = (dialUp ? DialUp : "") +
-            (protectedTunnel ? Tunnel : "") + Config(existing, resolver, second, protectedTunnel);
+            (protectedTunnel ? TunnelConfig(tunnelDns) : "") + Config(existing, resolver, second, protectedTunnel)
+            + (fault == "duplicates" ? Duplicates : "");
         private static string Config(bool installed, EncryptedResolver first, EncryptedResolver? other, bool intercept) =>
             installed ? Baseline.Replace("\n    route", "\n    " + first.Upstream +
                 (other != null ? "\n    " + other.Upstream : "") +
@@ -739,6 +941,7 @@ public class ResolverPlanTests
         public string Running => (dialUp ? DialUp.Replace("    ipv6 name-servers auto\n",
             (pppDisabled ? "    ipcp no name-servers\n" : "") + (ipv6Disabled ? "" : "    ipv6 name-servers auto\n")) : "")
             + tunnelConfig + Config(installed, resolver, second, intercept)
+            + (fault == "duplicates" ? Duplicates : "")
             + (fault == "stale" || installed && fault == "other-edit" ? "\nforeign" : "");
         public List<string> Commands { get; } = [];
 
@@ -752,12 +955,13 @@ public class ResolverPlanTests
                     new ResolverCheck("ResolverNetwork", null, null, 5) :
                     new ResolverCheck(null, "192.0.2.8", IPAddress.Parse("203.0.113.5"), 5));
             },
-            QueryProxy = (ip, _) =>
+            QueryProxy = (ip, host, _) =>
             {
                 Assert.Equal(Address.Host, ip.ToString());
                 Assert.True(installed || dialUp && !pppDisabled);
+                ProbeHosts.Add(host);
                 if (fault == "network" || FailQuery) throw new IOException();
-                queried = true;
+                queries++;
                 return Task.FromResult(IPAddress.Parse("203.0.113.5"));
             }
         };
@@ -765,9 +969,10 @@ public class ResolverPlanTests
         private object Statistics()
         {
             if (fault == "unsupported") return new { message = "n/a" };
-            int received = queried ? fault == "concurrent-query" ? 2 : 1 : 0;
-            int forwarded = queried && fault != "cached" ? 1 : 0;
-            int plain = queried && (fault == "plaintext" || !installed || dialUp && !pppDisabled) ? 1 : 0;
+            int received = queries * (fault == "concurrent-query" ? 2 : 1);
+            if (fault == "busy-once" && queries >= 2) received++;
+            int forwarded = fault == "cached" ? 0 : fault == "cached-once" && queries >= 2 ? queries - 1 : queries;
+            int plain = queries > 0 && (fault == "plaintext" || !installed || dialUp && !pppDisabled) ? 1 : 0;
             int secure = forwarded - plain;
             var text = $"Total incoming requests: {received}\nProxy requests sent: {forwarded}\nDNS Servers\n" +
                 "Ip Port R.Sent A.Rcvd NX.Rcvd\n";
@@ -809,6 +1014,11 @@ public class ResolverPlanTests
                     {
                         var command = json!.RootElement.GetProperty("parse").GetString()!;
                         Commands.Add(command);
+                        if (CommandGate is { } gate)
+                        {
+                            CommandStarted.TrySetResult();
+                            await gate.WaitAsync(token);
+                        }
                         if (command == resolver.AddCommand) installed = true;
                         else if (command == resolver.RemoveCommand) installed = false;
                         else if (command == RouteDraft.InterceptCommand) intercept = fault != "reject-intercept";
@@ -821,7 +1031,17 @@ public class ResolverPlanTests
                             ipv6Disabled = fault != "rejected-v6";
                             if (fault == "lost-v6") throw new HttpRequestException();
                         }
-                        else if (command == Save) { Saved = Running; queried = false; }
+                        else if (command == DisableTunnel)
+                        {
+                            if (fault == "command-error")
+                            {
+                                response.Content = JsonContent.Create(new { parse = new { status = new[] { new { status = "error" } } } });
+                                return response;
+                            }
+                            if (fault != "ignored") tunnelConfig = Tunnel.Replace("exit", "    no ip name-servers\nexit");
+                        }
+                        else if (command == "interface Wireguard1 ip name-servers") tunnelConfig = TunnelConfig(tunnelDns);
+                        else if (command == Save) { Saved = Running; queries = 0; }
                         else Assert.Fail("Unexpected command.");
                     }
                     response.Content = JsonContent.Create(new { parse = new { status = new[] { new { status = "message" } } } });

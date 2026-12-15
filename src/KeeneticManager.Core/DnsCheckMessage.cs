@@ -6,12 +6,20 @@ namespace KeeneticManager.Core;
 
 internal static class DnsCheckMessage
 {
-    // Один и тот же вопрос для обоих транспортов и для проверки через роутер.
     internal const string Host = "example.org";
+    internal const string ConfirmationHost = "example.net";
+    internal const string RetryHost = "example.com";
 
-    internal static byte[] Query(bool https = false)
+    internal static byte[] Query(bool https = false, string host = Host)
     {
-        byte[] query = [0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 7, .. "example"u8, 3, .. "org"u8, 0, 0, 1, 0, 1];
+        ReadOnlySpan<byte> suffix = host switch
+        {
+            Host => "org"u8,
+            ConfirmationHost => "net"u8,
+            RetryHost => "com"u8,
+            _ => throw new ArgumentOutOfRangeException(nameof(host))
+        };
+        byte[] query = [0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 7, .. "example"u8, 3, .. suffix, 0, 0, 1, 0, 1];
         if (!https) RandomNumberGenerator.Fill(query.AsSpan(0, 2));
         return query;
     }
@@ -59,8 +67,10 @@ internal static class DnsCheckMessage
     {
         if (data.Length is < 12 or > 65535 || Number(data, 0) != Number(query, 0) ||
             (Number(data, 2) & 0xFE4F) != 0x8000 || Number(data, 4) != 1) throw Invalid();
+        int question = 12;
+        var host = Name(query, ref question);
         int offset = 12;
-        if (!Name(data, ref offset).Equals(Host, StringComparison.OrdinalIgnoreCase) ||
+        if (!Name(data, ref offset).Equals(host, StringComparison.OrdinalIgnoreCase) ||
             Number(data, offset) != 1 || Number(data, offset + 2) != 1) throw Invalid();
         offset += 4;
         int answers = Number(data, 6);
@@ -75,7 +85,7 @@ internal static class DnsCheckMessage
             if (type == 41 && data[offset + 4] != 0) throw Invalid();
             offset += 10;
             if (offset + size > data.Length) throw Invalid();
-            if (i < answers && type == 1 && family == 1 && owner.Equals(Host, StringComparison.OrdinalIgnoreCase))
+            if (i < answers && type == 1 && family == 1 && owner.Equals(host, StringComparison.OrdinalIgnoreCase))
             {
                 if (size != 4 || data[offset] is 0 or 127 or >= 224) throw Invalid();
                 found ??= new IPAddress(data.Slice(offset, size));
@@ -85,13 +95,14 @@ internal static class DnsCheckMessage
         return offset == data.Length && found != null ? found : throw Invalid();
     }
 
-    internal static async Task<IPAddress> ExchangeAsync(Stream stream, CancellationToken token)
+    internal static async Task<IPAddress> ExchangeAsync(Stream stream, CancellationToken token, string host = Host)
     {
-        var query = Query();
+        var query = Query(host: host);
+        // Некоторые роутеры не отвечают, если префикс длины приходит отдельно от запроса.
+        byte[] frame = [0, 0, .. query];
+        BinaryPrimitives.WriteUInt16BigEndian(frame, (ushort)query.Length);
+        await stream.WriteAsync(frame, token);
         var length = new byte[2];
-        BinaryPrimitives.WriteUInt16BigEndian(length, (ushort)query.Length);
-        await stream.WriteAsync(length, token);
-        await stream.WriteAsync(query, token);
         await stream.ReadExactlyAsync(length, token);
         var response = new byte[BinaryPrimitives.ReadUInt16BigEndian(length)];
         await stream.ReadExactlyAsync(response, token);

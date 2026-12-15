@@ -429,7 +429,12 @@ public partial class MainWindow
                 string.Format(culture, T("DuplicateKeepLine"), pair.Keep.Line, pair.Keep.Command) + "\n" +
                 string.Format(culture, T("DuplicateRemoveLine"), pair.Duplicate.Line, pair.Duplicate.Command),
                 T("Undo"), IsDuplicatePreview: true))).ToArray();
-        var result = planMessage == null ? "" : T(planMessage);
+        var result = planMessage switch
+        {
+            null => "",
+            "ResolverRestored" => DnsRollbackMessage(),
+            _ => T(planMessage)
+        };
         if (lastCommand != null)
             result += $"\n{T("LastCommand")} · {lastCommand}";
         PlanSummary.Text = duplicatePreviews.Count > 0 ? T("DuplicatePreviewHint") : count > 0 && planMessage == null ? T(fileCommentPlan == null ? "SaveSummary" : "FileCommentPreview") : result.Length > 0 ? result : T("NoPlan");
@@ -531,6 +536,7 @@ public partial class MainWindow
         catch (RouterException ex) when (ex.Kind == RouterError.ResolverRestored ||
             command == null && ex.Kind is RouterError.ResolverPreflight or RouterError.ResolverUnsupported)
         {
+            dnsFailure = ex.DnsFailure;
             planMessage = ex.Kind.ToString();
         }
         catch (RouterException ex) when (ex.Kind == RouterError.ZonePreflight)

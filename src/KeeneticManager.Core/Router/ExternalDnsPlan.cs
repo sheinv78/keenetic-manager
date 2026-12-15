@@ -94,7 +94,9 @@ internal sealed class ExternalDnsPlan
                     mobile ? "mobile" : options.Contains("ip address dhcp") ? "ip dhcp client" : null;
                 if (source != null && !options.Contains($"no {source} name-servers"))
                     changes.Add(new(id, $"{source} name-servers"));
-                if (options.Contains("ip name-servers") || source == null && options.Any(o =>
+                // Адрес и приоритет WireGuard не означают получение DNS от пира.
+                // Привязанные вручную серверы обрабатываются отдельно ниже.
+                if (options.Contains("ip name-servers") || source == null && !Type("Wireguard") && options.Any(o =>
                     o.StartsWith("ip address ", StringComparison.Ordinal) || o.StartsWith("ip global", StringComparison.Ordinal)))
                     changes.Add(new(id, "ip name-servers"));
             }

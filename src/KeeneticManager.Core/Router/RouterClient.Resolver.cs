@@ -32,11 +32,11 @@ public sealed partial class RouterClient
     internal Func<EncryptedResolver, CancellationToken, Task<ResolverCheck>> CheckResolver { get; init; } =
         (resolver, token) => resolver.CheckAsync(token);
 
-    internal Func<IPAddress, CancellationToken, Task<IPAddress>> QueryProxy { get; init; } = async (address, token) =>
+    internal Func<IPAddress, string, CancellationToken, Task<IPAddress>> QueryProxy { get; init; } = async (address, host, token) =>
     {
         using var tcp = new TcpClient();
         await tcp.ConnectAsync(address, 53, token);
-        return await DnsCheckMessage.ExchangeAsync(tcp.GetStream(), token);
+        return await DnsCheckMessage.ExchangeAsync(tcp.GetStream(), token, host);
     };
 
     public Task<ResolverCheck> CheckFromComputerAsync(EncryptedResolver resolver, CancellationToken token) =>
@@ -52,7 +52,7 @@ public sealed partial class RouterClient
             new(error, baseAddress.Host, answer, timer.ElapsedMilliseconds);
         try
         {
-            var answer = await QueryProxy(IPAddress.Parse(baseAddress.Host), deadline.Token);
+            var answer = await QueryProxy(IPAddress.Parse(baseAddress.Host), DnsCheckMessage.Host, deadline.Token);
             token.ThrowIfCancellationRequested();
             return Result(null, answer);
         }
@@ -131,15 +131,23 @@ public sealed partial class RouterClient
     {
         if (!SupportsLocalDnsCheck || draft.Address != baseAddress)
             throw new RouterException(RouterError.ResolverUnsupported, "Cannot verify the DNS proxy.");
-        var plan = new ResolverPlan(draft, resolver, secureOnly);
+        var plan = new ResolverPlan(draft, resolver, secureOnly, status);
         if (!plan.Resolvers.All(CanUseUpstream))
             throw new RouterException(RouterError.ResolverUnsupported, "Invalid resolver address.");
         ResolverCheck? result = null;
-        foreach (var server in plan.Resolvers)
+        if (plan.CheckViaRouter)
         {
-            var check = await CheckResolver(server, token);
-            if (check.Error != null) return check;
-            if (server.Upstream == resolver.Upstream) result = check;
+            result = await CheckRouterDnsAsync(token);
+            if (result.Error != null) return result;
+        }
+        else
+        {
+            foreach (var server in plan.Resolvers)
+            {
+                var check = await CheckResolver(server, token);
+                if (check.Error != null) return check;
+                if (server.Upstream == resolver.Upstream) result = check;
+            }
         }
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(timeout);
@@ -163,7 +171,7 @@ public sealed partial class RouterClient
         var ct = limit.Token;
         if (!SupportsLocalDnsCheck) throw new RouterException(RouterError.ResolverUnsupported, "Not a local router.");
         // Возврат должен работать и при отказе защищённого сервера.
-        if (!plan.Returning)
+        if (!plan.Returning && !plan.CheckViaRouter)
             foreach (var resolver in plan.Resolvers)
                 if (!CanUseUpstream(resolver) || (await CheckResolver(resolver, ct)).Error != null)
                     throw new RouterException(RouterError.ResolverPreflight, "Encrypted DNS check failed.");
@@ -180,6 +188,7 @@ public sealed partial class RouterClient
         if (!original.Matches(await Running(ct))) throw Changed();
         int confirmed = 0;
         bool sent = false;
+        var failure = DnsFailure.Proxy;
         try
         {
             foreach (var step in plan.Steps)
@@ -190,20 +199,40 @@ public sealed partial class RouterClient
                 limit.CancelAfter(timeout);
                 executing?.Invoke(step.Command);
                 sent = true;
+                failure = DnsFailure.Command;
                 await ExecuteAsync(step.Command, ct, plan);
+                failure = DnsFailure.Configuration;
                 if (!plan.Matches(await Running(ct), confirmed + 1, original)) throw Changed();
                 confirmed++;
                 sent = false;
+                failure = DnsFailure.Proxy;
                 // До отключения источников проверяем, что роутер распознал защищённый сервер.
                 if (confirmed == 1 && plan.AddResolver && plan.Steps.Count > 1)
                     await ReadProxyAsync(plan.Resolvers, ct);
             }
             var before = await ReadProxyAsync(plan.Resolvers, ct);
             if (!plan.Accepts(before)) throw Changed();
-            await QueryProxy(IPAddress.Parse(baseAddress.Host), ct);
-            var after = await ReadProxyAsync(plan.Resolvers, ct);
-            if (!before.ConfirmsSingleAnswer(after, allowPlain: plan.Returning) ||
-                !plan.Matches(await Running(ct), confirmed, original)) throw Changed();
+            // Не запрашиваем только что проверенное имя. Для сохранения нужен свежий ответ.
+            var host = plan.CheckViaRouter ? DnsCheckMessage.ConfirmationHost : DnsCheckMessage.Host;
+            while (true)
+            {
+                failure = DnsFailure.Query;
+                await QueryProxy(IPAddress.Parse(baseAddress.Host), host, ct);
+                failure = DnsFailure.Proxy;
+                var after = await ReadProxyAsync(plan.Resolvers, ct);
+                if (!plan.Accepts(after)) throw Changed();
+                if (before.ConfirmsSingleAnswer(after, allowPlain: plan.Returning)) break;
+
+                failure = before.HasCachedAnswer(after) ? DnsFailure.Cached :
+                    after.Incoming - before.Incoming > 1 ? DnsFailure.Traffic : DnsFailure.Counters;
+                // Повторяем только пробу, один раз, при неизменном составе защищённых серверов.
+                if (!plan.CheckViaRouter || host == DnsCheckMessage.RetryHost ||
+                    failure != DnsFailure.Cached && !before.HasConcurrentSecureRequests(after)) throw Changed();
+                host = DnsCheckMessage.RetryHost;
+                before = after;
+            }
+            failure = DnsFailure.Configuration;
+            if (!plan.Matches(await Running(ct), confirmed, original)) throw Changed();
         }
         catch (Exception ex) when (ex is RouterException or JsonException or IOException or InvalidDataException or
             SocketException or HttpRequestException or OperationCanceledException)
@@ -225,7 +254,12 @@ public sealed partial class RouterClient
             var restored = await ReadProxyAsync(prior, recovery.Token);
             if (!restored.Endpoints.SequenceEqual(previous)) throw Changed();
             token.ThrowIfCancellationRequested();
-            throw new RouterException(RouterError.ResolverRestored, "Unconfirmed upstream. Original settings verified.");
+            if (ex is OperationCanceledException or RouterException { Kind: RouterError.Timeout })
+                failure = DnsFailure.Timeout;
+            throw new RouterException(RouterError.ResolverRestored, $"DNS verification failed at {failure}. Original settings verified.")
+            {
+                DnsFailure = failure
+            };
         }
     }
 }

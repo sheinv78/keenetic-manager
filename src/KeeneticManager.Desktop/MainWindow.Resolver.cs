@@ -10,6 +10,7 @@ public partial class MainWindow
     private CancellationTokenSource? resolverRead;
     private ResolverCheck? resolverResult;
     private string? resolverIssue;
+    private DnsFailure? dnsFailure;
     private RouteDraft? resolverDraft;
     private CancellationTokenSource? dnsInspection;
     private DnsStatus? dnsStatus;
@@ -18,6 +19,7 @@ public partial class MainWindow
     private bool probingRouter;
     private bool resolverEdited;
     private const string DefaultDoh = "https://1.1.1.1/dns-query";
+    private bool CanPlanDns => CanEditServices && draft?.PlanCount == 0 && duplicatePreviews.Count == 0;
     private bool LocalDns => connected && !remoteSession && session?.SupportsLocalDnsCheck == true;
 
     private void InitializeResolver()
@@ -55,6 +57,9 @@ public partial class MainWindow
 
     private static string? ComputerError(ResolverCheck result) =>
         result is { Error: "ResolverTimeout", Endpoint: null } ? "ResolverConnectTimeout" : result.Error;
+
+    private string DnsRollbackMessage() => dnsFailure is { } reason
+        ? $"{T("DnsFailure" + reason)} {T("ResolverRestored")}" : T("ResolverRestored");
 
     private void RenderResolver()
     {
@@ -99,14 +104,15 @@ public partial class MainWindow
         ResolverOnly.IsEnabled = ResolverKind.IsEnabled = ResolverHttps.IsEnabled = ResolverDot.IsEnabled = ResolverTest.IsEnabled = !busy;
         var local = LocalDns;
         ResolverStage.IsEnabled = !busy && local && dnsInspection == null && dnsStatus?.MatchesSnapshot != false &&
-            CanEditServices && draft?.PlanCount == 0 &&
-            resolverResult is { Error: null, Answer: not null };
+            CanPlanDns && resolverResult is { Error: null, Answer: not null };
         ResolverStatus.Text = busy && !probingRouter ? T("ResolvingDomains") : resolverResult is { } result ?
             T(ComputerError(result) ?? "ResolverChecked") + (result.Endpoint == null ? "" : " · " + result.Endpoint) +
             $" · {result.Milliseconds} {T("ResolverMs")}" + (result.Answer == null ? "" : $"\nexample.org → {result.Answer}") : "";
         ResolverStatus.IsVisible = !string.IsNullOrEmpty(ResolverStatus.Text);
-        var message = resolverIssue ?? (!local ? "ResolverLocal" : draft?.PlanCount > 0 ? "ResolverEmpty" : null);
-        ResolverDetails.Text = message == null ? "" : T(message);
+        var message = resolverIssue ?? (!local ? "ResolverLocal" : draft?.PlanCount > 0 || duplicatePreviews.Count > 0 ? "ResolverEmpty" : null);
+        DnsRollback.IsVisible = message == "ResolverRestored";
+        DnsRollback.Text = DnsRollback.IsVisible ? DnsRollbackMessage() : "";
+        ResolverDetails.Text = message == null || DnsRollback.IsVisible ? "" : T(message);
     }
 
     private void RenderDnsOverview()
@@ -131,14 +137,15 @@ public partial class MainWindow
             _ => Brushes.DarkSlateGray
         };
         DnsRecommendation.IsVisible = status?.CanSwitch == true;
-        DnsEnable.IsEnabled = DnsRecommendation.IsVisible && DnsRefresh.IsEnabled && CanEditServices && draft?.PlanCount == 0;
+        DnsEnable.IsEnabled = DnsRecommendation.IsVisible && DnsRefresh.IsEnabled && CanPlanDns;
         DnsSummary.Text = dnsInspection != null ? "" : T(dnsReadIssue ?? "DnsUnavailable");
         if (status == null) return;
         var summary = status.Servers.ToList();
-        summary.Add(string.Format(culture, T("DnsPlainCount"), status.PlainCount) + " · " +
+        summary.Add(string.Format(culture, T("DnsPlainCount"), status.PlainCount) + "\n" +
             T(status.Intercept ? "DnsInterceptOn" : "DnsInterceptOff"));
         if (!status.MatchesSnapshot) summary.Add(T("DnsStale"));
-        else if (!status.CanSwitch && (status.Mode != DnsMode.Strict || !status.Intercept)) summary.Add(T("DnsUnavailable"));
+        else if (status.StrictSettingsComplete) summary.Add(T("DnsComplete"));
+        else if (!status.CanSwitch) summary.Add(T("DnsUnavailable"));
         DnsSummary.Text = string.Join("\n", summary);
         if (!status.CanSwitch || draft?.Address is not { } origin) return;
         var strict = status.Mode == DnsMode.Strict;
@@ -150,7 +157,7 @@ public partial class MainWindow
         if (status.StaticCount > 0) changes.Add(string.Format(culture, T("DnsRemove"), status.StaticCount));
         if (!status.Intercept) changes.Add(T("DnsIntercept"));
         DnsPreview.Text = string.Join("\n", changes);
-        DnsNotice.Text = T("DnsImmediate");
+        DnsNotice.Text = T(status.OnlyDisableInterfaceDns ? "DnsInterfaceOnly" : "DnsImmediate");
         DnsEnable.Content = T(!strict ? "DnsEnable" : status.Intercept ? "DnsHarden" : "DnsEnableIntercept");
     }
 
@@ -204,6 +211,7 @@ public partial class MainWindow
     private async Task RefreshDnsAsync()
     {
         dnsInspection?.Cancel();
+        if (resolverIssue == "ResolverRestored") resolverIssue = null;
         dnsReadIssue = null;
         dnsAnswer = null;
         dnsStatus = null;
@@ -240,24 +248,36 @@ public partial class MainWindow
     private async Task EnableStrictDnsAsync()
     {
         if (currentPage != "resolver" || !LocalDns || !DnsEnable.IsEnabled || dnsStatus is not { CanSwitch: true } status ||
-            !CanEditServices || draft is not { PlanCount: 0 } target || session == null || resolverRead != null) return;
+            !CanPlanDns || draft is not { } target || session == null || resolverRead != null) return;
         using var request = new CancellationTokenSource();
         resolverRead = request;
         resolverIssue = null;
         resolverResult = null;
+        if (status.OnlyDisableInterfaceDns) dnsAnswer = null;
         RenderResolver();
         try
         {
             var check = await session.PrepareStrictDnsAsync(target, status, EncryptedResolver.Https(DefaultDoh), request.Token);
             if (request.IsCancellationRequested) return;
+            if (status.OnlyDisableInterfaceDns) dnsAnswer = check;
             if (check.Error != null)
             {
-                resolverIssue = ComputerError(check);
+                if (!status.OnlyDisableInterfaceDns) resolverIssue = ComputerError(check);
                 return;
             }
             OpenDraft();
             await ApplyPlanAsync();
-            if (connected && draft != target && currentPage == "plan" && planMessage == "PlanApplied") ShowPage("resolver");
+            if (!connected || currentPage != "plan") return;
+            if (draft != target && planMessage == "PlanApplied") ShowPage("resolver");
+            else if (draft == target && planMessage == "ResolverRestored")
+            {
+                // Быстрый переход создаёт свой план. После проверенного отката повторно применять его не нужно.
+                target.Undo(0);
+                planMessage = null;
+                UpdatePlanView();
+                ShowPage("resolver");
+                resolverIssue = "ResolverRestored";
+            }
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
         catch (RouterException ex)

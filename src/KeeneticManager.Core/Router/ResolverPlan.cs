@@ -8,11 +8,12 @@ internal sealed partial class ResolverPlan
     internal IReadOnlyList<EncryptedResolver> Previous => beforeReturn ?? (AddResolver ? [] : Resolvers);
     internal bool AddResolver { get; }
     internal bool Intercept { get; }
+    internal bool CheckViaRouter { get; }
     internal bool SecureOnly => external != null && !Returning;
     internal IReadOnlyList<Step> Steps { get; }
     private readonly ExternalDnsPlan? external;
 
-    internal ResolverPlan(RouteDraft draft, EncryptedResolver resolver, bool secureOnly)
+    internal ResolverPlan(RouteDraft draft, EncryptedResolver resolver, bool secureOnly, DnsStatus? status = null)
     {
         if (draft.PlanCount != 0) throw Unsupported();
         Resolver = resolver;
@@ -33,6 +34,8 @@ internal sealed partial class ResolverPlan
             external = new ExternalDnsPlan(draft);
             foreach (var change in external.Changes) steps.Add(new(change.Disable, change.Restore));
             Intercept = !config.Intercept;
+            // При отключении получения DNS на интерфейсах защищённые серверы остаются прежними.
+            CheckViaRouter = status?.OnlyDisableInterfaceDns == true;
             if (Intercept) steps.Add(new(RouteDraft.InterceptCommand, "no " + RouteDraft.InterceptCommand));
         }
         if (steps.Count == 0) throw new RouterException(RouterError.ResolverNoChanges, "No DNS changes required.");

@@ -25,8 +25,11 @@ public sealed class DnsStatus
         StaticCount = external?.Changes.Count(change => change.StaticServer != null) ?? 0;
         ProviderInterfaces = Mode == DnsMode.Strict && external?.Changes.All(change => change.StaticServer == null) == true
             ? external.Provider.Select(change => change.Interface).Distinct().ToArray() : [];
-        CanSwitch = matchesSnapshot && external != null && config.SupportsStrict &&
-            (Resolvers.Count == 0 || external.Changes.Count > 0 || !Intercept && PlainCount == 0);
+        if (matchesSnapshot && external != null && config.SupportsStrict)
+        {
+            StrictSettingsComplete = Mode == DnsMode.Strict && Intercept && external.Changes.Count == 0;
+            CanSwitch = Resolvers.Count == 0 || external.Changes.Count > 0 || !Intercept && PlainCount == 0;
+        }
     }
 
     internal RouteDraft Source { get; }
@@ -44,6 +47,9 @@ public sealed class DnsStatus
     public int PlainCount { get; }
     public bool Intercept { get; }
     public bool CanSwitch { get; }
+    public bool StrictSettingsComplete { get; }
+    public bool OnlyDisableInterfaceDns => CanSwitch && Mode == DnsMode.Strict && Intercept &&
+        StaticCount == 0 && Interfaces.Count > 0;
 }
 
 internal sealed record ResolverConfiguration(IReadOnlyList<EncryptedResolver> Resolvers, bool Intercept)

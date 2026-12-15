@@ -72,7 +72,7 @@ public partial class MainWindow
         DnsAllowProvider.Content = T("DnsAllowProvider");
         DnsProviderPanel.IsVisible = dnsStatus?.ProviderInterfaces.Count > 0;
         DnsRestoreHint.Text = T(dnsRestoreData == null ? "DnsRestoreMissing" : "DnsRestoreHint");
-        bool ready = DnsAdvanced.IsVisible && CanEditServices && draft?.PlanCount == 0 && resolverRead == null && dnsInspection == null;
+        bool ready = DnsAdvanced.IsVisible && CanPlanDns && resolverRead == null && dnsInspection == null;
         DnsRestore.IsEnabled = ready && dnsRestoreData != null;
         DnsProvider.IsEnabled = ready;
         DnsAllowProvider.IsEnabled = ready && DnsProvider.SelectedItem is string id && dnsStatus!.ProviderInterfaces.Contains(id);
@@ -80,7 +80,7 @@ public partial class MainWindow
 
     private void PreviewDnsReturn(string? provider)
     {
-        if (currentPage != "resolver" || !LocalDns || !CanEditServices || draft == null || dnsStatus == null ||
+        if (currentPage != "resolver" || !LocalDns || !CanPlanDns || draft == null || dnsStatus == null ||
             !(provider == null ? DnsRestore : DnsAllowProvider).IsEnabled) return;
         try
         {

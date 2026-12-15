@@ -33,6 +33,37 @@ public class EncryptedResolverTests
     public void Invalid_tls_endpoints_are_rejected(string ip, string port, string name) =>
         Assert.Throws<InvalidDataException>(() => EncryptedResolver.Tls(ip, port, name));
 
+    private sealed class RouterStream : MemoryStream
+    {
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken token = default)
+        {
+            Assert.Equal(buffer.Length - 2, BinaryPrimitives.ReadUInt16BigEndian(buffer.Span));
+            var answer = Answer(buffer[2..].ToArray());
+            Write([0, (byte)answer.Length, .. answer]);
+            Position = 0;
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public async Task Tcp_query_writes_length_and_question_together()
+    {
+        using var stream = new RouterStream();
+        await DnsCheckMessage.ExchangeAsync(stream, default);
+    }
+
+    [Theory]
+    [InlineData("example.net")]
+    [InlineData("example.com")]
+    public void Confirmation_answers_must_match_the_exact_question(string host)
+    {
+        var query = DnsCheckMessage.Query(host: host);
+        Assert.Equal(IPAddress.Parse("192.0.2.8"), DnsCheckMessage.Validate(query, Answer(query)));
+        var wrong = Answer(DnsCheckMessage.Query());
+        query.AsSpan(0, 2).CopyTo(wrong);
+        Assert.Throws<InvalidDataException>(() => DnsCheckMessage.Validate(query, wrong));
+    }
+
     private static byte[] Answer(byte[] query)
     {
         byte[] answer = [.. query, 0xc0, 12, 0, 1, 0, 1, 0, 0, 0, 30, 0, 4, 192, 0, 2, 8];
