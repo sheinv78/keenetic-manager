@@ -543,6 +543,11 @@ public partial class MainWindow
             planMessage = "ZoneRestored";
             ResetActiveRoutes();
         }
+        catch (RouterException ex) when (ex.Kind == RouterError.RoutesRestored)
+        {
+            planMessage = "RoutesRestored";
+            ResetActiveRoutes();
+        }
         catch (RouterException ex) when (ex.Kind == RouterError.TransferRestored)
         {
             planMessage = "VpnRestored";

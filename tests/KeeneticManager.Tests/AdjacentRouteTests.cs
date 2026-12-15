@@ -185,17 +185,23 @@ public class AdjacentRouteTests
 
     [Theory]
     [InlineData("stale", 0)]
-    [InlineData("wrong-exit", 1)]
-    [InlineData("lost", 3)]
-    public async Task Optimization_stops_on_a_changed_path_before_saving(string fault, int commands)
+    [InlineData("wrong-exit", 2)]
+    [InlineData("lost", 6)]
+    public async Task Optimization_restores_original_routes_on_a_changed_path_before_saving(string fault, int commands)
     {
         var device = new Device(fault);
         using var client = new RouterClient(Address, device);
         var preview = new RouteDraft(Address, Pair).PreviewOptimization([Active(Left), Active(Right)]);
         Assert.NotNull(preview);
-        await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(preview, null, default));
+        var error = await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(preview, null, default));
+        Assert.Equal(fault == "stale" ? RouterError.StateMismatch : RouterError.RoutesRestored, error.Kind);
         Assert.Equal(commands, device.Commands.Count);
+        if (fault != "stale") Assert.Equal($"no ip route {Target} VPN", device.Commands.Last());
+        if (fault == "lost")
+            Assert.Equal([$"ip route {Right}{Tail}", $"ip route {Left}{Tail}"], device.Commands.Skip(3).Take(2));
         Assert.DoesNotContain(Save, device.Commands);
+        Assert.True(preview.MatchesSnapshot(device.Running));
+        Assert.Equal(Pair, device.Saved);
     }
 
     [AvaloniaTheory]
@@ -244,6 +250,7 @@ public class AdjacentRouteTests
     private sealed class Device(string? fault = null, string initial = Pair) : HttpMessageHandler
     {
         private string running = initial;
+        public string Running => running;
         public string Saved { get; private set; } = initial;
         public List<string> Commands { get; } = [];
 
@@ -271,7 +278,7 @@ public class AdjacentRouteTests
                     {
                         var command = json!.RootElement.GetProperty("parse").GetString()!;
                         Commands.Add(command);
-                        if (command == Add) running += "\n" + Add;
+                        if (command.StartsWith("ip route ")) running += "\n" + command;
                         else if (command == Save) Saved = running;
                         else running = running.Replace("\nip route " + command.Split(' ')[3] + Tail, "");
                     }

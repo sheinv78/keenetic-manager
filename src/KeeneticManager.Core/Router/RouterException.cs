@@ -19,7 +19,8 @@ public enum RouterError
     ResolverUnsupported,
     ResolverPreflight,
     ResolverNoChanges,
-    ResolverRestored
+    ResolverRestored,
+    RoutesRestored
 }
 
 public sealed class RouterException : Exception

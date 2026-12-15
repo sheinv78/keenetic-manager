@@ -24,6 +24,8 @@ public class RouteApplyTests
     private const string Baseline = "interface Wireguard2\nexit\ninterface Wireguard3\nexit\n" + Source + "\n" + Other;
     private const string Remove = "no ip route 4.160.0.0/20 Wireguard2";
     private const string Add = "ip route 4.160.0.0/20 Wireguard3 auto !Microsoft+LinkedIn";
+    private const string Restore = "ip route 4.160.0.0/20 Wireguard2 auto !Microsoft+LinkedIn";
+    private const string RemoveAdded = "no ip route 4.160.0.0/20 Wireguard3";
     private const string NewRoute = "ip route 203.0.113.42/32 Wireguard3";
 
     private const string SplitSource = "ip route 192.0.2.0/24 Wireguard2 auto !KM:Work+Calls";
@@ -60,7 +62,6 @@ public class RouteApplyTests
     [Theory]
     [InlineData("before", 0)]
     [InlineData("saved-drift", 0)]
-    [InlineData("second-command", 2)]
     [InlineData("unexpected-result", 2)]
     [InlineData("invalid-save-reply", 3)]
     public async Task Interrupted_plan_stops_at_the_first_unverified_step(string failure, int commandCount)
@@ -73,6 +74,75 @@ public class RouteApplyTests
         Assert.Equal(commandCount, router.Commands.Count);
         if (commandCount < 3)
             Assert.DoesNotContain("system configuration save", router.Commands);
+    }
+
+    [Theory]
+    [InlineData("second-command")]
+    [InlineData("ignored-add")]
+    [InlineData("lost-remove")]
+    [InlineData("lost-add")]
+    [InlineData("lost-rollback")]
+    public async Task Interrupted_replacement_restores_only_applied_steps_without_saving(string failure)
+    {
+        var router = new TestRouter(failure);
+        using var client = new RouterClient(Address, router);
+        var plan = new RouteDraft(Address, Baseline);
+        Assert.True(plan.Stage([plan.Report.Routes[0]], "Wireguard3"));
+
+        var error = await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(plan, null, default));
+
+        Assert.Equal(RouterError.RoutesRestored, error.Kind);
+        string[] commands = failure switch
+        {
+            "lost-remove" => [Remove, Restore],
+            "lost-add" or "lost-rollback" => [Remove, Add, RemoveAdded, Restore],
+            _ => [Remove, Add, Restore]
+        };
+        Assert.Equal(commands, router.Commands);
+        Assert.Equal(Baseline, router.Running);
+        Assert.Equal(Baseline, router.Saved);
+    }
+
+    [Theory]
+    [InlineData(Add)]
+    [InlineData("system configuration save")]
+    public async Task Cancellation_before_sending_a_command_still_restores_the_original_route(string cancelAt)
+    {
+        var router = new TestRouter();
+        using var client = new RouterClient(Address, router);
+        using var cancellation = new CancellationTokenSource();
+        var plan = new RouteDraft(Address, Baseline);
+        Assert.True(plan.Stage([plan.Report.Routes[0]], "Wireguard3"));
+        void Cancel(string command)
+        {
+            if (command == cancelAt) cancellation.Cancel();
+        }
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.ApplyRoutesAsync(plan, Cancel, cancellation.Token));
+
+        string[] commands = cancelAt == Add ? [Remove, Restore] : [Remove, Add, RemoveAdded, Restore];
+        Assert.Equal(commands, router.Commands);
+        Assert.Equal(Baseline, router.Running);
+        Assert.Equal(Baseline, router.Saved);
+    }
+
+    [Theory]
+    [InlineData("concurrent-running")]
+    [InlineData("concurrent-startup")]
+    [InlineData("drift-during-rollback")]
+    public async Task Foreign_changes_stop_recovery_before_the_next_write(string failure)
+    {
+        var router = new TestRouter(failure);
+        using var client = new RouterClient(Address, router);
+        var plan = new RouteDraft(Address, Baseline);
+        Assert.True(plan.Stage([plan.Report.Routes[0]], "Wireguard3"));
+
+        var error = await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(plan, null, default));
+
+        Assert.Equal(RouterError.StateMismatch, error.Kind);
+        string[] commands = failure == "drift-during-rollback" ? [Remove, Add, RemoveAdded] : [Remove, Add];
+        Assert.Equal(commands, router.Commands);
+        Assert.Contains("hostname changed", failure == "concurrent-startup" ? router.Saved : router.Running);
     }
 
     [Fact]
@@ -443,6 +513,7 @@ public class RouteApplyTests
         public readonly List<string> Commands = [];
         public string Saved { get; private set; } = failure == "saved-drift" ? baseline + "\nhostname changed" : baseline;
         private string running = failure == "before" ? baseline + "\nhostname changed" : baseline;
+        public string Running => running;
         public int RunningReads { get; private set; }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
@@ -469,6 +540,14 @@ public class RouteApplyTests
                 case Other + " !Example": running += "\n" + command; break;
                 case Remove: running = running.Replace(Source + "\n", ""); break;
                 case Add when failure == "second-command": status = "error"; break;
+                case Add when failure == "ignored-add": break;
+                case Add when failure == "concurrent-running": running += "\nhostname changed"; status = "error"; break;
+                case Add when failure == "concurrent-startup": Saved += "\nhostname changed"; status = "error"; break;
+                case RemoveAdded:
+                    running = running.Replace("\n" + Add, "");
+                    if (failure == "drift-during-rollback") running += "\nhostname changed";
+                    break;
+                case Restore: running = running.Replace(Other, Source + "\n" + Other); break;
                 case SecondHalf when failure == "missing-prefix": break;
                 case SecondHalf when failure == "second-prefix": status = "error"; break;
                 case Add:
@@ -479,6 +558,10 @@ public class RouteApplyTests
                 case "system configuration save": Saved = running; break;
                 default: Assert.Fail("Unexpected device command."); break;
             }
+            if (failure == "lost-remove" && command == Remove ||
+                failure is "lost-add" or "drift-during-rollback" && command == Add ||
+                failure == "lost-rollback" && command is Add or RemoveAdded)
+                throw new HttpRequestException();
             if (failure == "unexpected-result") running += "\nhostname changed";
             if (failure == "invalid-save-reply" && command == "system configuration save") status = "error";
             return new HttpResponseMessage(HttpStatusCode.OK)

@@ -48,9 +48,10 @@ public partial class MainWindow
         }
         Closing += (_, args) =>
         {
-            if (args.Cancel || exiting || !TrayAvailable || args.CloseReason != WindowCloseReason.WindowClosing) return;
-            args.Cancel = true;
-            Hide();
+            if (args.Cancel || exiting || args.CloseReason != WindowCloseReason.WindowClosing) return;
+            // Дождёмся проверки и возможного отката, прежде чем завершать приложение.
+            if (applyCancellation != null || TrayAvailable) args.Cancel = true;
+            if (TrayAvailable) Hide();
         };
         PropertyChanged += (_, args) =>
         {

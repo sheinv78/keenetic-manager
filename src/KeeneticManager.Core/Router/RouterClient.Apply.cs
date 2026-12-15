@@ -111,68 +111,96 @@ public sealed partial class RouterClient
                 deadline.Token.ThrowIfCancellationRequested();
                 await TransferTunnelAsync(draft, changes, expected, executing, token);
             }
-            for (int i = 0; !transfer && i < changes.Length; i++)
-            {
-                var change = changes[i];
-                deadline.CancelAfter(timeout);
-                if (change.SplitAdditions.Count > 0 && !expected.Matches(await ReadRunningAsync(deadline.Token)))
-                    throw Changed();
-                if (change.RemoveCommand is { } remove)
-                {
-                    executing?.Invoke(remove);
-                    await ExecuteAsync(remove, deadline.Token);
-                    expected.Remove(change.Route);
-                    expectedPaths?.RemoveAll(path => path.Network == change.Route.Network);
-                    if (cleanup != null)
-                    {
-                        if (!expected.Matches(await ReadRunningAsync(deadline.Token))) throw Changed();
-                        VerifyPaths(expectedPaths!, await ReadActiveRoutesAsync(deadline.Token));
-                    }
-                }
-                if (change.AddCommand is { } add)
-                {
-                    executing?.Invoke(add);
-                    await ExecuteAsync(add, deadline.Token);
-                    expected.Add(change.Route.Network, change.Replacement!);
-                    if (merge != null)
-                    {
-                        if (!expected.Matches(await ReadRunningAsync(deadline.Token))) throw Changed();
-                        expectedPaths!.Add(new ActiveRoute(merge.Network, merge.Sources[0].Fields.Exit, merge.Gateway!, merge.Metric));
-                        await VerifyMergedPathAsync(merge, expectedPaths, deadline.Token);
-                    }
-                }
-                if (rebuild != null)
-                {
-                    // Не удаляем исходные правила, пока не подтверждены новое покрытие и точная подпись.
-                    if (!expected.Matches(await ReadRunningAsync(deadline.Token))) throw Changed();
-                    var active = await ReadActiveRoutesAsync(deadline.Token);
-                    if (change.AddCommand != null)
-                    {
-                        var network = change.Route.Network;
-                        var paths = active.Where(path => path.Network == network).ToArray();
-                        if (paths.Length != 1 || paths[0].Exit != change.Target || paths[0].Metric == null ||
-                            rebuild.ExpectedPaths.TryGetValue(network, out var prior) && prior != paths[0])
-                            throw Changed();
-                        expectedPaths!.Add(paths[0]);
-                    }
-                    VerifyPaths(expectedPaths!, active);
-                }
-                if (rebuild == null && cleanup == null && (i + 1) % 16 == 0 && i + 1 < changes.Length && !expected.Matches(await ReadRunningAsync(deadline.Token)))
-                    throw Changed();
-            }
-            deadline.CancelAfter(timeout);
             bool MatchesResult(string config) => dnsPlan != null ? dnsPlan.Matches(config, dnsPlan.Steps.Count, expected) :
                 zone != null ? ZoneState(zone, config, expected) == 2 :
                 draft.Import is { } wg
                 ? wg.VerifyAndRemoveInterface(config) is { } rest && expected.Matches(rest) : expected.Matches(config);
             var original = new ConfigurationState(draft.Baseline);
-            if (!transfer && resolver == null && zone == null && (!original.Matches(await DownloadStartupAsync(deadline.Token)) ||
-                !MatchesResult(await ReadRunningAsync(deadline.Token))))
-                throw Changed();
-            if (merge != null) await VerifyMergedPathAsync(merge, expectedPaths!, deadline.Token);
-            if (cleanup != null || rebuild != null) VerifyPaths(expectedPaths!, await ReadActiveRoutesAsync(deadline.Token));
+
+            var undo = !transfer && merge == null && cleanup == null &&
+                (rebuild != null || changes.Any(change => !change.IsAddition && change.Target != null))
+                ? new Stack<TransferStep>() : null;
+            bool pending = false;
+
+            async Task SendRoute(TransferStep step)
+            {
+                executing?.Invoke(step.Command);
+                deadline.Token.ThrowIfCancellationRequested();
+                // При потере ответа сверим состояние до и после последней команды.
+                step.Apply(expected);
+                undo?.Push(step);
+                pending = true;
+                await ExecuteAsync(step.Command, deadline.Token);
+            }
+
             const string save = "system configuration save";
-            executing?.Invoke(save);
+            try
+            {
+                for (int i = 0; !transfer && i < changes.Length; i++)
+                {
+                    var change = changes[i];
+                    deadline.CancelAfter(timeout);
+                    if (change.SplitAdditions.Count > 0 && !expected.Matches(await ReadRunningAsync(deadline.Token)))
+                        throw Changed();
+                    if (!change.IsAddition)
+                    {
+                        await SendRoute(new(change.Route, false));
+                        expectedPaths?.RemoveAll(path => path.Network == change.Route.Network);
+                        if (cleanup != null)
+                        {
+                            if (!expected.Matches(await ReadRunningAsync(deadline.Token))) throw Changed();
+                            VerifyPaths(expectedPaths!, await ReadActiveRoutesAsync(deadline.Token));
+                        }
+                    }
+                    if (change.Result is { } result)
+                    {
+                        await SendRoute(new(result, true));
+                        if (merge != null)
+                        {
+                            if (!expected.Matches(await ReadRunningAsync(deadline.Token))) throw Changed();
+                            expectedPaths!.Add(new ActiveRoute(merge.Network, merge.Sources[0].Fields.Exit, merge.Gateway!, merge.Metric));
+                            await VerifyMergedPathAsync(merge, expectedPaths, deadline.Token);
+                        }
+                    }
+                    // Не удаляем исходные правила, пока не подтверждены новое покрытие и точная подпись.
+                    if (rebuild != null || cleanup == null && i + 1 < changes.Length && (undo != null || (i + 1) % 16 == 0))
+                    {
+                        if (!expected.Matches(await ReadRunningAsync(deadline.Token))) throw Changed();
+                        pending = false;
+                    }
+                    if (rebuild != null)
+                    {
+                        var active = await ReadActiveRoutesAsync(deadline.Token);
+                        if (change.Target != null)
+                        {
+                            var network = change.Route.Network;
+                            var paths = active.Where(path => path.Network == network).ToArray();
+                            if (paths.Length != 1 || paths[0].Exit != change.Target || paths[0].Metric == null ||
+                                rebuild.ExpectedPaths.TryGetValue(network, out var prior) && prior != paths[0])
+                                throw Changed();
+                            expectedPaths!.Add(paths[0]);
+                        }
+                        VerifyPaths(expectedPaths!, active);
+                    }
+                }
+                deadline.CancelAfter(timeout);
+                if (!transfer && resolver == null && zone == null && (!original.Matches(await DownloadStartupAsync(deadline.Token)) ||
+                    !MatchesResult(await ReadRunningAsync(deadline.Token))))
+                    throw Changed();
+                pending = false;
+                if (merge != null) await VerifyMergedPathAsync(merge, expectedPaths!, deadline.Token);
+                if (cleanup != null || rebuild != null) VerifyPaths(expectedPaths!, await ReadActiveRoutesAsync(deadline.Token));
+                executing?.Invoke(save);
+                deadline.Token.ThrowIfCancellationRequested();
+            }
+            catch (Exception ex) when (undo is { Count: > 0 } && IsRouteFailure(ex))
+            {
+                if (!await RestoreRoutesAsync(undo, pending, original, expected, rebuild?.Active, executing)) throw;
+                token.ThrowIfCancellationRequested();
+                throw new RouterException(RouterError.RoutesRestored, "Original routes were restored.");
+            }
+
+            // После отправки save его результат может быть неизвестен. Откат уже небезопасен.
             await ExecuteAsync(save, deadline.Token);
             // После подтверждения команды Keenetic ещё несколько секунд может отдавать прежний startup-config.
             deadline.CancelAfter(timeout);
@@ -205,6 +233,55 @@ public sealed partial class RouterClient
             throw TransportError(ex);
         }
         finally { applyLock.Release(); }
+    }
+
+    private static bool IsRouteFailure(Exception ex) => ex is RouterException or HttpRequestException or
+        IOException or JsonException or DecoderFallbackException or OperationCanceledException;
+
+    private async Task<bool> RestoreRoutesAsync(Stack<TransferStep> undo, bool pending, ConfigurationState original, ConfigurationState expected,
+        IReadOnlyList<ActiveRoute>? active, Action<string>? executing)
+    {
+        // Отмена пользователем прерывает план, но не восстановление уже изменённых маршрутов.
+        async Task<string> ReadState()
+        {
+            using var recovery = new CancellationTokenSource(timeout);
+            if (!original.Matches(await DownloadStartupAsync(recovery.Token))) throw Changed();
+            return await ReadRunningAsync(recovery.Token);
+        }
+
+        var running = await ReadState();
+        if (!expected.Matches(running))
+        {
+            // Последняя команда не применилась. Любое другое расхождение исключает обратную запись.
+            if (!pending) throw Changed();
+            undo.Pop().Reverse().Apply(expected);
+            if (!expected.Matches(running)) throw Changed();
+            if (undo.Count == 0) return false;
+        }
+        while (undo.TryPop(out var step))
+        {
+            var reverse = step.Reverse();
+            executing?.Invoke(reverse.Command);
+            try
+            {
+                using var command = new CancellationTokenSource(timeout);
+                await ExecuteAsync(reverse.Command, command.Token);
+            }
+            catch (Exception ex) when (IsRouteFailure(ex))
+            {
+                // Потерянный ответ проверяем чтением, повторно команду не отправляем.
+            }
+            reverse.Apply(expected);
+            running = await ReadState();
+            if (!expected.Matches(running)) throw Changed();
+        }
+        if (!original.Matches(running)) throw Changed();
+        if (active != null)
+        {
+            using var verification = new CancellationTokenSource(timeout);
+            VerifyPaths(active, await ReadActiveRoutesAsync(verification.Token));
+        }
+        return true;
     }
 
     private static RouterException Changed() => new(RouterError.StateMismatch, "Configuration differs from the expected state.");

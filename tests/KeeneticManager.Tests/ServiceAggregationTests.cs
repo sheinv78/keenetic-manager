@@ -133,15 +133,63 @@ public class ServiceAggregationTests
     [Theory]
     [InlineData("stale", 0)]
     [InlineData("truncated", 1)]
-    [InlineData("metric", 1)]
-    public async Task Unexpected_device_state_stops_before_removals_and_save(string fault, int count)
+    [InlineData("metric", 2)]
+    public async Task Unexpected_device_state_preserves_the_original_routes_and_skips_save(string fault, int count)
     {
         var device = new Device(fault);
         using var client = new RouterClient(Address, device);
         var draft = new RouteDraft(Address, Pair);
         draft.StageServiceOptimization("VPN", [Active(Left), Active(Right)]);
         await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(draft, null, default));
+        if (fault == "metric")
+        {
+            Assert.Equal($"no ip route {Parent} VPN", device.Commands.Last());
+            Assert.True(draft.MatchesSnapshot(device.Running));
+        }
         Assert.Equal(count, device.Commands.Count);
+        Assert.Equal(Pair, device.Saved);
+    }
+
+    [Theory]
+    [InlineData("Work")]
+    [InlineData("KM:Work")]
+    public async Task Failure_on_second_group_replacement_also_restores_the_first_route(string label)
+    {
+        const string second = "198.51.100.0/24";
+        var original = Header + "\ninterface VPN2\nexit\n" +
+            $"ip route {Left} VPN auto !{label}\nip route {second} VPN auto !{label}";
+        var device = new Device("second-replacement", original);
+        using var client = new RouterClient(Address, device);
+        var draft = new RouteDraft(Address, original);
+        var group = Assert.Single(draft.ConfiguredGroups);
+        Assert.Equal(2, draft.StageGroupDestination(group, "VPN2", [Active(Left), Active(second)]).Added);
+
+        var error = await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(draft, null, default));
+
+        Assert.Equal(RouterError.RoutesRestored, error.Kind);
+        Assert.Equal([
+            $"no ip route {Left} VPN", $"ip route {Left} VPN2 auto !{label}",
+            $"no ip route {second} VPN", $"ip route {second} VPN2 auto !{label}",
+            $"ip route {second} VPN auto !{label}", $"no ip route {Left} VPN2", $"ip route {Left} VPN auto !{label}"
+        ], device.Commands);
+        Assert.True(draft.MatchesSnapshot(device.Running));
+        Assert.Equal(original, device.Saved);
+    }
+
+    [Fact]
+    public async Task Failure_during_service_optimization_restores_removed_prefix_before_reverting_aggregate()
+    {
+        var device = new Device("last-removal");
+        using var client = new RouterClient(Address, device);
+        var draft = new RouteDraft(Address, Pair);
+        draft.StageServiceOptimization("VPN", [Active(Left), Active(Right)]);
+
+        var error = await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(draft, null, default));
+
+        Assert.Equal(RouterError.RoutesRestored, error.Kind);
+        Assert.Equal([draft.Changes.First().AddCommand!, $"no ip route {Left} VPN", $"no ip route {Right} VPN",
+            $"ip route {Left} VPN auto !KM:First", $"no ip route {Parent} VPN"], device.Commands);
+        Assert.True(draft.MatchesSnapshot(device.Running));
         Assert.Equal(Pair, device.Saved);
     }
 
@@ -337,11 +385,12 @@ public class ServiceAggregationTests
         Assert.Empty(loaded.Changes);
     }
 
-    private sealed class Device(string? fault = null) : HttpMessageHandler
+    private sealed class Device(string? fault = null, string original = Pair) : HttpMessageHandler
     {
-        private string running = Pair;
+        private string running = original;
+        public string Running => running;
         public int ReadsAfterSave { get; private set; }
-        public string Saved { get; private set; } = Pair;
+        public string Saved { get; private set; } = original;
         public List<string> Commands { get; } = [];
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
@@ -365,7 +414,7 @@ public class ServiceAggregationTests
                     var routes = RouteReport.Read(new StringReader(running)).Routes;
                     response.Content = JsonContent.Create(routes.Select(row => new
                     {
-                        destination = row.Network, @interface = "VPN", gateway = "0.0.0.0",
+                        destination = row.Network, @interface = row.Fields.Exit, gateway = "0.0.0.0",
                         metric = fault == "stale" || fault == "metric" && row.Network == Parent ? 20 : 10
                     }));
                     break;
@@ -374,6 +423,9 @@ public class ServiceAggregationTests
                     {
                         var command = json!.RootElement.GetProperty("parse").GetString()!;
                         Commands.Add(command);
+                        if (fault == "second-replacement" && Commands.Count == 4 ||
+                            fault == "last-removal" && command == $"no ip route {Right} VPN")
+                            return new HttpResponseMessage(HttpStatusCode.BadRequest);
                         if (command.StartsWith("ip route ")) running += "\n" + (fault == "truncated" ? command[..^1] : command);
                         else if (command == Save) Saved = running;
                         else running = string.Join('\n', running.Split('\n').Where(line =>
