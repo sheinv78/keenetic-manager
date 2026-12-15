@@ -6,6 +6,12 @@
 
 Keenetic Manager is a Windows and Linux desktop app for managing routes on Keenetic and Netcraze routers. You can inspect a large IPv4 routing table, assign services to a VPN and move routes when you change tunnels. The app builds a plan from a snapshot of your router, shows the commands for each change and asks you to approve them before sending them. The interface is available in English and Russian.
 
+**[Preview release 0.1.0](https://github.com/sheinv78/keenetic-manager/releases/tag/v0.1.0)**
+
+[Windows x64 installer](https://github.com/sheinv78/keenetic-manager/releases/download/v0.1.0/KeeneticManager-0.1.0-win-x64-setup.exe) · [Windows x64 ZIP](https://github.com/sheinv78/keenetic-manager/releases/download/v0.1.0/KeeneticManager-0.1.0-win-x64.zip) · [Debian and Ubuntu x64](https://github.com/sheinv78/keenetic-manager/releases/download/v0.1.0/keenetic-manager_0.1.0_amd64.deb)
+
+SHA-256 checksums for each file are available on the release page.
+
 ## Windows x64 installer
 
 Run `KeeneticManager-0.1.0-win-x64-setup.exe`. Setup adds a Start menu shortcut for the current user and offers an optional desktop shortcut. It includes .NET and requires no administrator privileges. Start the app manually after installation. Saved credentials may reconnect automatically.
