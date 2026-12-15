@@ -97,8 +97,7 @@ public partial class MainWindow
             {
                 if (CheckDomains.IsChecked == true)
                 {
-                    Directory.CreateDirectory(ProfilesDirectory);
-                    File.WriteAllText(DomainOptIn, "1");
+                    PrivateFile.WriteText(DomainOptIn, "1");
                 }
                 else if (File.Exists(DomainOptIn)) File.Delete(DomainOptIn);
             }
@@ -159,17 +158,7 @@ public partial class MainWindow
 
     private void SavePreferences()
     {
-        var temporary = PreferenceFile + "." + Path.GetRandomFileName();
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(PreferenceFile))!);
-            try
-            {
-                File.WriteAllText(temporary, JsonSerializer.Serialize(preferences));
-                File.Move(temporary, PreferenceFile, true);
-            }
-            finally { File.Delete(temporary); }
-        }
+        try { PrivateFile.WriteText(PreferenceFile, JsonSerializer.Serialize(preferences)); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { updateStorageError = true; }
     }
 

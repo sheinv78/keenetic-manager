@@ -25,12 +25,12 @@ internal sealed class RouterProfilesFile(string path)
 
     public void Write(RouterProfile[] items)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        PrivateFile.CreateDirectory(Path.GetDirectoryName(path)!);
         var temp = path + "." + Guid.NewGuid().ToString("N");
         var json = JsonSerializer.Serialize(items);
         try
         {
-            File.WriteAllText(temp, json);
+            PrivateFile.WriteNewText(temp, json);
             if ((File.Exists(path) ? LocalTextFile.Read(path) : null) != snapshot)
                 throw new IOException("Router profiles changed in another window.");
             File.Move(temp, path, true);

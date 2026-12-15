@@ -62,12 +62,15 @@ public partial class MainWindow
         {
             if (RecentRouters.SelectedItem is string endpoint) Address.Text = endpoint;
         };
-        Address.PropertyChanged += (_, args) =>
+        Address.PropertyChanged += OnLoginChanged;
+        UserName.PropertyChanged += OnLoginChanged;
+        void OnLoginChanged(object? sender, Avalonia.AvaloniaPropertyChangedEventArgs args)
         {
             if (args.Property != TextBox.TextProperty) return;
-            if (IsRemote || SelectedRouter != null) Password.Text = "";
-            UpdateRemoteSelection();
-        };
+            Password.Text = "";
+            SetPasswordVisibility(false);
+            if (sender == Address) UpdateRemoteSelection();
+        }
         ForgetRouter.Click += (_, _) =>
         {
             if (RecentRouters.SelectedItem is not string endpoint) return;
@@ -84,8 +87,7 @@ public partial class MainWindow
 
     private void SaveRemoteAddresses(string[] addresses)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(RemoteFile)!);
-        File.WriteAllLines(RemoteFile, addresses);
+        PrivateFile.WriteText(RemoteFile, string.Concat(addresses.Select(address => address + Environment.NewLine)));
         remoteAddresses = addresses;
         RecentRouters.ItemsSource = addresses;
         UpdateRemoteSelection();

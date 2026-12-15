@@ -133,7 +133,7 @@ public partial class MainWindow
             var temporary = Path.Combine(ProfilesDirectory, Path.GetRandomFileName());
             try
             {
-                File.WriteAllText(temporary, refreshSelection.Snapshot.Serialize());
+                PrivateFile.WriteNewText(temporary, refreshSelection.Snapshot.Serialize());
                 if (!IsCurrentProfile(refreshSource)) return;
                 File.Replace(temporary, customProfiles[refreshSource.Name], null);
             }

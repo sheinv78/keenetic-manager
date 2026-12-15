@@ -165,15 +165,8 @@ public partial class MainWindow
                 RenderServices();
                 return;
             }
-            Directory.CreateDirectory(ProfilesDirectory);
             var path = Path.Combine(ProfilesDirectory, $"profile-{name}.txt");
-            var temp = Path.Combine(ProfilesDirectory, Path.GetRandomFileName());
-            try
-            {
-                File.WriteAllText(temp, content);
-                File.Move(temp, path);
-            }
-            finally { File.Delete(temp); }
+            PrivateFile.WriteText(path, content, overwrite: false);
             ResetCatalogFilters();
             RefreshServiceNames();
             CatalogService.SelectedItem = name;

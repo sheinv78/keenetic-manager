@@ -231,8 +231,7 @@ public partial class MainWindow : Window
         Language.SelectionChanged -= LanguageSelectionChanged;
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(LanguageFile)!);
-            File.WriteAllText(LanguageFile, index == 0 ? "system" : culture.Name);
+            PrivateFile.WriteText(LanguageFile, index == 0 ? "system" : culture.Name);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -628,8 +627,7 @@ public partial class MainWindow : Window
                 else if (profile == null)
                 {
                     manualAddress = address!.OriginalString.TrimEnd('/');
-                    Directory.CreateDirectory(Path.GetDirectoryName(addressFile)!);
-                    File.WriteAllText(addressFile, address.OriginalString.TrimEnd('/'));
+                    PrivateFile.WriteText(addressFile, manualAddress);
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

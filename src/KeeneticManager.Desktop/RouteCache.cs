@@ -51,11 +51,11 @@ internal sealed record RouteCache(DateTimeOffset ReadAt, RouteReport Report,
             }
             catch (Exception ex) when (IsStorageError(ex)) { }
         }
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        PrivateFile.CreateDirectory(Path.GetDirectoryName(path)!);
         var temp = path + "." + Path.GetRandomFileName();
         try
         {
-            using (var stream = File.Create(temp))
+            using (var stream = PrivateFile.Create(temp))
             {
                 JsonSerializer.Serialize(stream, snapshot, Options);
                 if (stream.Length > MaxBytes) throw new InvalidDataException();

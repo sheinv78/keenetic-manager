@@ -47,9 +47,7 @@ internal sealed class ReconnectStore(string markerPath) : IReconnectStore
             var next = enabled ? loadedId : loadedId + PausedSuffix;
             if (previous != next)
             {
-                var temporary = markerPath + "." + Guid.NewGuid().ToString("N");
-                try { File.WriteAllText(temporary, next); File.Move(temporary, markerPath, true); }
-                finally { File.Delete(temporary); }
+                PrivateFile.WriteText(markerPath, next);
             }
             return true;
         });
@@ -77,7 +75,7 @@ internal sealed class ReconnectStore(string markerPath) : IReconnectStore
 
     public async Task SaveAsync(RouterLogin login, CancellationToken token)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(markerPath)!);
+        PrivateFile.CreateDirectory(Path.GetDirectoryName(markerPath)!);
         string? old;
         var id = Guid.NewGuid().ToString("N");
         var json = JsonSerializer.Serialize(login);
@@ -87,7 +85,7 @@ internal sealed class ReconnectStore(string markerPath) : IReconnectStore
         try
         {
             token.ThrowIfCancellationRequested();
-            File.WriteAllText(temporary, id);
+            PrivateFile.WriteNewText(temporary, id);
             old = WithMarker(() =>
             {
                 var previous = Exists ? ProfileId(File.ReadAllText(markerPath)) : null;
