@@ -26,6 +26,7 @@ public partial class MainWindow
     {
         ResolverPageButton.Click += (_, _) => ShowPage("resolver");
         DnsProbe.Click += async (_, _) => await ProbeRouterDnsAsync();
+        ResolverProbe.Click += async (_, _) => await ProbeRouterDnsAsync();
         DnsRefresh.Click += async (_, _) => await RefreshDnsAsync();
         DnsEnable.Click += async (_, _) => await EnableStrictDnsAsync();
         DnsRestore.Click += (_, _) => PreviewDnsReturn(null);
@@ -86,9 +87,11 @@ public partial class MainWindow
         }
         RenderDnsOverview();
         RenderDnsReturn();
-        ResolverManual.Header = T("ResolverManual");
+        var checkOnly = dnsStatus?.StrictSettingsComplete == true;
+        ResolverManual.Header = T(checkOnly ? "ResolverCheckOnly" : "ResolverManual");
+        ResolverOnly.IsVisible = ResolverWarning.IsVisible = ResolverStage.IsVisible = !checkOnly;
         ResolverPageButton.Content = T("ResolverTitle");
-        ResolverIntro.Text = T("ResolverIntro");
+        ResolverIntro.Text = T(checkOnly ? "ResolverCheckOnlyIntro" : "ResolverIntro");
         ResolverPortLabel.Text = T("ResolverPort");
         ResolverNameLabel.Text = T("ResolverName");
         ResolverOnlyLabel.Text = T("ResolverOnly");
@@ -103,12 +106,22 @@ public partial class MainWindow
         ResolverCancel.IsVisible = busy;
         ResolverOnly.IsEnabled = ResolverKind.IsEnabled = ResolverHttps.IsEnabled = ResolverDot.IsEnabled = ResolverTest.IsEnabled = !busy;
         var local = LocalDns;
-        ResolverStage.IsEnabled = !busy && local && dnsInspection == null && dnsStatus?.MatchesSnapshot != false &&
+        ResolverStage.IsEnabled = !checkOnly && !busy && local && dnsInspection == null && dnsStatus?.MatchesSnapshot != false &&
             CanPlanDns && resolverResult is { Error: null, Answer: not null };
-        ResolverStatus.Text = busy && !probingRouter ? T("ResolvingDomains") : resolverResult is { } result ?
-            T(ComputerError(result) ?? "ResolverChecked") + (result.Endpoint == null ? "" : " · " + result.Endpoint) +
-            $" · {result.Milliseconds} {T("ResolverMs")}" + (result.Answer == null ? "" : $"\nexample.org → {result.Answer}") : "";
+        ResolverStatus.Text = busy && !probingRouter ? T("ResolvingDomains") : resolverResult switch
+        {
+            null => "",
+            { Error: "ResolverTimeout", Endpoint: null } timeout =>
+                string.Format(culture, T("ResolverDirectTimeout"), timeout.Milliseconds / 1000d),
+            var result => T(result.Error ?? "ResolverChecked") + (result.Endpoint == null ? "" : " · " + result.Endpoint) +
+                $" · {result.Milliseconds} {T("ResolverMs")}" + (result.Answer == null ? "" : $"\nexample.org → {result.Answer}")
+        };
         ResolverStatus.IsVisible = !string.IsNullOrEmpty(ResolverStatus.Text);
+        ResolverProbe.IsVisible = local && resolverResult?.Error != null && (!busy || probingRouter);
+        ResolverProbe.IsEnabled = ResolverProbe.IsVisible && DnsProbe.IsEnabled;
+        ResolverProbe.Content = DnsProbe.Content;
+        ResolverProbeResult.IsVisible = ResolverProbe.IsVisible && DnsProbeResult.IsVisible;
+        ResolverProbeResult.Text = ResolverProbeResult.IsVisible ? DnsProbeResult.Text : "";
         var message = resolverIssue ?? (!local ? "ResolverLocal" : draft?.PlanCount > 0 || duplicatePreviews.Count > 0 ? "ResolverEmpty" : null);
         DnsRollback.IsVisible = message == "ResolverRestored";
         DnsRollback.Text = DnsRollback.IsVisible ? DnsRollbackMessage() : "";
@@ -126,7 +139,7 @@ public partial class MainWindow
         DnsProbe.IsEnabled = DnsRefresh.IsEnabled;
         DnsProbeResult.IsVisible = dnsAnswer != null;
         DnsProbeResult.Text = dnsAnswer is not { } answer ? "" : answer.Error != null ? T(answer.Error) :
-            string.Format(culture, T("DnsProbeAnswer"), answer.Answer, answer.Milliseconds);
+            string.Format(culture, T("DnsProbeAnswer"), answer.Answer, answer.Milliseconds) + "\n" + T("DnsProbeScope");
         DnsHeading.Text = T(dnsInspection != null ? "DnsReading" : dnsReadIssue != null ?
             "DnsSettingsReadFailed" : "Dns" + (status?.Mode ?? DnsMode.Unknown));
         DnsHeading.Foreground = status?.Mode switch
@@ -309,7 +322,7 @@ public partial class MainWindow
             var resolver = ResolverKind.SelectedIndex == 0
                 ? EncryptedResolver.Https(ResolverUrl.Text ?? "")
                 : EncryptedResolver.Tls(ResolverIp.Text ?? "", ResolverPort.Text ?? "", ResolverName.Text ?? "");
-            bool secureOnly = ResolverOnly.IsChecked == true;
+            bool secureOnly = dnsStatus?.StrictSettingsComplete != true && ResolverOnly.IsChecked == true;
             if (secureOnly && resolver.Url is { HostNameType: not UriHostNameType.IPv4 })
             {
                 resolverIssue = "ResolverBootstrap";
@@ -320,6 +333,7 @@ public partial class MainWindow
                 await resolver.CheckAsync(request.Token);
             if (request.IsCancellationRequested) return;
             resolverResult = result;
+            if (result.Error != null) dnsAnswer = null;
             if (stage && result.Error == null) OpenDraft();
         }
         catch (InvalidDataException) { resolverIssue = "ResolverInvalid"; }

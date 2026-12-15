@@ -444,6 +444,67 @@ public class ResolverPlanTests
     private static readonly EncryptedResolver First = EncryptedResolver.Https("https://192.0.2.8/dns-query");
     private static readonly EncryptedResolver Second = EncryptedResolver.Https("https://192.0.2.9/dns-query");
 
+    [AvaloniaTheory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task Computer_timeout_and_router_answer_are_independent_of_manual_plan(bool complete, bool timeout)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"dns-{Guid.NewGuid():N}");
+        File.WriteAllText(path + ".language", "ru");
+        var device = new Device(First, timeout ? "connect-timeout" : "", existing: true, second: Second,
+            protectedTunnel: true, tunnelDns: !complete);
+        var window = new MainWindow(path, device.Client);
+        T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+        void Click(string name) => Find<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        window.Show();
+        try
+        {
+            Find<TextBox>("Address").Text = Address.ToString();
+            Find<TextBox>("Password").Text = "example";
+            Click("ConnectButton");
+            while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, deadline.Token);
+            Click("ResolverPageButton");
+            while (!Find<Button>("DnsRefresh").IsEnabled) await Task.Delay(10, deadline.Token);
+            var manual = Find<Expander>("ResolverManual");
+            manual.IsExpanded = true;
+            Assert.Equal(complete, manual.Header!.ToString()!.Contains("необязательно"));
+            Assert.Equal(!complete, Find<CheckBox>("ResolverOnly").IsVisible);
+            Assert.Equal(!complete, Find<TextBlock>("ResolverWarning").IsVisible);
+            Assert.Equal(!complete, Find<Button>("ResolverStage").IsVisible);
+            Click("ResolverTest");
+            while (!Find<Button>("ResolverTest").IsEnabled) await Task.Delay(10, deadline.Token);
+            Assert.False(Find<Button>("ResolverStage").IsEnabled);
+            Assert.Equal(timeout, Find<Button>("ResolverProbe").IsVisible);
+            var direct = Find<TextBlock>("ResolverStatus");
+            if (timeout)
+            {
+                Assert.Contains("8 с", direct.Text);
+                Assert.Contains("TCP", direct.Text);
+                Assert.Empty(device.ProbeHosts);
+                Click("ResolverProbe");
+                while (!Find<Button>("ResolverProbe").IsEnabled) await Task.Delay(10, deadline.Token);
+                var result = Find<TextBlock>("ResolverProbeResult");
+                Assert.True(result.IsVisible);
+                Assert.Contains("example.org → 203.0.113.5", result.Text);
+                Assert.Contains("кеша", result.Text);
+                Assert.Contains("TCP", direct.Text);
+                Assert.Equal(["example.org"], device.ProbeHosts);
+                Assert.False(Find<Button>("ResolverStage").IsEnabled);
+                Find<TextBox>("ResolverUrl").Text = Second.Url!.AbsoluteUri;
+                Assert.False(result.IsVisible);
+                Assert.False(Find<Button>("ResolverProbe").IsVisible);
+            }
+            else Assert.Contains("example.org → 203.0.113.5", direct.Text);
+            Click("ResolverStage");
+            Assert.Equal(1, device.Checks);
+            Assert.Empty(Find<ListBox>("PlanList").Items);
+            Assert.Empty(device.Commands);
+        }
+        finally { window.Close(); File.Delete(path); File.Delete(path + ".language"); }
+    }
+
     [Fact]
     public async Task Stale_snapshot_can_show_live_dns_but_cannot_authorize_changes()
     {
@@ -951,6 +1012,7 @@ public class ResolverPlanTests
             {
                 Assert.Equal(second != null && Checks % 2 == 1 ? second.AddCommand : resolver.AddCommand, value.AddCommand);
                 Checks++;
+                if (fault == "connect-timeout") return Task.FromResult(new ResolverCheck("ResolverTimeout", null, null, 8024));
                 return Task.FromResult(fault == "failed" || fault == "recheck" && Checks > 1 || fault == "second-failed" && Checks == 2 ?
                     new ResolverCheck("ResolverNetwork", null, null, 5) :
                     new ResolverCheck(null, "192.0.2.8", IPAddress.Parse("203.0.113.5"), 5));

@@ -581,6 +581,8 @@
             <TextBlock Name="ResolverWarning" TextWrapping="Wrap" Foreground="#52666B"/>
             <Button Name="ResolverTest"/>
             <TextBlock Name="ResolverStatus" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+            <Button Name="ResolverProbe" IsVisible="False"/>
+            <TextBlock Name="ResolverProbeResult" IsVisible="False" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
             <Button Name="ResolverStage"/>
             </StackPanel>
             </Expander>

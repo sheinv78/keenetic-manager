@@ -619,6 +619,10 @@
   <data name="BuilderTitle"><value>Новый сервис</value></data>
   <data name="ChooseExit"><value>Выберите выход</value></data>
   <data name="ResolverNoChanges"><value>В сохранённой конфигурации нет изменений для этого плана.</value></data>
+  <data name="ResolverCheckOnly"><value>Проверить сервер с компьютера (необязательно)</value></data>
+  <data name="ResolverCheckOnlyIntro"><value>На роутере уже настроен строгий режим. Здесь можно отдельно проверить прямое подключение с компьютера, сертификат и ответ на запрос example.org. Не вводите пароли и секретные ссылки.</value></data>
+  <data name="ResolverDirectTimeout"><value>За {0:0.#} с компьютер не смог установить TCP-соединение с сервером. Проверка сертификата и запрос DNS не начались.</value></data>
+  <data name="DnsProbeScope"><value>Ответ мог быть из кеша. По нему нельзя определить, какой внешний сервер ответил.</value></data>
   <data name="ResolverManual"><value>Настроить вручную и посмотреть план</value></data>
   <data name="DnsRefresh"><value>Обновить</value></data>
   <data name="ZoneProviderDefault"><value>Сейчас основной выход — {0}. Исключение для зоны можно добавить, только когда основной маршрут проходит через WireGuard. Правила для отдельных сетей по-прежнему действуют.</value></data>

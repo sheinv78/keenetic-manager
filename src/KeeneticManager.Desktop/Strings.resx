@@ -619,6 +619,10 @@
   <data name="BuilderTitle"><value>New service</value></data>
   <data name="ChooseExit"><value>Choose an interface</value></data>
   <data name="ResolverNoChanges"><value>The saved configuration needs no changes for this plan.</value></data>
+  <data name="ResolverCheckOnly"><value>Test a server from this computer (optional)</value></data>
+  <data name="ResolverCheckOnlyIntro"><value>Strict mode is already configured on the router. You can test a direct connection from this computer, verify the certificate and query example.org. Do not enter passwords or secret links.</value></data>
+  <data name="ResolverDirectTimeout"><value>The computer could not establish a TCP connection to the server within {0:0.#} s. The certificate check and DNS query did not start.</value></data>
+  <data name="DnsProbeScope"><value>The reply may have come from cache. It does not identify which upstream server answered.</value></data>
   <data name="ResolverManual"><value>Manual setup and plan preview</value></data>
   <data name="DnsRefresh"><value>Refresh</value></data>
   <data name="ZoneProviderDefault"><value>The default connection is {0}. A domain exception requires a WireGuard default route. Rules for specific networks still apply.</value></data>
