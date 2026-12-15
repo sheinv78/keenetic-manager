@@ -2,7 +2,7 @@
 
 [English](README.md) · **Русский**
 
-<img src="src/KeeneticManager.Desktop/Assets/keenetic-manager.png" width="64" height="64" alt="Keenetic Manager">
+![Keenetic Manager для Windows и Linux — роутер с двумя маршрутами трафика](assets/keenetic-manager.jpg)
 
 Настольное приложение для управления маршрутизацией на Keenetic и Netcraze с Windows и Linux. Оно показывает маршруты роутера и позволяет подготовить точечные изменения, проверить команды и подтвердить их выполнение.
 

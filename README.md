@@ -2,7 +2,7 @@
 
 **English** · [Русский](README.ru.md)
 
-<img src="src/KeeneticManager.Desktop/Assets/keenetic-manager.png" width="64" height="64" alt="Keenetic Manager">
+![Keenetic Manager for Windows and Linux — a router with two traffic paths](assets/keenetic-manager.jpg)
 
 Keenetic Manager is a Windows and Linux desktop app for managing routes on Keenetic and Netcraze routers. You can inspect a large IPv4 routing table, assign services to a VPN and move routes when you change tunnels. The app builds a plan from a snapshot of your router, shows the commands for each change and asks you to approve them before sending them. The interface is available in English and Russian.
 
