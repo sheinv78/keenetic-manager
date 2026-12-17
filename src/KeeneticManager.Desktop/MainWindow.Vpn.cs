@@ -204,7 +204,8 @@ public partial class MainWindow
         VpnImportTitle.Text = T(resuming ? "WgResumeTitle" : "VpnImportTitle");
         VpnPendingDetails.IsVisible = resuming;
         VpnPendingName.Text = pending?.Label ?? "";
-        VpnPendingHint.Text = T(pending?.RecordedImport == false ? "WgLegacyHint" : "WgResumeHint");
+        VpnPendingHint.Text = T(pending?.NeedsSetup == true ? "WgContinueHint" :
+            pending?.RecordedImport == false ? "WgLegacyHint" : "WgResumeHint");
         VpnInternetOption.IsVisible = !resuming;
         InternetImportedLabel.Text = T("WgInternet");
         AutomationProperties.SetName(InternetImported, InternetImportedLabel.Text);
@@ -365,17 +366,18 @@ public partial class MainWindow
 
     private PlanRow FormatImportRow(WireGuardImport profile)
     {
-        if (profile.Pending != null)
+        if (profile.SaveOnly)
             return new PlanRow(0, $"{T("WgResumeTitle")} · {profile.Label}\n{profile.Address} → {profile.Endpoint}\n" +
                 T("WgResumeSummary") + "\n" + string.Format(culture, T("WgResumePriority"), profile.InternetPriority) +
                 (profile.IgnoreDns ? "\n" + T("VpnDnsOff") : ""), "system configuration save", T("Undo"));
-        var description = $"{T("Planned")} · {T("WgCreate")} · {profile.Label}\n{profile.Address} → {profile.Endpoint}\n" +
-            T(profile.Enable ? "WgOnSummary" : "WgOffSummary") + "\n" + T("WgRoutesSummary");
+        var continuing = profile.Pending?.NeedsSetup == true;
+        var description = $"{T("Planned")} · {T(continuing ? "WgContinue" : "WgCreate")} · {profile.Label}\n{profile.Address} → {profile.Endpoint}\n" +
+            T(continuing ? "WgContinueSummary" : profile.Enable ? "WgOnSummary" : "WgOffSummary") + "\n" + T("WgRoutesSummary");
         description += "\n" + string.Format(culture, T("WgInternetSummary"), profile.InternetPriority);
         if (profile.MayBecomePrimary) description += "\n" + T("WgPrimaryWarning");
         if (profile.Asc != null) description += "\n" + T(profile.Asc.Extended ? "WgExtended" : "WgBasic");
         if (profile.Dns != null) description += "\n" + string.Format(culture, T("WgDnsSummary"), profile.Dns);
-        if (profile.IgnoreDns) description += "\n" + T("WgIgnoreDns");
+        if (profile.IgnoreDns) description += "\n" + T(continuing ? "VpnDnsOff" : "WgIgnoreDns");
         if (draft?.Address?.Scheme == "http") description += "\n" + T("WgHttp");
         var commands = profile.Preview.Select(step => $"{T(step.Purpose)}\n{step.Command}");
         return new PlanRow(0, description, string.Join("\n", commands) + "\n" + T("WgSave") + "\nsystem configuration save", T("Undo"));

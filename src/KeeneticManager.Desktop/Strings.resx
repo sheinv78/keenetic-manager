@@ -264,6 +264,9 @@
   <data name="WgConfirmCancel"><value>Remove unsaved tunnel</value></data>
   <data name="WgCancelled"><value>Import cancelled. The app removed the unsaved tunnel and verified the original settings.</value></data>
   <data name="WgResumeTitle"><value>Finish tunnel import</value></data>
+  <data name="WgContinueHint"><value>The router created a disabled interface without an address or peer. Select the original file to continue setup, or cancel the import.</value></data>
+  <data name="WgContinue"><value>Continue tunnel setup</value></data>
+  <data name="WgContinueSummary"><value>The interface address and peer public key match the journal. Check the endpoint and other settings. The app will configure the existing interface and save it disabled.</value></data>
   <data name="WgResumeFile"><value>Verify against file…</value></data>
   <data name="WgResumeMismatch"><value>The tunnel differs from the file or there are other changes. Reload the snapshot and check both router configurations.</value></data>
   <data name="WgResumeSummary"><value>All visible settings match the file. The router may hide secret keys. Save the current configuration without reconfiguring or enabling the tunnel?</value></data>

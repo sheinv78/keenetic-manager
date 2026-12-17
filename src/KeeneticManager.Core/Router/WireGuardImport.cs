@@ -17,6 +17,28 @@ public sealed class WireGuardFileException(int line, WireGuardFileError kind, st
 
 public sealed class WireGuardImport
 {
+    // Сразу после создания Keenetic может уже назначить интерфейсу запрет DNS.
+    // По одному значению каждой настройки, без адресов, ключей и пиров.
+    internal sealed class CreationDefaults
+    {
+        private readonly HashSet<string> settings = [];
+        internal bool IgnoresDns => settings.Contains("no ip name-servers");
+        internal bool CanContinue => settings.Contains("down") && settings.Contains("security-level public");
+
+        internal bool Accept(string command)
+        {
+            var setting = ExternalDnsPlan.Canonical(command);
+            return setting switch
+            {
+                "up" or "down" => !settings.Contains("up") && !settings.Contains("down") && settings.Add(setting),
+                "security-level public" or "security-level private" =>
+                    !settings.Contains("security-level public") && !settings.Contains("security-level private") && settings.Add(setting),
+                "ip tcp adjust-mss pmtu" or "no ip name-servers" => settings.Add(setting),
+                _ => false
+            };
+        }
+    }
+
     public const int MaxFileBytes = 256 * 1024;
     internal sealed class Step(string purpose, string command, string? preview = null)
     {
@@ -40,21 +62,28 @@ public sealed class WireGuardImport
     public bool MayBecomePrimary { get; internal set; }
     public bool IgnoreDns { get; internal set; }
     internal PendingTunnel? Pending { get; private set; }
+    internal bool SaveOnly => Pending is { NeedsSetup: false };
 
     internal bool Resume(PendingTunnel pending, string running, RouterClient.ConfigurationState baseline)
     {
         if (Enable || Name != pending.Name || IgnoreDns && !pending.IgnoreDns) return false;
-        // В старых версиях импорт не задавал название. При восстановлении менять интерфейс нельзя.
-        if (!pending.HasDescription) Description = null;
+        if (pending.NeedsSetup && (!pending.RecordedImport || pending.JournalSteps != PendingTunnel.ImportTag(this))) return false;
+        // При сохранении готового интерфейса старой версии нельзя добавлять ему название задним числом.
+        if (!pending.NeedsSetup && !pending.HasDescription) Description = null;
         IgnoreDns = pending.IgnoreDns;
         if (!MatchesPending(pending, running, baseline)) return false;
         Pending = pending;
         return true;
     }
 
-    internal bool MatchesPending(PendingTunnel pending, string running, RouterClient.ConfigurationState baseline) =>
-        pending.Fingerprint == new RouterClient.ConfigurationState(running).Fingerprint() &&
-        VerifyAndRemoveInterface(running, out _) is { } rest && baseline.Matches(rest);
+    internal bool MatchesPending(PendingTunnel pending, string running, RouterClient.ConfigurationState baseline)
+    {
+        if (pending.Fingerprint != new RouterClient.ConfigurationState(running).Fingerprint()) return false;
+        var initial = pending.NeedsSetup ? new CreationDefaults() : null;
+        var rest = VerifyAndRemoveInterface(running, out _, initial);
+        return rest != null && baseline.Matches(rest) &&
+            (initial == null || initial.CanContinue && initial.IgnoresDns == pending.IgnoreDns);
+    }
 
     private WireGuardImport(string name, bool enable) { Name = name; Enable = enable; }
 
@@ -201,8 +230,17 @@ public sealed class WireGuardImport
         if (Enable) yield return new("WgUp", $"{iface} up");
     }
 
-    public IEnumerable<(string Purpose, string Command)> Preview =>
-        Pending == null ? Steps().Select(s => (s.Purpose, s.Preview)) : [];
+    internal IEnumerable<Step> SetupSteps()
+    {
+        if (SaveOnly) yield break;
+        foreach (var step in Steps())
+        {
+            if (Pending != null && step.Purpose is "WgCreate" or "WgDown" or "WgSecurity" or "WgIgnoreDns") continue;
+            yield return step;
+        }
+    }
+
+    public IEnumerable<(string Purpose, string Command)> Preview => SetupSteps().Select(s => (s.Purpose, s.Preview));
 
     // В диагностику попадают только известные названия, без значений и ключей из конфигурации.
     private static string Setting(string command, bool peer)
@@ -226,7 +264,8 @@ public sealed class WireGuardImport
         return peer ? "[Peer]" : "[Interface]";
     }
 
-    internal string? VerifyAndRemoveInterface(string configuration, out string? mismatch, bool justCreated = false, bool beforeEnable = false)
+    internal string? VerifyAndRemoveInterface(string configuration, out string? mismatch, CreationDefaults? initial = null,
+        bool beforeEnable = false, bool inheritedDnsBlock = false)
     {
         mismatch = "[Interface]";
         string prefix = $"interface {Name}";
@@ -234,6 +273,7 @@ public sealed class WireGuardImport
         var expected = Steps().Where(s => s.Purpose is not ("WgCreate" or "WgPrivate" or "WgPsk" or "WgDown"))
             .Select(s => s.Command[(prefix.Length + 1)..]).ToHashSet(StringComparer.Ordinal);
         expected.Add(peerHeader);
+        if (inheritedDnsBlock) expected.Add("no ip name-servers");
         if (beforeEnable) expected.Remove("up");
         if (!Enable || beforeEnable) expected.Add("down");
         var other = new System.Text.StringBuilder();
@@ -257,9 +297,10 @@ public sealed class WireGuardImport
             var command = line.Trim();
             if (command.Length == 0) continue;
             if (command is "!" or "exit") { peer = false; continue; }
-            if (justCreated)
+            if (initial != null)
             {
-                if (command is "up" or "down" or "security-level public" or "security-level private" or "ip tcp adjust-mss pmtu") continue;
+                if (initial.Accept(command)) continue;
+                mismatch = Setting(ExternalDnsPlan.Canonical(command), false);
                 return null;
             }
             if (command.StartsWith("wireguard peer ", StringComparison.Ordinal))
@@ -297,7 +338,7 @@ public sealed class WireGuardImport
             }
         }
         if (!found) return null;
-        if (!justCreated && expected.Count > 0)
+        if (initial == null && expected.Count > 0)
         {
             var missing = expected.First();
             bool peerSetting = missing.StartsWith(peerHeader + " ", StringComparison.Ordinal);

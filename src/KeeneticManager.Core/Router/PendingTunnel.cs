@@ -4,7 +4,7 @@ using System.Text;
 namespace KeeneticManager.Core.Router;
 
 internal sealed record PendingTunnel(string Operation, string Name, string Fingerprint, bool IgnoreDns,
-    bool HasDescription = false, string? Caption = null, string JournalSteps = "")
+    bool HasDescription = false, string? Caption = null, string JournalSteps = "", bool NeedsSetup = false)
 {
     internal string Label => Caption ?? Name;
     internal string RemoveCommand => $"no interface {Name}";
@@ -28,6 +28,8 @@ internal sealed record PendingTunnel(string Operation, string Name, string Finge
         var rest = new StringBuilder(running.Length);
         using var reader = new StringReader(running);
         string header = $"interface {tunnel.Name}";
+        var initial = new WireGuardImport.CreationDefaults();
+        bool onlyDefaults = steps.Length != 0;
         bool inside = false, hasAddress = false, hasPeer = false;
         while (reader.ReadLine() is { } line)
         {
@@ -37,6 +39,8 @@ internal sealed record PendingTunnel(string Operation, string Name, string Finge
             if (steps.Length == 0) continue;
             // Импорт мог прерваться раньше настройки адреса или пира. Уже записанные поля должны совпасть.
             var command = line.Trim();
+            if (onlyDefaults && command != header && command is not ("" or "!" or "exit"))
+                onlyDefaults = initial.Accept(command);
             if (command.StartsWith("ip address ", StringComparison.Ordinal))
             {
                 var address = command[11..];
@@ -52,6 +56,6 @@ internal sealed record PendingTunnel(string Operation, string Name, string Finge
         }
         if (!new RouterClient.ConfigurationState(saved).Matches(rest.ToString())) return null;
         return new(operation, tunnel.Name, new RouterClient.ConfigurationState(running).Fingerprint(),
-            tunnel.IgnoresDns, tunnel.DescriptionLine > 0, tunnel.Label, steps);
+            tunnel.IgnoresDns, tunnel.DescriptionLine > 0, tunnel.Label, steps, onlyDefaults && initial.CanContinue);
     }
 }

@@ -316,7 +316,7 @@ AmneziaWG profiles can include Jc, Jmin, Jmax, S1–S4, H1–H4 numbers or range
 
 You can cancel before applying the plan without changing the router. If import stopped before saving, reconnect to the same router from the same computer and user account. Open **VPN connections** and check the new disabled tunnel on the separate **Finish tunnel import** card.
 
-- **Verify against file…** — select the original `.conf`. The app compares all visible settings and offers only `system configuration save`. The router may hide secret keys. Only approve a tunnel you recognize.
+- **Verify against file…** — select the original `.conf`. If the router only created an empty disabled interface, the app checks the address and peer public key against the import journal. Review the endpoint and other settings in the **Continue tunnel setup** plan. Once you confirm, the app configures the existing interface and saves it disabled. If the tunnel is already configured and all visible settings match the file, the only command in the plan is `system configuration save`. The router may hide secret keys. Only approve a tunnel you recognize.
 - **Cancel import** — check the interface ID in the plan. **Remove unsaved tunnel** removes that interface from the running configuration without saving or restarting. **Keep tunnel** returns to the card without making changes. Imports from older versions require the original file because their journal does not identify the operation type.
 
 The app checks both configurations again before applying the plan. Unrelated changes block the operation. After cancellation the app verifies that the original settings are back.

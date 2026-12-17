@@ -119,18 +119,21 @@ public sealed partial class RouterClient
                 await ExecuteAsync(removal.Command, deadline.Token);
             }
 
-            if (draft.Import is { Pending: null } import)
+            var defaults = new WireGuardImport.CreationDefaults();
+            if (draft.Import is { SaveOnly: false } import)
             {
                 if (import.Asc != null)
                     await CheckAscVersionAsync(import.Asc.Extended, deadline.Token);
-                foreach (var step in import.Steps())
+                foreach (var step in import.SetupSteps())
                 {
+                    if (step.Purpose == "WgIgnoreDns" && defaults.IgnoresDns) continue;
                     deadline.CancelAfter(timeout);
                     if (step.Purpose == "WgUp")
                     {
                         // Роутер может подтвердить команду и проигнорировать часть настроек.
                         var configured = await ReadRunningAsync(deadline.Token);
-                        if (import.VerifyAndRemoveInterface(configured, out var mismatch, beforeEnable: true) is not { } prior ||
+                        if (import.VerifyAndRemoveInterface(configured, out var mismatch, beforeEnable: true,
+                                inheritedDnsBlock: defaults.IgnoresDns) is not { } prior ||
                             !expected.Matches(prior)) throw Changed(mismatch);
                     }
                     executing?.Invoke(step.Preview.Replace(import.PeerKey, "•••", StringComparison.Ordinal));
@@ -138,7 +141,7 @@ public sealed partial class RouterClient
                     if (step.Purpose == "WgCreate")
                     {
                         var created = await ReadRunningAsync(deadline.Token);
-                        var prior = import.VerifyAndRemoveInterface(created, out var mismatch, justCreated: true);
+                        var prior = import.VerifyAndRemoveInterface(created, out var mismatch, defaults);
                         if (prior == null || !expected.Matches(prior)) throw Changed(mismatch);
                     }
                 }
@@ -188,7 +191,8 @@ public sealed partial class RouterClient
                 zone != null ? ZoneState(zone, config, expected) == 2 :
                 draft.Rename is { } edit ? edit.Matches(config, expected) :
                 draft.Import is { } wg
-                ? wg.VerifyAndRemoveInterface(config, out importMismatch) is { } rest && expected.Matches(rest) : expected.Matches(config);
+                ? wg.VerifyAndRemoveInterface(config, out importMismatch, inheritedDnsBlock: defaults.IgnoresDns)
+                    is { } rest && expected.Matches(rest) : expected.Matches(config);
             var original = new ConfigurationState(draft.Baseline);
 
             bool pending = false;
@@ -261,7 +265,7 @@ public sealed partial class RouterClient
                     if (!original.Matches(await DownloadStartupAsync(deadline.Token))) throw Changed();
                     verified = await ReadRunningAsync(deadline.Token);
                     if (!MatchesResult(verified)) throw Changed(importMismatch);
-                    if (draft.Import?.Pending is { } resume &&
+                    if (draft.Import is { SaveOnly: true, Pending: { } resume } &&
                         resume.Fingerprint != new ConfigurationState(verified).Fingerprint()) throw Changed();
                     if (draft.Import is { IgnoreDns: true })
                     {
