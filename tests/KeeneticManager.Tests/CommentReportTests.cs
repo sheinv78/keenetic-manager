@@ -89,6 +89,8 @@ public class CommentReportTests
             Assert.Equal(2, requests);
             Assert.Equal(1, rows.ItemCount);
             var preview = Assert.IsType<MainWindow.AnalysisRow>(rows.Items[0]);
+            Assert.Null(preview.CommentChoice);
+            Assert.False(window.FindControl<WrapPanel>("CommentActions")!.IsVisible);
             foreach (var name in ServiceProfile.LegacyCatalogNames) Assert.Contains(name, preview.Explanation);
             Assert.Contains("50%", preview.Evidence);
             Assert.Contains("128/256", preview.Evidence);

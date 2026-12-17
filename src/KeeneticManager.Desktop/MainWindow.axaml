@@ -980,6 +980,11 @@
                   <TextBlock Name="AnalysisStatus" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}"/>
                 </WrapPanel>
                 <TextBlock Name="CatalogStatus" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}"/>
+                <WrapPanel Name="CommentActions" IsVisible="False" IsEnabled="{Binding !#CommentEditor.IsVisible}">
+                  <Button Name="SelectComments" Margin="0,0,8,0" Click="MarkComments"/>
+                  <Button Name="ClearComments" Margin="0,0,8,0" Click="MarkComments"/>
+                  <Button Name="StageComments" Classes="accent" Click="StageSuggestedComments"/>
+                </WrapPanel>
                 <WrapPanel Name="CleanupActions" IsVisible="False">
                   <CheckBox Name="ReviewLabels" Margin="0,0,10,4"/>
                   <Button Name="SelectCleanup" Margin="0,0,8,4"/>
@@ -1009,7 +1014,20 @@
                           <TextBlock Grid.Column="4" Text="{Binding Metric}" TextWrapping="Wrap"/>
                           <SelectableTextBlock Grid.Column="5" Text="{Binding Explanation}" TextWrapping="Wrap" FontWeight="SemiBold"/>
                           <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="5" Text="{Binding DisplaySource}" ToolTip.Tip="{Binding Source}" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}"/>
-                          <Button Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="5" Margin="0,5,0,0" Content="{Binding EditLabel}" IsVisible="{Binding CanInspect}" Click="InspectAnalysisRow"/>
+                          <WrapPanel Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="5" Margin="0,5,0,0" IsVisible="{Binding CanInspect}">
+                            <ContentControl Content="{Binding CommentChoice}" IsVisible="{Binding CanSelectComment}"
+                                            IsEnabled="{Binding !#CommentEditor.IsVisible}" Margin="0,0,8,0">
+                              <ContentControl.DataTemplates>
+                                <DataTemplate DataType="{x:Type desktop:SelectableRoute}">
+                                  <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <CheckBox IsChecked="{Binding IsMarked, Mode=TwoWay}" AutomationProperties.Name="{Binding Route.Network}"/>
+                                    <Button Content="{Binding Label}" Click="StageSuggestedComments"/>
+                                  </StackPanel>
+                                </DataTemplate>
+                              </ContentControl.DataTemplates>
+                            </ContentControl>
+                            <Button Content="{Binding EditLabel}" Click="InspectAnalysisRow"/>
+                          </WrapPanel>
                           <ContentControl Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="5" IsVisible="{Binding CanSelectCleanup}"
                                           Content="{Binding CleanupChoice}">
                             <ContentControl.DataTemplates>

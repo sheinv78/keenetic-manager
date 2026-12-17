@@ -347,13 +347,23 @@ public sealed partial class RouteDraft
         route.Fields.Options is "" or "auto" or "auto reject" &&
         route.Parameters == (route.Fields.Exit + " " + route.Fields.Options).TrimEnd();
 
-    public bool StageComment(StaticRoute route, string comment)
+    public static bool IsValidComment(string comment) =>
+        comment.Length is > 0 and <= 96 && comment == comment.Trim() &&
+        !comment.StartsWith(RouteFields.OwnerPrefix, StringComparison.OrdinalIgnoreCase) &&
+        comment.All(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_' or '.' or '+' or '(' or ')');
+
+    public bool StageComment(StaticRoute route, string comment) => StageComments([(route, comment)]);
+
+    public bool StageComments(IEnumerable<(StaticRoute Route, string Comment)> selected)
     {
-        if (!CanComment(route) || comment.Length is 0 or > 96 || comment != comment.Trim() ||
-            comment.StartsWith(RouteFields.OwnerPrefix, StringComparison.OrdinalIgnoreCase) ||
-            !comment.All(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_' or '.' or '+' or '(' or ')'))
-            return false;
-        changes.Add(route.Line, new RouteChange(route, route.Fields.Exit, serviceParameters: route.Parameters + " !" + comment));
+        var pending = new Dictionary<int, RouteChange>();
+        foreach (var (route, comment) in selected)
+        {
+            if (!CanComment(route) || !IsValidComment(comment) || pending.ContainsKey(route.Line)) return false;
+            pending.Add(route.Line, new RouteChange(route, route.Fields.Exit, serviceParameters: route.Parameters + " !" + comment));
+        }
+        if (pending.Count == 0) return false;
+        foreach (var (line, change) in pending) changes.Add(line, change);
         return true;
     }
 

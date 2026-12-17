@@ -19,8 +19,10 @@ public partial class MainWindow
         public string[] Choices { get; init; } = [];
         public RouteMerge? Merge { get; init; }
         public SelectableRoute? CleanupChoice { get; init; }
+        public SelectableRoute? CommentChoice { get; init; }
 
         public bool CanSelectCleanup => CleanupChoice != null;
+        public bool CanSelectComment => CommentChoice != null;
         public bool CanInspect => EditLabel != null;
         public bool HasEvidence => Evidence.Length != 0;
     }
@@ -31,6 +33,8 @@ public partial class MainWindow
         commentRead?.Cancel();
         commentRead = null;
         comments = null;
+        commentLines.Clear();
+        CommentActions.IsVisible = false;
         catalogUnavailable = false;
     }
 
@@ -89,6 +93,7 @@ public partial class MainWindow
     {
         CloseCommentEditor();
         RenderOptimization();
+        CommentActions.IsVisible = false;
         if (!RouteDiagnostics.IsVisible)
         {
             AnalysisRows.ItemsSource = null;
@@ -107,7 +112,15 @@ public partial class MainWindow
         {
             AnalysisStatus.Text = string.Format(culture, T("CommentSummary"), fileName, comments.Rows.Count,
                 comments.Rows.Count(row => row.Matches.Count != 0), comments.Skipped, comments.Rows.Count(row => row.Matches.Count > 1));
-            AnalysisRows.ItemsSource = comments.Rows.Select(CommentRow).ToArray();
+            var planned = draft?.Changes.Select(change => change.Route.Line).ToHashSet();
+            var rows = comments.Rows.Select(row => CommentRow(row, planned?.Contains(row.Route.Line) == true)).ToArray();
+            AnalysisRows.ItemsSource = rows;
+            var eligible = rows.Where(row => row.CanSelectComment).Select(row => row.Route.Line).ToArray();
+            commentLines.IntersectWith(eligible);
+            CommentActions.IsVisible = eligible.Length > 0;
+            SelectComments.Content = string.Format(culture, T("SelectComments"), eligible.Length);
+            ClearComments.Content = T("CleanupClear");
+            UpdateCommentCount();
             return;
         }
 
@@ -130,14 +143,24 @@ public partial class MainWindow
             string.Format(culture, T(finding.Reason.ToString()), finding.ReferenceLine))).ToArray();
     }
 
-    private AnalysisRow CommentRow(CommentSuggestion row)
+    private AnalysisRow CommentRow(CommentSuggestion row, bool planned)
     {
         var choices = row.Matches.Select(match =>
             match.Kind == CoverageKind.PartialCoverage ? string.Format(culture, T("PartialLabel"), match.Name) : match.Name).ToArray();
         var label = choices.Length == 0 ? T("NoServiceMatch") : string.Join(" + ", choices);
+        var available = CanEditServices && draft!.CanComment(row.Route);
+        var canSelect = available && choices.Length > 0 && RouteDraft.IsValidComment(label);
+        var action = planned ? "ServicePlanned" : available && choices.Length > 0 ? "EditComment" : "InspectComment";
         return new(row.Route, row.Source, row.Policy ?? T("MainTable"), row.Metric?.ToString(culture) ?? "—", label,
             string.Join(Environment.NewLine, row.Matches.Select(FormatMatch)),
-            string.Join(Environment.NewLine, row.Matches.Select(match => match.Name + " · " + string.Join(", ", match.Networks))), T("InspectComment"), row.Matches.Count == 0) { Choices = choices };
+            string.Join(Environment.NewLine, row.Matches.Select(match => match.Name + " · " + string.Join(", ", match.Networks))),
+            T(action), choices.Length == 0)
+        {
+            Choices = choices,
+            CommentChoice = canSelect
+                ? new SelectableRoute(row.Route, commentLines.Contains(row.Route.Line), SetCommentMark) { Label = T("StageAddition") }
+                : null
+        };
     }
 
     private string FormatMatch(ServiceMatch match)

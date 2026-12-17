@@ -189,6 +189,24 @@ public class ServiceTests
     }
 
     [Fact]
+    public async Task Applying_combined_and_partial_comments_preserves_exits_without_assigning_services()
+    {
+        const string first = "ip route 192.0.2.0/24 Wireguard0 auto";
+        const string second = "ip route 198.51.100.0/24 ISP auto reject";
+        var router = new ServiceApplyHandler(Baseline + "\n" + first + "\n" + second);
+        using var client = new RouterClient(Address, router);
+        var draft = new RouteDraft(Address, router.Saved);
+        Assert.True(draft.StageComments([(draft.Report.Routes[1], "Microsoft + xbox"),
+            (draft.Report.Routes[2], "Example (частично)")]));
+        Assert.Empty(router.Commands);
+        var saved = await client.ApplyRoutesAsync(draft, null, default);
+        Assert.Contains(first + " !Microsoft + xbox", saved);
+        Assert.Contains(second + " !Example (частично)", saved);
+        Assert.Single(router.Commands, command => command == "system configuration save");
+        Assert.Empty(new RouteDraft(Address, saved).ConfiguredServiceNames);
+    }
+
+    [Fact]
     public async Task Applying_a_shared_route_change_saves_and_reloads_the_remaining_owner()
     {
         const string shared = "ip route 192.0.2.0/24 Wireguard0 !KM:Google+Telegram";

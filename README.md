@@ -400,11 +400,13 @@ Separate adjacent route merges and nested route cleanups do not roll back automa
 
 ### Route comments
 
-1. Under **Detailed checks**, choose **Suggest comments from RockBlack**. The app uses the loaded catalog or fetches it from GitHub, then compares unlabeled routes locally. It shows coverage, address counts and matching prefixes for each service. If several services match, choose one or type a label. Copying a suggestion does not assign a service.
+1. Under **Detailed checks**, choose **Suggest comments from RockBlack**. The app uses the loaded catalog or fetches it from GitHub, then compares unlabeled routes locally. It shows coverage, address counts and matching prefixes for each service. A comment does not assign a service.
 
-2. Select **Review comment**. If no service matches a public IPv4 range, request RDAP and RIPEstat data explicitly. The button shows the first address of the range, which is sent to both sources. The report shows the lookup time, registered block, BGP prefix and originating autonomous systems. Complete results stay in memory for 30 minutes. Partial registration coverage leaves the suggestion blank.
+2. When connected, choose **Add to plan** in a row to keep the full suggestion, including combined labels such as `Microsoft + xbox`. For multiple routes, check individual rows or choose **Select all**, then **Add selected to plan**. Only eligible suggestions have checkboxes. Choose **Edit comment…** to pick a single service or enter up to 96 characters.
 
-3. Edit the comment and add it to the plan. Return to the report to add more entries or undo individual items before applying. Writes require one global rule per network via a known interface with no options, `auto` or `auto reject`. Default routes are excluded. Removing and adding the rule back can briefly interrupt traffic.
+3. If no service matches, select **Review comment**. For a public IPv4 range you can request RDAP and RIPEstat data explicitly. The button shows the first address of the range, which is sent to both sources. The report shows the lookup time, registered block, BGP prefix and originating autonomous systems. Complete results stay in memory for 30 minutes. Partial registration coverage leaves the suggestion blank.
+
+4. Review and confirm the plan. You can undo individual items before applying. Writes require one global rule per network via a known interface with no options, `auto` or `auto reject`. Default routes are excluded. Removing and adding the rule back can briefly interrupt traffic.
 
 ## Roadmap and prototype
 

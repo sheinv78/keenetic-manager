@@ -461,6 +461,9 @@
   <data name="PartialLabel"><value>{0} (частично)</value></data>
   <data name="CatalogUnavailable"><value>Не удалось загрузить все списки RockBlack. Проверьте доступ к GitHub и повторите попытку.</value></data>
   <data name="InspectComment"><value>Проверить комментарий</value></data>
+  <data name="EditComment"><value>Изменить комментарий…</value></data>
+  <data name="SelectComments"><value>Выбрать все ({0})</value></data>
+  <data name="StageComments"><value>Добавить выбранные в план ({0})</value></data>
   <data name="CloseComment"><value>Закрыть</value></data>
   <data name="QueryRegistries"><value>Запросить {0} в RDAP и RIPEstat</value></data>
   <data name="PrivateNetwork"><value>Запрос к реестрам доступен только для публичных сетей IPv4.</value></data>

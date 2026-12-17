@@ -461,6 +461,9 @@
   <data name="PartialLabel"><value>{0} (partial)</value></data>
   <data name="CatalogUnavailable"><value>Could not load all RockBlack lists. Check GitHub access and retry.</value></data>
   <data name="InspectComment"><value>Review comment</value></data>
+  <data name="EditComment"><value>Edit comment…</value></data>
+  <data name="SelectComments"><value>Select all ({0})</value></data>
+  <data name="StageComments"><value>Add selected to plan ({0})</value></data>
   <data name="CloseComment"><value>Close</value></data>
   <data name="QueryRegistries"><value>Send {0} to RDAP and RIPEstat</value></data>
   <data name="PrivateNetwork"><value>Registry lookup is available for public IPv4 ranges only.</value></data>

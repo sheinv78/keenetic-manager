@@ -2,6 +2,7 @@ using System.Net;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using KeeneticManager.Core;
+using KeeneticManager.Core.Router;
 
 namespace KeeneticManager.Desktop;
 
@@ -10,6 +11,42 @@ public partial class MainWindow
     private readonly NetworkRegistry registry = new();
     private CancellationTokenSource? registryRead;
     private AnalysisRow? selectedComment;
+    private readonly HashSet<int> commentLines = [];
+
+    private void SetCommentMark(StaticRoute route, bool marked)
+    {
+        if (marked) commentLines.Add(route.Line);
+        else commentLines.Remove(route.Line);
+        UpdateCommentCount();
+    }
+
+    private void UpdateCommentCount()
+    {
+        ClearComments.IsEnabled = StageComments.IsEnabled = commentLines.Count > 0;
+        StageComments.Content = string.Format(culture, T("StageComments"), commentLines.Count);
+    }
+
+    private void MarkComments(object? sender, RoutedEventArgs args)
+    {
+        foreach (var row in AnalysisRows.Items.OfType<AnalysisRow>())
+            if (row.CommentChoice is { } choice) choice.IsMarked = sender == SelectComments;
+    }
+
+    private void StageSuggestedComments(object? sender, RoutedEventArgs args)
+    {
+        if (comments == null || selectedComment != null || !CanEditServices || draft == null) return;
+        var single = (sender as Button)?.DataContext as SelectableRoute;
+        var selected = AnalysisRows.Items.OfType<AnalysisRow>()
+            .Where(row => sender == StageComments ? row.CommentChoice?.IsMarked == true : single != null && row.CommentChoice == single)
+            .Select(row => (row.Route, row.Explanation)).ToArray();
+        if (!draft.StageComments(selected))
+        {
+            CatalogStatus.Text = T("UnsupportedSelection");
+            return;
+        }
+        commentLines.ExceptWith(selected.Select(item => item.Route.Line));
+        OpenDraft();
+    }
 
     private void CloseCommentEditor()
     {
@@ -46,11 +83,13 @@ public partial class MainWindow
         MatchChoice.SelectedIndex = -1;
         MatchChoice.IsVisible = row.Choices.Length > 1;
         MatchChoice.PlaceholderText = T("ChooseMatch");
-        CommentInput.Text = row.Choices.Length == 1 ? row.Choices[0] : "";
+        var invalid = !row.Unknown && !RouteDraft.IsValidComment(row.Explanation);
+        CommentInput.Text = row.Unknown || invalid ? "" : row.Explanation;
         StageCommentButton.Content = T("StageAddition");
         StageCommentButton.IsEnabled = CanEditServices && draft!.CanComment(row.Route);
-        CommentHint.Text = T(StageCommentButton.IsEnabled ? "CommentReplaceWarning" :
-            draft == null ? "FilePreview" : draft.Changes.Any(c => c.Route.Line == row.Route.Line) ? "Planned" : "UnsupportedComment");
+        CommentHint.Text = StageCommentButton.IsEnabled
+            ? T(invalid ? "InvalidComment" : "CommentReplaceWarning")
+            : T(draft == null ? "FilePreview" : draft.Changes.Any(c => c.Route.Line == row.Route.Line) ? "Planned" : "UnsupportedComment");
         CommentEditor.IsVisible = true;
         RenderBackButton();
     }
@@ -98,6 +137,7 @@ public partial class MainWindow
             CommentHint.Text = T("InvalidComment");
             return;
         }
+        commentLines.Remove(selectedComment.Route.Line);
         OpenDraft();
     }
 }

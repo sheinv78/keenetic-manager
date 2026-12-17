@@ -327,6 +327,102 @@ public class RouteApplyTests
         Assert.Empty(KeeneticManager.Core.CommentReport.Read(new StringReader(saved), []).Rows);
     }
 
+    [Fact]
+    public void Comment_batch_rejects_conflicts_without_changing_the_plan()
+    {
+        var draft = new RouteDraft(Address, Baseline + "\nip route 192.0.2.0/24 Wireguard2");
+        var first = draft.Report.Routes[1];
+        var second = draft.Report.Routes[2];
+        Assert.False(draft.StageComments([]));
+        Assert.False(draft.StageComments([(first, "A"), (first, "B")]));
+        Assert.False(draft.StageComments([(first, "A"), (second, new string('B', 97))]));
+        Assert.Empty(draft.Changes);
+        Assert.True(draft.StageComment(second, "Keep"));
+        Assert.False(draft.StageComments([(first, "A"), (second, "Replace")]));
+        Assert.EndsWith(" !Keep", Assert.Single(draft.Changes).AddCommand);
+    }
+
+    [AvaloniaFact]
+    public async Task Comment_suggestions_stage_one_or_all_eligible_rows_including_offscreen_rows()
+    {
+        const string network = "4.16.0.0/20";
+        var networks = string.Join('\n', Enumerable.Range(0, 278).Select(i => $"10.{i / 256}.{i % 256}.0/24"));
+        var routes = string.Join('\n', networks.Split('\n').Select(net => $"ip route {net} Wireguard1 auto"));
+        var router = new TestRouter(baseline: $"""
+            interface Wireguard1
+            exit
+            ip route 4.16.0.0 255.255.240.0 Wireguard1 auto
+            {routes}
+            ip route 192.0.2.0/24 Wireguard1 auto reject
+            ip route 198.51.100.0/24 Wireguard1
+            ip route 203.0.113.0/24 Wireguard1
+            ip route default Wireguard1
+            """);
+        var catalog = new RockBlackCatalog("0123456789abcdef0123456789abcdef01234567", DateTimeOffset.UtcNow, [
+            ServiceProfile.FromNetworks("Microsoft", network + "\n" + networks),
+            ServiceProfile.FromNetworks("xbox", network + "\n" + networks),
+            ServiceProfile.FromNetworks("Example", "192.0.2.0/25"),
+            ServiceProfile.FromNetworks(new string('A', 48), "198.51.100.0/24"),
+            ServiceProfile.FromNetworks(new string('B', 48), "198.51.100.0/24")
+        ]);
+        var directory = Directory.CreateTempSubdirectory();
+        var path = Path.Combine(directory.FullName, "router.txt");
+        File.WriteAllText(path + ".language", "ru");
+        var window = new MainWindow(path, address => new RouterClient(address, router),
+            downloadCatalog: _ => Task.FromResult(catalog)) { Width = 1340, Height = 960 };
+        window.Show();
+        try
+        {
+            T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+            void Click(string name) => Find<Button>(name).Press();
+            Find<ComboBox>("ThemePicker").SelectedIndex = 2;
+            Find<TextBox>("Address").Text = Address.ToString();
+            Find<TextBox>("Password").Text = "example";
+            Click("ConnectButton");
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            while (window.ConfiguredRouteCount() != 283) await Task.Delay(10, timeout.Token);
+            window.OpenRouteDiagnostics();
+            Click("SuggestComments");
+            var rows = Find<ItemsControl>("AnalysisRows");
+            while (!Find<Button>("SuggestComments").IsEnabled) await Task.Delay(10, timeout.Token);
+            window.UpdateLayout();
+            MainWindow.AnalysisRow Row(int i) => Assert.IsType<MainWindow.AnalysisRow>(rows.Items[i]);
+            Assert.Equal(283, rows.ItemCount);
+            Assert.Equal("Microsoft + xbox", Row(0).Explanation);
+            Assert.Equal("Example (частично)", Row(279).Explanation);
+            Assert.True(Row(280).Explanation.Length > 96);
+            Assert.True(Row(281).Unknown);
+            Assert.All(rows.Items.Cast<MainWindow.AnalysisRow>().Skip(280), row => Assert.Null(row.CommentChoice));
+            var stage = Find<Button>("StageComments");
+            Assert.False(stage.IsEnabled);
+            Click("SelectComments");
+            Assert.Equal("Добавить выбранные в план (280)", stage.Content);
+            Click("ClearComments");
+            Assert.False(stage.IsEnabled);
+            var check = Assert.Single(rows.GetVisualDescendants().OfType<CheckBox>(), box => box.DataContext == Row(1).CommentChoice);
+            check.IsChecked = true;
+            Assert.True(Row(1).CommentChoice!.IsMarked);
+            await DocumentationTests.CaptureAfterLayoutAsync(window, "comments-ru");
+            Assert.Single(rows.GetVisualDescendants().OfType<Button>(), b => b is not CheckBox && b.DataContext == Row(0).CommentChoice).Press();
+            var plan = Find<ItemsControl>("PlanList");
+            Assert.Contains("ip route 4.16.0.0/20 Wireguard1 auto !Microsoft + xbox", Assert.Single(plan.Items.Cast<PlanRow>()).Commands);
+            Click("NavigateBack");
+            Assert.Null(Row(0).CommentChoice);
+            Assert.True(Row(1).CommentChoice!.IsMarked);
+            Click("SelectComments");
+            Assert.Equal("Добавить выбранные в план (279)", stage.Content);
+            stage.Press();
+            Assert.Equal(280, plan.ItemCount);
+            Assert.Contains(plan.Items.Cast<PlanRow>(), item => item.Commands.Contains("auto reject !Example (частично)"));
+            Assert.Empty(router.Commands);
+        }
+        finally
+        {
+            window.Close();
+            directory.Delete(true);
+        }
+    }
+
     [AvaloniaFact]
     public async Task Comment_editor_stages_the_selected_route_only_after_explicit_action()
     {
@@ -349,10 +445,12 @@ public class RouteApplyTests
             var rows = window.FindControl<ItemsControl>("AnalysisRows")!;
             while (rows.ItemCount != 1) await Task.Delay(10, timeout.Token);
             window.UpdateLayout();
-            rows.GetVisualDescendants().OfType<Button>().Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Single(rows.GetVisualDescendants().OfType<Button>(), b => b.DataContext is MainWindow.AnalysisRow).Press();
             Assert.False(window.FindControl<Button>("LookupNetwork")!.IsVisible);
             var input = window.FindControl<TextBox>("CommentInput")!;
-            Assert.True(string.IsNullOrEmpty(input.Text));
+            Assert.Equal("Google + Telegram + YouTube", input.Text);
+            Assert.False(window.FindControl<WrapPanel>("CommentActions")!.IsEffectivelyEnabled);
+            Assert.False(rows.GetVisualDescendants().OfType<CheckBox>().Single().IsEffectivelyEnabled);
             window.FindControl<ComboBox>("MatchChoice")!.SelectedItem = "Google";
             Assert.Equal("Google", input.Text);
             input.Text = "Example";
