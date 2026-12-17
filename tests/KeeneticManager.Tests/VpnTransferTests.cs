@@ -437,17 +437,20 @@ public class VpnTransferTests
     }
 
     [AvaloniaTheory]
-    [InlineData("status-up")]
-    [InlineData("status-offline")]
-    [InlineData("status-paused")]
-    [InlineData("status-back")]
-    public async Task Desktop_uses_router_status_and_offers_one_complete_transfer(string scenario)
+    [InlineData("status-up", "ru")]
+    [InlineData("status-up", "en")]
+    [InlineData("status-offline", "ru")]
+    [InlineData("status-paused", "ru")]
+    [InlineData("status-back", "ru")]
+    public async Task Desktop_uses_router_status_and_offers_one_complete_transfer(string scenario, string language)
     {
         var folder = Directory.CreateTempSubdirectory();
         var path = Path.Combine(folder.FullName, "router.txt");
-        File.WriteAllText(path + ".language", "ru");
+        File.WriteAllText(path + ".language", language);
         var device = new ProbeRouter(scenario, FullTransfer);
-        var window = new MainWindow(path, address => new RouterClient(address, device)) { Height = 850 };
+        var window = new MainWindow(path, address => new RouterClient(address, device)) { Height = 610 };
+        Task CaptureAsync(string page) => scenario == "status-up"
+            ? DocumentationTests.CaptureAfterLayoutAsync(window, $"{page}-{language}") : Task.CompletedTask;
         T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
         void Click(string name) => Find<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
@@ -459,15 +462,14 @@ public class VpnTransferTests
             Click("ConnectButton");
             while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, timeout.Token);
             Click("VpnPageButton");
-            window.UpdateLayout();
-            DocumentationTests.CaptureWindow(window, "vpn-cards");
+            await CaptureAsync("vpn-cards");
             window.FindControl<Button>("VpnStartTransfer")!.Press();
-            Assert.Contains("К переносу — 3", Find<TextBlock>("VpnCounts").Text);
-            Assert.Equal("Подготовить план переноса", Find<Button>("VpnStage").Content);
+            Assert.Contains(language == "ru" ? "К переносу — 3" : "Selected for transfer — 3", Find<TextBlock>("VpnCounts").Text);
+            Assert.Equal(language == "ru" ? "Подготовить план переноса" : "Prepare transfer plan", Find<Button>("VpnStage").Content);
             Assert.False(Find<TextBox>("VpnHost").IsVisible);
             Assert.False(Find<CheckBox>("VpnTemporaryProbe").IsVisible);
-            window.UpdateLayout();
-            DocumentationTests.CaptureWindow(window, "full-transfer");
+            await CaptureAsync("vpn-transfer");
+            window.Height = 760;
             Click("VpnStage");
             if (scenario is "status-paused" or "status-back")
             {
@@ -502,9 +504,8 @@ public class VpnTransferTests
                 Assert.DoesNotContain("ping", Find<TextBlock>("PlanTarget").Text);
                 Assert.True(Find<Button>("CancelTransferButton").IsVisible);
                 Assert.True(Find<Button>("VpnBack").IsEffectivelyVisible);
-                Assert.Contains("выбору направления", Find<Button>("VpnBack").Content?.ToString());
-                window.UpdateLayout();
-                DocumentationTests.CaptureWindow(window, "full-plan");
+                Assert.Contains(language == "ru" ? "выбору направления" : "tunnel selection", Find<Button>("VpnBack").Content?.ToString());
+                await CaptureAsync("vpn-plan");
                 Click("CancelTransferButton");
                 Assert.True(Find<ScrollViewer>("VpnPage").IsVisible);
                 Assert.True(Find<StackPanel>("VpnOverview").IsVisible);

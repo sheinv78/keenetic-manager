@@ -612,14 +612,6 @@ public class ResolverPlanTests
         Assert.Equal(0, device.Checks);
     }
 
-    private static async Task CaptureDnsAsync(Window window, string name)
-    {
-        if (!DocumentationTests.CaptureEnabled) return;
-        // Снимаем кадр после анимации раскрытия и прокрутки.
-        await Task.Delay(300);
-        DocumentationTests.CaptureWindow(window, name);
-    }
-
     [AvaloniaTheory]
     [InlineData("ru")]
     [InlineData("en")]
@@ -658,14 +650,14 @@ public class ResolverPlanTests
             Assert.False(Find<TextBlock>("ResolverDetails").IsVisible);
             Assert.True(advanced.IsVisible && manual.IsVisible);
             Assert.Equal(advanced.Bounds.Width, manual.Bounds.Width);
-            await CaptureDnsAsync(window, $"dns-{language}");
+            await DocumentationTests.CaptureAfterLayoutAsync(window, $"dns-{language}");
 
             window.Width = window.MinWidth;
             Layout();
             Assert.True(status.Bounds.Bottom < servers.Bounds.Top);
             Assert.Equal(status.Bounds.Width, servers.Bounds.Width);
             Assert.Equal(page.Viewport.Width, card.Bounds.Width);
-            await CaptureDnsAsync(window, $"dns-narrow-{language}");
+            await DocumentationTests.CaptureAfterLayoutAsync(window, $"dns-narrow-{language}");
             var collapsedHeight = card.Bounds.Height;
             advanced.IsExpanded = manual.IsExpanded = true;
             Layout();
@@ -679,7 +671,7 @@ public class ResolverPlanTests
             var corner = test.TranslatePoint(new Point(test.Bounds.Width, test.Bounds.Height), page)!.Value;
             Assert.InRange(corner.Y, test.Bounds.Height, page.Viewport.Height);
             Assert.InRange(corner.X, test.Bounds.Width, page.Viewport.Width);
-            await CaptureDnsAsync(window, $"dns-expanded-{language}");
+            await DocumentationTests.CaptureAfterLayoutAsync(window, $"dns-expanded-{language}");
 
             window.Width = 1500;
             Layout();
@@ -687,7 +679,7 @@ public class ResolverPlanTests
             Assert.Equal(1120, card.Bounds.Width);
             page.ScrollToHome();
             Layout();
-            await CaptureDnsAsync(window, $"dns-wide-{language}");
+            await DocumentationTests.CaptureAfterLayoutAsync(window, $"dns-wide-{language}");
             Assert.Empty(device.Commands);
         }
         finally { window.Close(); folder.Delete(true); }
@@ -1008,7 +1000,7 @@ public class ResolverPlanTests
             Assert.Equal(mixed, window.FindControl<Border>("DnsServersPanel")!.IsVisible);
             if (!mixed)
                 Assert.Equal(window.FindControl<Grid>("DnsFacts")!.Bounds.Width, window.FindControl<StackPanel>("DnsStatusBlock")!.Bounds.Width);
-            await CaptureDnsAsync(window, mixed ? "dns-mixed" : "dns-unprotected");
+            await DocumentationTests.CaptureAfterLayoutAsync(window, mixed ? "dns-mixed" : "dns-unprotected");
             Click("DnsEnable");
             Click("DnsEnable");
             while (!device.Commands.Contains(Save) || !window.FindControl<ScrollViewer>("ResolverPage")!.IsVisible ||

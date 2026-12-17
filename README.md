@@ -6,11 +6,13 @@
 
 Keenetic Manager is a Windows and Linux desktop app for managing IPv4 routes on Keenetic and Netcraze routers. Check which service networks use a VPN, choose a direct connection or move routes to another tunnel. Review the commands in the change plan before applying route changes. Use the menu in the upper right to switch between English and Russian.
 
-**[Preview release 0.1.0](https://github.com/sheinv78/keenetic-manager/releases/tag/v0.1.0)**
+**[Preview release 0.2.0](https://github.com/sheinv78/keenetic-manager/releases/tag/v0.2.0)**
 
-[Windows x64 installer](https://github.com/sheinv78/keenetic-manager/releases/download/v0.1.0/KeeneticManager-0.1.0-win-x64-setup.exe) · [Windows x64 ZIP](https://github.com/sheinv78/keenetic-manager/releases/download/v0.1.0/KeeneticManager-0.1.0-win-x64.zip) · [Debian and Ubuntu x64](https://github.com/sheinv78/keenetic-manager/releases/download/v0.1.0/keenetic-manager_0.1.0_amd64.deb)
+[Windows x64 installer](https://github.com/sheinv78/keenetic-manager/releases/download/v0.2.0/KeeneticManager-0.2.0-win-x64-setup.exe) · [Windows x64 ZIP](https://github.com/sheinv78/keenetic-manager/releases/download/v0.2.0/KeeneticManager-0.2.0-win-x64.zip) · [Debian and Ubuntu x64](https://github.com/sheinv78/keenetic-manager/releases/download/v0.2.0/keenetic-manager_0.2.0_amd64.deb)
 
 All three packages include .NET. Download the matching `.sha256` file from the release page to verify your package.
+
+**Upgrading from 0.1.0.** Quit the app, including the tray icon. On Windows, run the new installer over the existing installation or extract the ZIP into a separate folder. On Debian or Ubuntu, install the new DEB using the command below. You can keep the previous installation in place during the upgrade. The **List updates** page checks the RockBlack catalog. For app updates, visit [GitHub Releases](https://github.com/sheinv78/keenetic-manager/releases).
 
 [Windows setup](#windows-x64-installer) · [ZIP](#windows-x64-zip) · [Linux setup](#linux-x64-deb) · [Run from source](#run-from-source)
 
@@ -18,7 +20,7 @@ All three packages include .NET. Download the matching `.sha256` file from the r
 
 ## Check a service’s routes and choose a VPN
 
-The screenshots show the development version with a simulated router, sample addresses and a sample catalog. In [version 0.1.0](https://github.com/sheinv78/keenetic-manager/blob/v0.1.0/README.md), the network lists appear in the expandable **Details** section.
+The screenshots show Keenetic Manager 0.2.0 with a simulated router and a sample catalog. Networks, addresses and connection names are examples.
 
 Open **Router**, enter the address, username and password, then click **Connect** or press Enter in the password field.
 
@@ -46,9 +48,9 @@ Before your first change, back up the settings using **Configuration → Export 
 
 ## Windows x64 installer
 
-In PowerShell, run `Get-FileHash .\KeeneticManager-0.1.0-win-x64-setup.exe -Algorithm SHA256` and compare the result with the checksum in the `.sha256` file. For the ZIP, substitute the archive name.
+In PowerShell, run `Get-FileHash .\KeeneticManager-0.2.0-win-x64-setup.exe -Algorithm SHA256` and compare the result with the checksum in the `.sha256` file. For the ZIP, substitute the archive name.
 
-Run `KeeneticManager-0.1.0-win-x64-setup.exe`. Setup adds a Start menu shortcut for the current user and offers an optional desktop shortcut. It includes .NET and requires no administrator privileges. Start the app manually after installation. Saved credentials may reconnect automatically.
+Run `KeeneticManager-0.2.0-win-x64-setup.exe`. Setup adds a Start menu shortcut for the current user and offers an optional desktop shortcut. It includes .NET and requires no administrator privileges. Start the app manually after installation. Saved credentials may reconnect automatically.
 
 Close the app before updating. If background mode is enabled, choose **Exit** from the tray menu. Run the new installer. If a portable copy starts at login, enable that option again in the installed app.
 
@@ -64,7 +66,7 @@ To create a local build, use Windows x64, PowerShell 7.2 or newer and the .NET 1
 
 ## Linux x64 DEB
 
-Place the package and its `.sha256` file in the same folder. In that folder, run `sha256sum -c keenetic-manager_0.1.0_amd64.deb.sha256`. If verification succeeds, run `sudo apt install ./keenetic-manager_0.1.0_amd64.deb`. Start **Keenetic Manager** from the application menu or run `keenetic-manager`. The .NET runtime is included. Run `keenetic-manager --check-startup` to check both interface languages without connecting to a router.
+Place the package and its `.sha256` file in the same folder. In that folder, run `sha256sum -c keenetic-manager_0.2.0_amd64.deb.sha256`. If verification succeeds, run `sudo apt install ./keenetic-manager_0.2.0_amd64.deb`. Start **Keenetic Manager** from the application menu or run `keenetic-manager`. The .NET runtime is included. Run `keenetic-manager --check-startup` to check both interface languages without connecting to a router.
 
 To build locally, run `bash packaging/build-linux.sh` from the repository root on Debian or Ubuntu amd64 with a graphical session (including WSLg), .NET 11 SDK, Python 3, dpkg and desktop-file-utils. The script validates the desktop entry, compares the extracted files and checks startup before writing the DEB and SHA-256 file to `bin/releases`.
 
@@ -251,6 +253,10 @@ The default background interval is 24 hours. Change it or turn scheduling off. M
 
 ## Encrypted DNS
 
+On a local connection, the summary shows the protection mode, the number of plain DNS servers and whether interception is enabled. Encrypted servers appear to the right or below the summary in a narrow window. You can test the router’s response and check a server from your computer independently.
+
+![Strict DNS mode with two DoH servers and transit DNS interception enabled](assets/dns-en.png)
+
 Open **Encrypted DNS** to test a server without connecting to a router. For DoH enter an HTTPS URL with a path, without credentials or a query string. For DoT enter an IPv4 address, port (normally 853) and TLS server name. Avoid URLs containing secrets. Choose **Test from computer** to validate TLS and request an A record for `example.org`. DoH also checks the HTTP status and media type and rejects redirects.
 
 Connect locally using a private router IPv4 address with the required [Keenetic component](https://support.keenetic.com/starter/kn-1121/en/25049-dot-and-doh-proxy-servers-for-dns-requests-encryption.html) already installed. The app does not install components or reboot the router.
@@ -298,21 +304,23 @@ Tested on a simulator. Single-label support for `ru` needs device verification. 
 
 In **VPN connections**, each tunnel has its own card with its name, interface ID, state, Internet access settings and route count. The cards appear in two columns on wide screens and one column in narrow windows.
 
-To remove a saved tunnel, move or remove its routes, check other references and disable it. Choose **Delete…** on its card. Verify the name and interface ID in the plan. **Keep tunnel** discards the plan. **Delete tunnel** removes the selected tunnel settings and keys and saves the configuration. Restoring them requires the original file or a backup.
+In this example, London has three routes to move to Amsterdam. If both tunnels are already set up, [skip to choosing the direction](#choose-the-direction-and-review-the-plan).
 
-Choose **Set name** on an unnamed tunnel’s card or **Rename** to change an existing name. Enter a name, select **Add to plan** and confirm. The app changes only the interface description on the router. The tunnel stays in its current state and retains its routes.
+![London and Amsterdam tunnel cards with Transfer routes next to Add tunnel](assets/vpn-cards-en.png)
+
+### Import WireGuard and AmneziaWG profiles
 
 Import uses the file name without the extension. For example, “London 2.conf” becomes “London 2”. Check the name in the plan before saving. The app omits the folder and replaces unsupported characters with spaces. If the file name contains no letters or digits, you can name the tunnel after import.
 
-On a WireGuard or AmneziaWG card, **Enable tunnel** and **Disable tunnel** open a separate plan. Check the interface name and confirm. Disabling a tunnel may interrupt router access or redirect traffic. Static routes keep their assigned interfaces. The enabled state reflects the router configuration. Test peer connectivity separately. Switching is unavailable if the configured state is ambiguous.
-
 1. Select **+ Add tunnel**. The form is already open for the first tunnel. To activate the tunnel immediately, select the option to enable it after setup. By default, the new interface is created disabled.
-2. Choose **Add tunnel from file…** and select a client `.conf` with one IPv4 interface address and one peer. The importer supports IPv4 AllowedIPs, an endpoint address or hostname with a port, MTU, ListenPort, PresharedKey and PersistentKeepalive. IPv6 in Address or AllowedIPs, scripts and unknown fields stop import. The error shows the line number and reason.
+2. Select **Add tunnel from file…** and open a client `.conf` with one IPv4 interface address and one peer. You can omit the address mask, use multiple `DNS` lines and set `PersistentKeepalive = off`. The importer accepts IPv4 networks in `AllowedIPs`, an endpoint address or hostname with a port, `MTU`, `ListenPort`, `PresharedKey` and `PersistentKeepalive`. IPv6 in `Address` or `AllowedIPs`, scripts and unknown fields stop the import. The error identifies the line, field and reason.
 3. Check the interface name and priority in **Change plan**. **Use for accessing the Internet** is checked. The app picks an unused priority and warns if the new tunnel could become the default connection. Review connection priorities on the router, especially if automatic failover is enabled.
 4. DNS servers from the file appear only in the preview. When local diagnostics confirm strict DNS mode, the app also disables DNS servers on the new interface. If diagnostics are unavailable, it skips this additional restriction. DNS settings on existing connections stay unchanged.
 5. Choose **Confirm and apply to router**. Until then you can cancel the import as one item. The plan and progress messages hide private and preshared keys and the contents of packets I1–I5.
 
 AmneziaWG profiles can include Jc, Jmin, Jmax, S1–S4, H1–H4 numbers or ranges, and I1–I5 packets with `b`, `r`, `rc`, `rd` and `t` tags. Extended parameters require [KeeneticOS 5.1](https://support.keenetic.com/carrier/kn-1721/en/100607-os-5-1.html) or [NDMS 5.1](https://support.netcraze.ru/speedster/nc-3013/en/100616-os-5-1.html) or later. The app checks the firmware version before creating the interface. Import and switching have been tested on a simulator.
+
+### Resume or cancel an interrupted import
 
 You can cancel before applying the plan without changing the router. If import stopped before saving, reconnect to the same router from the same computer and user account. Open **VPN connections** and check the new disabled tunnel on the separate **Finish tunnel import** card.
 
@@ -321,13 +329,23 @@ You can cancel before applying the plan without changing the router. If import s
 
 The app checks both configurations again before applying the plan. Unrelated changes block the operation. After cancellation the app verifies that the original settings are back.
 
+### Manage a tunnel
+
 After saving, the app reads back the configuration and shows a card for the new tunnel. Enable it before transferring routes.
+
+Choose **Set name** on an unnamed tunnel’s card or **Rename** to change an existing name. Enter a name, select **Add to plan** and confirm. The app changes only the interface description on the router. The tunnel stays in its current state and retains its routes.
+
+On a WireGuard or AmneziaWG card, **Enable tunnel** and **Disable tunnel** open a separate plan. Check the interface name and confirm. Disabling a tunnel may interrupt router access or redirect traffic. Static routes keep their assigned interfaces. The enabled state reflects the router configuration. Test peer connectivity separately. Switching is unavailable if the configured state is ambiguous.
+
+### Choose the direction and review the plan
+
+The wizard moves all manual and service IPv4 static routes on the source tunnel together, except the default route. For individual networks use **Routes**. Green means enabled in the configuration, red means disabled and grey means unknown.
 
 With at least two tunnels, choose **Transfer routes…** next to **+ Add tunnel** above the cards. Choose the source under **From** and the destination under **To**. If only one tunnel has routes, it is preselected as the source. With two tunnels, choosing one fills in the other field automatically. The arrow below the lists shows the direction. The button between the lists reverses it.
 
-Use **Back** at the top of the window or press **Esc** to return from the plan to the selected tunnels, then to the cards. Going back clears the preview and keeps the selected direction for editing. Choose **Prepare transfer plan** to check the selection again. Routes only change after confirmation.
+![Step 1. Two service routes and one manual route will move from London to Amsterdam](assets/vpn-transfer-en.png)
 
-The wizard moves all manual and service IPv4 static routes on the source tunnel together, except the default route. For individual networks use **Routes**. Green means enabled in the configuration, red means disabled and grey means unknown.
+Use **Back** at the top of the window or press **Esc** to return from the plan to the selected tunnels, then to the cards. Going back clears the preview and keeps the selected direction for editing. Choose **Prepare transfer plan** to check the selection again. Routes only change after confirmation.
 
 Select **Prepare transfer plan**. The app reads the destination interface and WireGuard peer status from Keenetic. When connected, the plan opens without a ping or a temporary route. If the router reports that the destination is offline, wait for it to connect and try again. The source tunnel can be offline.
 
@@ -335,11 +353,17 @@ A network containing the old VPN server address moves with the other routes. If 
 
 Only when firmware does not report the connection status does the app offer a ping check. Choose a reachable IPv4 address covered by the destination tunnel’s AllowedIPs. If it already uses that tunnel, select **Test connection and prepare plan**. Otherwise you can opt into a temporary route to an unused public IPv4 address outside local networks. This requires connecting to the router by IP. All traffic to that address uses the destination tunnel during each check. The app adds the temporary /32 only after confirmation and removes it after each check.
 
+![Step 2. Three pairs of route commands, a back button and a separate option to cancel the entire transfer](assets/vpn-plan-en.png)
+
 The second step shows the direction, route count and all commands in the plan. **Cancel transfer** cancels the entire plan. After confirmation the app reads the connection status again. For each network it adds the new rule, verifies both rules in the running configuration, removes the old one and checks the active path. It rechecks connectivity and paths before saving, then verifies both the configuration and active paths after saving. No reboot is requested.
 
 On failure before saving, the app attempts to restore rules in reverse order while the running and saved configurations match the expected states. Recovery is not guaranteed after concurrent edits, lost connectivity, app shutdown or a missing save response. Reconnect and inspect both configurations before retrying. Temporary coexistence of both routes and failure recovery have been tested on a simulator. Traffic may be interrupted briefly.
 
 When connecting by hostname, check the path to the server's IP separately. The old tunnel remains available if you need to move the routes back. [Keenetic CLI reference for interface-bound ping](https://storage.googleapis.com/docs.help.keenetic.com/cli/4.1/en/cli_manual_kn-2410.pdf#page=663) · [WireGuard configuration example](https://support.keenetic.com/explorer-4g/kn-4910/en/43358-connecting-three-local-networks-via-wireguard-vpn.html)
+
+### Remove the old tunnel
+
+To remove a saved tunnel, move or remove its routes, check other references and disable it. Choose **Delete…** on its card. Verify the name and interface ID in the plan. **Keep tunnel** discards the plan. **Delete tunnel** removes the selected tunnel settings and keys and saves the configuration. Restoring them requires the original file or a backup.
 
 ## Optimize routes
 

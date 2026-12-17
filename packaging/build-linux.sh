@@ -23,7 +23,7 @@ install -m644 LICENSE "$docs/copyright"
 ln -s copyright "$docs/LICENSE"
 install -m644 README.md README.ru.md CHANGELOG.md ARCHITECTURE.md ROADMAP.md ROADMAP.ru.md "$docs"
 install -d "$docs/assets" "$docs/design"
-install -m644 assets/keenetic-manager.jpg assets/{routes,services,plan}-{en,ru}.png "$docs/assets"
+install -m644 assets/keenetic-manager.jpg assets/{routes,services,plan,vpn-cards,vpn-transfer,vpn-plan,dns}-{en,ru}.png "$docs/assets"
 install -m644 design/workspace.html "$docs/design"
 cat > "$desktop" <<EOF
 [Desktop Entry]

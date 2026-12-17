@@ -34,6 +34,8 @@ foreach ($file in 'README.ru.md','README.md','CHANGELOG.md','LICENSE') {
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'START.txt') -Destination $publish
 foreach ($file in 'ARCHITECTURE.md','ROADMAP.md','ROADMAP.ru.md','assets/keenetic-manager.jpg',
     'assets/routes-en.png','assets/routes-ru.png','assets/services-en.png','assets/services-ru.png','assets/plan-en.png','assets/plan-ru.png',
+    'assets/vpn-cards-en.png','assets/vpn-cards-ru.png','assets/vpn-transfer-en.png','assets/vpn-transfer-ru.png',
+    'assets/vpn-plan-en.png','assets/vpn-plan-ru.png','assets/dns-en.png','assets/dns-ru.png',
     'src/KeeneticManager.Desktop/Assets/keenetic-manager.png','design/workspace.html') {
     $destination = Join-Path $publish $file
     [void][IO.Directory]::CreateDirectory((Split-Path $destination))

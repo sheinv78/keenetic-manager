@@ -364,7 +364,7 @@ public class WireGuardImportTests
             Assert.True(Find<Border>("VpnTransferCard").IsVisible);
             Assert.False(Find<StackPanel>("VpnOverview").IsVisible);
             Assert.False(Find<Button>("VpnCancelImport").IsVisible);
-            DocumentationTests.CaptureWindow(window, "vpn-transfer-ru");
+            DocumentationTests.CaptureWindow(window, "vpn-import-ru");
         }
         finally { window.Close(); folder.Delete(true); }
     }

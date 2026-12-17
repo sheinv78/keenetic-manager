@@ -24,6 +24,16 @@ public class DocumentationTests
         frame.Save(Path.Combine(Output!, $"{name}.png"));
     }
 
+    internal static async Task CaptureAfterLayoutAsync(Window window, string name)
+    {
+        if (!CaptureEnabled) return;
+        // Даём окну отрисовать новую страницу и завершить анимацию раскрытия или прокрутки.
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        await Task.Delay(300);
+        CaptureWindow(window, name);
+    }
+
     [AvaloniaTheory]
     [InlineData("ru")]
     [InlineData("en")]
@@ -75,7 +85,7 @@ public class DocumentationTests
             Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
         }
-        void Capture(string page) => CaptureWindow(window, $"{page}-{language}");
+        Task CaptureAsync(string page) => CaptureAfterLayoutAsync(window, $"{page}-{language}");
         window.Show();
         try
         {
@@ -87,10 +97,10 @@ public class DocumentationTests
                 row => row.Title == "Google");
             Assert.Equal("192.0.2.80/29", Assert.Single(google.Group.Routes).Network);
             Assert.Contains("Amsterdam (Wireguard0)", google.Current);
-            Capture("routes");
+            await CaptureAsync("routes");
             Click("VpnPageButton");
             await WaitFor(() => window.TunnelCard("Wireguard0").Toggle.IsVisible);
-            Capture("vpn");
+            await CaptureAsync("vpn");
             Click("RoutesPageButton");
             window.Height = 740;
             Click("ServicesPageButton");
@@ -103,7 +113,7 @@ public class DocumentationTests
             Assert.True(tunnel.IsEffectivelyVisible && direct.IsEffectivelyVisible);
             Assert.Equal("192.0.2.80/29", Assert.Single(tunnel.Items.Cast<ServiceNetworkRow>()).Network);
             Assert.Equal(["198.51.100.0/29", "203.0.113.0/29"], direct.Items.Cast<ServiceNetworkRow>().Select(r => r.Network));
-            Capture("services");
+            await CaptureAsync("services");
             Click("RouteViaTunnel");
             var plan = Find<ListBox>("PlanList");
             await WaitFor(() => plan.ItemCount == 1 && Find<Grid>("PlanPage").IsVisible);
@@ -115,7 +125,7 @@ public class DocumentationTests
             await WaitFor(() => window.Bounds.Height == 640 && plan.GetVisualDescendants().OfType<TextBlock>()
                 .Any(text => text.IsEffectivelyVisible && text.Text == row.Commands && text.Bounds.Height > 0));
             Assert.Empty(plan.GetVisualDescendants().OfType<Expander>());
-            Capture("plan");
+            await CaptureAsync("plan");
         }
         finally
         {
