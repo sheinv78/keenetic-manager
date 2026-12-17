@@ -1,0 +1,64 @@
+name: Release packages
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['release/**']
+
+permissions:
+  contents: read
+
+jobs:
+  packages:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '11.0.x'
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y desktop-file-utils xvfb xauth libfontconfig1 libgl1 libxrandr2 libxi6 libxcursor1 libsm6
+      - name: Run tests
+        run: dotnet test KeeneticManager.slnx -c Release -p:TreatWarningsAsErrors=true
+      - name: Build and check Windows packages
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = Join-Path $env:RUNNER_TEMP 'innosetup.exe'
+          $tools = Join-Path $env:RUNNER_TEMP 'InnoSetup'
+          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_3/innosetup-6.7.3.exe' -OutFile $setup
+          if ((Get-FileHash $setup).Hash -ne '9c73c3bae7ed48d44112a0f48e66742c00090bdb5bef71d9d3c056c66e97b732') {
+            throw 'Inno Setup SHA-256 mismatch'
+          }
+          $process = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT /CURRENTUSER /NORESTART /DIR=`"$tools`"" -WindowStyle Hidden -Wait -PassThru
+          if ($process.ExitCode) { throw 'Inno Setup installation failed' }
+          ./packaging/build-windows.ps1 -Installer -Compiler (Join-Path $tools 'ISCC.exe')
+          ./packaging/test-windows-installer.ps1
+      - name: Build and check Linux package
+        if: runner.os == 'Linux'
+        run: |
+          xvfb-run -a bash packaging/build-linux.sh
+          cd bin/releases
+          sha256sum -c *.deb.sha256
+          sudo apt-get install -y --no-install-recommends ./keenetic-manager_*_amd64.deb
+          xvfb-run -a timeout 45s keenetic-manager --check-startup
+          sudo apt-get remove -y keenetic-manager
+      - uses: actions/upload-artifact@v6
+        with:
+          name: packages-${{ matrix.os }}
+          if-no-files-found: error
+          path: |
+            bin/releases/*.exe
+            bin/releases/*.zip
+            bin/releases/*.deb
+            bin/releases/*.sha256

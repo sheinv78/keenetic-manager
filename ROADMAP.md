@@ -16,7 +16,7 @@
 
 **Duplicate route test, 14 December 2026.** Ultra (NC-1812), firmware `5.02.C.1.0-1`. Adding the same temporary IPv4 route over PPPoE twice with no extra options produced one running configuration entry and one active route. One removal cleared the entry. The startup configuration remained unchanged. This test could not establish whether one of two existing copies can be removed independently, so duplicate handling remains read-only.
 
-The table distinguishes features of the [0.2.0 preview](https://github.com/sheinv78/keenetic-manager/releases/tag/v0.2.0) from remaining work. The [guide](README.md) shows the desktop app with sample data. The interactive prototype also includes proposed workflows.
+The table distinguishes features of the [0.3.0 release](https://github.com/sheinv78/keenetic-manager/releases/tag/v0.3.0) from remaining work. The [guide](README.md) shows the desktop app with sample data. The interactive prototype also includes proposed workflows.
 
 ## Application sections
 
