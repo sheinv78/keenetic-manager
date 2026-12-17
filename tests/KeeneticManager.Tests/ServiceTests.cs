@@ -771,7 +771,7 @@ public class ServiceTests
                 groups.Items.Cast<RouteGroupRow>().Select(r => r.Title));
             Click("ShowRouteTable");
             Assert.True(Find<Grid>("RouteTableView").IsVisible);
-            Click("BackToGroups");
+            Click("NavigateBack");
             Find<TextBox>("GroupSearch").Text = "you";
             while (groups.ItemCount != 2) await Task.Delay(10, timeout.Token);
             ActionFor("YouTube", "GroupDirect").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

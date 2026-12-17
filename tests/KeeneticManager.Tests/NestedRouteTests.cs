@@ -126,6 +126,15 @@ public class NestedRouteTests
             filter.IsChecked = true;
             Assert.Equal(1, rows.ItemCount);
             Assert.Equal(Child.Network, Assert.IsType<MainWindow.AnalysisRow>(rows.Items[0]).Route.Network);
+            await window.AnalyzeRoutesAsync();
+            var back = window.FindControl<Button>("NavigateBack")!;
+            back.Press();
+            Assert.True(filter.IsEffectivelyVisible);
+            Assert.True(filter.IsChecked);
+            Assert.Single(rows.Items);
+            back.Press();
+            Assert.False(filter.IsVisible);
+            Assert.True(window.FindControl<Grid>("RouteDiagnostics")!.IsEffectivelyVisible);
             Assert.Equal(1, handler.Reads);
         }
         finally { window.Close(); }

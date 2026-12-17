@@ -249,6 +249,8 @@ public partial class MainWindow
 
     private void ResetRouteSession()
     {
+        planOrigin = null;
+        analysisOrigin = null;
         CancelGroupDestination();
         showRouteTable = false;
         GroupSearch.Text = "";
@@ -287,6 +289,7 @@ public partial class MainWindow
 
     private void OpenDraft()
     {
+        if (currentPage != "plan") planOrigin = currentPage;
         comparisonLanguage = null;
         planMessage = null;
         lastCommand = null;
@@ -497,7 +500,7 @@ public partial class MainWindow
         CancelTransferButton.IsVisible = draft?.Transfer != null;
         CancelTransferButton.Content = T("VpnCancelTransfer");
         CancelTransferButton.IsEnabled = !busy;
-        RenderVpnBack();
+        RenderBackButton();
         PlanList.IsEnabled = !busy;
         PlanPageButton.IsEnabled = !Observing;
         RenderJournal(busy, count);
@@ -517,7 +520,6 @@ public partial class MainWindow
         ConnectButton.IsEnabled = canConnect || PlanAwaitingLogin != null && !busy && connectionCancellation == null;
         FindButton.IsEnabled = canConnect && !IsRemote;
         SwitchRouter.IsEnabled = RefreshRouter.IsEnabled = canConnect;
-        BackToSession.IsEnabled = !profileBusy && connectionCancellation == null && discoveryCancellation == null;
         DisconnectButton.IsEnabled = canConnect;
         SessionPlanHint.IsVisible = connected && count > 0;
         RenderCacheButton();
@@ -557,6 +559,7 @@ public partial class MainWindow
             ResetActiveRoutes();
             ResetRanges();
             ResetComments();
+            planOrigin = null;
             configurationText = saved;
             snapshotTime = DateTimeOffset.Now;
             report = loaded;

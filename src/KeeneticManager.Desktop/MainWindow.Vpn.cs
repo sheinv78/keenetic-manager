@@ -1,7 +1,6 @@
 using System.Net;
 using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia.Input;
 using Avalonia.Platform.Storage;
 using System.Text;
 using KeeneticManager.Core.Router;
@@ -67,14 +66,6 @@ public partial class MainWindow
         VpnStartTransfer.Click += (_, _) =>
         {
             if (VpnStartTransfer.IsEffectivelyVisible && VpnStartTransfer.IsEnabled) OpenVpnWizard();
-        };
-        VpnBack.Click += (_, _) => GoBackInVpnWizard();
-        KeyDown += (_, args) =>
-        {
-            if (args.Key != Key.Escape || args.Handled || !VpnBack.IsVisible || !VpnBack.IsEnabled ||
-                VpnFrom.IsDropDownOpen || VpnTo.IsDropDownOpen || Language.IsDropDownOpen) return;
-            args.Handled = true;
-            GoBackInVpnWizard();
         };
         ImportWireGuard.Click += async (_, _) => await PickWireGuardAsync();
         VpnPageButton.Click += (_, _) =>
@@ -200,21 +191,9 @@ public partial class MainWindow
         (VpnFrom.SelectedItem == null ? VpnFrom : VpnTo).Focus();
     }
 
-    private void RenderVpnBack()
+    private void ReturnToVpnDirection()
     {
-        bool inPlan = currentPage == "plan" && draft?.Transfer != null;
-        VpnBack.IsVisible = inPlan || currentPage == "vpn" && vpnWizardOpen;
-        VpnBack.Content = T(inPlan ? "VpnBackToDirection" : "VpnBack");
-        VpnBack.IsEnabled = !inPlan || connected && session != null && !JournalBlocked &&
-            !openingFile && connectionCancellation == null && applyCancellation == null &&
-            !Observing && !recoveryPending && duplicatePreviews.Count == 0;
-    }
-
-    private void GoBackInVpnWizard()
-    {
-        if (!VpnBack.IsVisible || !VpnBack.IsEnabled) return;
-        if (currentPage == "vpn") ReturnToVpnOverview();
-        else if (currentPage == "plan" && applyCancellation == null && draft?.Transfer is { } transfer)
+        if (currentPage == "plan" && applyCancellation == null && draft?.Transfer is { } transfer)
         {
             // Убираем только предварительный план. При следующем переходе связь проверяется заново.
             draft.Undo(0);
@@ -327,7 +306,7 @@ public partial class MainWindow
         InternetImportedLabel.Text = T("WgInternet");
         AutomationProperties.SetName(InternetImported, InternetImportedLabel.Text);
         VpnImport.IsVisible = online && !vpnWizardOpen && (count == 0 || resuming || vpnImportOpen);
-        RenderVpnBack();
+        RenderBackButton();
         VpnActions.IsVisible = count > 0 && !resuming;
         VpnStartTransfer.Content = T("VpnStartTransfer");
         VpnStartTransfer.IsVisible = count >= 2 && !resuming;

@@ -183,7 +183,7 @@ public class VpnTransferTests
             }
             if (count >= 2)
             {
-                Find<Button>("VpnBack").Press();
+                Find<Button>("NavigateBack").Press();
                 Assert.False(Find<StackPanel>("VpnTransfer").IsVisible);
                 Assert.True(Find<StackPanel>("VpnOverview").IsVisible);
                 Find<Button>("VpnStartTransfer").Press();
@@ -330,7 +330,7 @@ public class VpnTransferTests
             Assert.True(start.IsEffectivelyEnabled && start.IsEffectivelyVisible);
             Assert.Same(add.Parent, start.Parent);
             Assert.True(start.Bounds.Right < add.Bounds.Left);
-            Assert.False(Find<Button>("VpnBack").IsVisible);
+            Assert.False(Find<Button>("NavigateBack").IsVisible);
             Assert.Equal("Маршрутов — 1", cards[1].Routes.Text);
             if (count == 4)
             {
@@ -365,8 +365,8 @@ public class VpnTransferTests
             }
             Layout();
             DocumentationTests.CaptureWindow(window, $"vpn-direction-{count}");
-            Find<Button>("VpnBack").Press();
-            Assert.False(Find<Button>("VpnBack").IsVisible);
+            Find<Button>("NavigateBack").Press();
+            Assert.False(Find<Button>("NavigateBack").IsVisible);
             start.Press();
             if (count == 4) Assert.Null(from.SelectedItem);
             else Assert.Same(cards[1].Tunnel, from.SelectedItem);
@@ -394,9 +394,9 @@ public class VpnTransferTests
         void Back()
         {
             window.UpdateLayout();
-            Assert.True(Find<Button>("VpnBack").IsEffectivelyVisible);
+            Assert.True(Find<Button>("NavigateBack").IsEffectivelyVisible);
             if (keyboard) window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
-            else Find<Button>("VpnBack").Press();
+            else Find<Button>("NavigateBack").Press();
         }
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         window.Show();
@@ -429,7 +429,7 @@ public class VpnTransferTests
             Back();
             Assert.True(Find<StackPanel>("VpnOverview").IsEffectivelyVisible);
             Assert.True(Find<Button>("VpnStartTransfer").IsEnabled);
-            Assert.False(Find<Button>("VpnBack").IsVisible);
+            Assert.False(Find<Button>("NavigateBack").IsVisible);
             Assert.Equal(1, device.StatusReads);
             Assert.Empty(device.Commands);
         }
@@ -476,7 +476,7 @@ public class VpnTransferTests
                 await device.ProbeStarted.Task.WaitAsync(timeout.Token);
                 if (scenario == "status-back")
                 {
-                    Find<Button>("VpnBack").Press();
+                    Find<Button>("NavigateBack").Press();
                     while (!Find<Button>("VpnStartTransfer").IsEnabled) await Task.Delay(10, timeout.Token);
                     Assert.True(Find<StackPanel>("VpnOverview").IsVisible);
                 }
@@ -503,8 +503,8 @@ public class VpnTransferTests
                 Assert.Equal(BroadNew + "\n" + RemoveBroadOld, rows[2].Commands);
                 Assert.DoesNotContain("ping", Find<TextBlock>("PlanTarget").Text);
                 Assert.True(Find<Button>("CancelTransferButton").IsVisible);
-                Assert.True(Find<Button>("VpnBack").IsEffectivelyVisible);
-                Assert.Contains(language == "ru" ? "выбору направления" : "tunnel selection", Find<Button>("VpnBack").Content?.ToString());
+                Assert.True(Find<Button>("NavigateBack").IsEffectivelyVisible);
+                Assert.Contains(language == "ru" ? "выбору направления" : "tunnel selection", Find<Button>("NavigateBack").Content?.ToString());
                 await CaptureAsync("vpn-plan");
                 Click("CancelTransferButton");
                 Assert.True(Find<ScrollViewer>("VpnPage").IsVisible);

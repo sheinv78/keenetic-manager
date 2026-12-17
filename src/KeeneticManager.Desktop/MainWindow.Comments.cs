@@ -17,6 +17,7 @@ public partial class MainWindow
         registryRead = null;
         selectedComment = null;
         CommentEditor.IsVisible = false;
+        RenderBackButton();
     }
 
     private void DismissComment(object? sender, RoutedEventArgs args) => CloseCommentEditor();
@@ -51,6 +52,7 @@ public partial class MainWindow
         CommentHint.Text = T(StageCommentButton.IsEnabled ? "CommentReplaceWarning" :
             draft == null ? "FilePreview" : draft.Changes.Any(c => c.Route.Line == row.Route.Line) ? "Planned" : "UnsupportedComment");
         CommentEditor.IsVisible = true;
+        RenderBackButton();
     }
 
     private async void LookupNetworkClick(object? sender, RoutedEventArgs args)

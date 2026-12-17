@@ -46,7 +46,7 @@
         <TextBlock Name="Heading" FontSize="28" FontWeight="SemiBold" Foreground="{DynamicResource KmHeading}"/>
         <Button Grid.Column="1" Name="AddRouter" Margin="8,0,12,0" IsVisible="False"/>
         <ComboBox Grid.Column="2" Name="Language" MinWidth="125"/>
-        <Button Name="VpnBack" Grid.Row="1" Grid.ColumnSpan="3" Margin="0,12,0,0" IsVisible="False"/>
+        <Button Name="NavigateBack" Grid.Row="1" Grid.ColumnSpan="3" Margin="0,12,0,0" IsVisible="False"/>
       </Grid>
       <ScrollViewer Grid.Row="1" Name="RouterPage" IsVisible="False" HorizontalScrollBarVisibility="Disabled">
         <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" VerticalAlignment="Top">
@@ -84,7 +84,6 @@
               <TextBlock Name="SessionPlanHint" TextWrapping="Wrap" Foreground="{DynamicResource KmWarning}" IsVisible="False"/>
             </StackPanel>
             <StackPanel Name="RouterLoginForm" Spacing="10">
-              <Button Name="BackToSession" IsVisible="False"/>
               <Grid Name="ProfileSelection" ColumnDefinitions="*,Auto" ColumnSpacing="10" IsVisible="False">
                 <TextBlock Name="SelectedRouterName" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
@@ -354,10 +353,7 @@
                   Padding="18" MaxWidth="840" HorizontalAlignment="Left" VerticalAlignment="Top"
                   IsVisible="{Binding IsVisible, ElementName=CustomServiceEditor}">
             <StackPanel Name="CustomServiceEditor" IsVisible="False" Spacing="10">
-              <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,6">
-                <TextBlock Name="BuilderTitle" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap"/>
-                <Button Name="BackToServices" Grid.Column="1"/>
-              </Grid>
+              <TextBlock Name="BuilderTitle" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,6" TextWrapping="Wrap"/>
               <TextBlock Name="CustomServiceHint" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}"/>
               <TextBox Name="CustomName" MaxLength="48"/>
               <TextBlock Name="CustomDomainsLabel"/>
@@ -790,13 +786,10 @@
                 </ScrollViewer>
               </Grid>
               <Grid Name="RouteTableView" RowDefinitions="Auto,Auto,Auto,*,Auto,Auto">
-              <DockPanel Margin="0,0,0,10">
-                <Button DockPanel.Dock="Right" Name="BackToGroups" IsVisible="False" VerticalAlignment="Top" Margin="10,0,0,0"/>
-                <StackPanel>
+              <StackPanel Margin="0,0,0,10">
                   <TextBlock Name="SnapshotLabel" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}"/>
                   <TextBlock Name="ServiceGroupingHint" TextWrapping="Wrap" IsVisible="False" Foreground="{DynamicResource KmMuted}"/>
-                </StackPanel>
-              </DockPanel>
+              </StackPanel>
               <WrapPanel Grid.Row="1" Margin="0,0,0,8">
                 <StackPanel Margin="0,0,12,4"><TextBlock Name="GroupTitle"/><ComboBox Name="RouteGroup" MinWidth="164"/></StackPanel>
                 <StackPanel Margin="0,0,12,4"><TextBlock Name="SortTitle"/><ComboBox Name="RouteOrder" MinWidth="200"/></StackPanel>
@@ -944,7 +937,7 @@
             </Grid>
           </TabItem>
           <TabItem Name="AnalysisTab">
-            <Grid RowDefinitions="*,Auto" Margin="0,12,0,0">
+            <Grid Margin="0,12,0,0">
               <ScrollViewer Name="OptimizationView" HorizontalScrollBarVisibility="Disabled">
                 <Border Background="{DynamicResource KmCard}" BorderBrush="{DynamicResource KmDivider}" BorderThickness="1" CornerRadius="10"
                         VerticalAlignment="Top" Padding="22,20">
@@ -976,8 +969,6 @@
                   </StackPanel>
                 </Border>
               </ScrollViewer>
-              <Button Grid.Row="1" Name="BackToOptimization" Background="Transparent" Foreground="{DynamicResource KmLink}" Margin="0,8,0,0"
-                      IsVisible="{Binding IsVisible, ElementName=RouteDiagnostics}"/>
               <Grid Name="RouteDiagnostics" IsVisible="False" RowDefinitions="Auto,Auto,*,Auto">
               <StackPanel Spacing="6">
                 <WrapPanel>

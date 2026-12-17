@@ -76,6 +76,7 @@ public partial class MainWindow
 
     private void RenderRangeControls()
     {
+        RenderBackButton();
         CheckNested.Content = T(rangeRead != null ? "ServiceLoading" : nestedReport == null ? "NestedCheck" : "ShowConflicts");
         CheckNested.IsEnabled = configurationText != null && rangeRead == null && commentRead == null;
         CheckNested.IsVisible = comments == null && adjacentReport == null;

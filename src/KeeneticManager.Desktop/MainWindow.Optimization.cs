@@ -19,13 +19,6 @@ public partial class MainWindow
             RouteDiagnostics.IsVisible = true;
             RenderAnalysis();
         };
-        BackToOptimization.Click += (_, _) =>
-        {
-            ResetComments();
-            ResetRanges();
-            ResetOptimization();
-            RenderAnalysis();
-        };
         RetryOptimization.Click += (_, _) =>
         {
             ResetOptimization();
@@ -40,6 +33,16 @@ public partial class MainWindow
     }
 
     private bool CanStartRoutePlan => CanEditServices && draft!.PlanCount == 0 && duplicatePreviews.Count == 0;
+
+    private void ReturnFromDiagnostics(bool toOptimization)
+    {
+        ResetComments();
+        ResetRanges();
+        if (toOptimization) ResetOptimization();
+        RenderAnalysis();
+        if (toOptimization) ToggleDiagnostics.Focus();
+        else AnalyzeRoutesButton.Focus();
+    }
 
     private void ResetOptimization()
     {
@@ -103,7 +106,6 @@ public partial class MainWindow
     {
         if (exiting || RouteTabs.SelectedItem != AnalysisTab || currentPage != "routes") return;
         ToggleDiagnostics.Content = T("RouteDiagnostics");
-        BackToOptimization.Content = T("BackToOptimization");
         OptimizationView.IsVisible = !RouteDiagnostics.IsVisible;
         if (RouteDiagnostics.IsVisible) return;
 

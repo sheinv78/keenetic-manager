@@ -421,6 +421,9 @@
   <data name="CheckRoutes"><value>Optimize</value></data>
   <data name="RouteDiagnostics"><value>Detailed checks</value></data>
   <data name="BackToOptimization"><value>← Back to optimization</value></data>
+  <data name="BackToPage"><value>← Back to {0}</value></data>
+  <data name="BackToDiagnostics"><value>← Back to detailed checks</value></data>
+  <data name="BackToSuggestions"><value>← Back to suggestions</value></data>
   <data name="RetryOptimization"><value>Check again</value></data>
   <data name="RouteReductionOne"><value>Reduction of {0} route</value></data>
   <data name="RouteReductionFew"><value>Reduction of {0} routes</value></data>

@@ -57,6 +57,7 @@ public partial class MainWindow : Window
         this.reconnectStore = reconnectStore;
         this.createClient = createClient ?? (address => new RouterClient(address));
         InitializeComponent();
+        InitializeNavigation();
         Title = $"Keenetic Manager {typeof(MainWindow).Assembly.GetName().Version!.ToString(3)}";
         int selectedLanguage = 0;
         try
@@ -106,7 +107,6 @@ public partial class MainWindow : Window
         ConnectButton.Click += async (_, _) => await ConnectAsync();
         RefreshRouter.Click += async (_, _) => await RefreshRouterAsync();
         SwitchRouter.Click += (_, _) => ShowConnectionForm(true);
-        BackToSession.Click += (_, _) => ShowConnectionForm(false);
         PasswordVisibilityButton.Click += (_, _) => SetPasswordVisibility(!Password.RevealPassword);
         CancelButton.Click += (_, _) => connectionCancellation?.Cancel();
         FindButton.Click += async (_, _) => await FindRoutersAsync();
@@ -377,6 +377,8 @@ public partial class MainWindow : Window
     private void ShowPage(string page)
     {
         if (Observing && page != "services") return;
+        if (page != currentPage) navigationRevision++;
+        if (page != "plan") planOrigin = null;
         if (page != "services")
         {
             serviceRead?.Cancel();
@@ -386,8 +388,11 @@ public partial class MainWindow : Window
         if (page != "routes")
         {
             CancelGroupDestination();
-            ResetRanges();
-            ResetOptimization();
+            if (planOrigin != "routes" || !RouteDiagnostics.IsVisible)
+            {
+                ResetRanges();
+                ResetOptimization();
+            }
             CloseCommentEditor();
             commentRead?.Cancel();
         }
@@ -449,7 +454,7 @@ public partial class MainWindow : Window
         PlanPage.IsVisible = page == "plan";
         JournalOpen.IsVisible = JournalConfirm.IsVisible && !PlanPage.IsVisible;
         Heading.Text = PageTitle(page);
-        RenderVpnBack();
+        RenderBackButton();
     }
 
     private void SetPasswordVisibility(bool visible)

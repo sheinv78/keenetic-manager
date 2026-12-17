@@ -191,6 +191,7 @@ public partial class MainWindow
         }
         CustomServiceEditor.IsVisible = open;
         ServiceBrowser.IsVisible = !open;
+        RenderBackButton();
         ServicesPage.ScrollToHome();
         if (open) CustomName.Focus();
     }
@@ -228,7 +229,6 @@ public partial class MainWindow
         };
         ServicesPageButton.Click += (_, _) => { RefreshServiceNames(); ShowPage("services"); };
         CreateService.Click += (_, _) => ShowServiceEditor(true);
-        BackToServices.Click += (_, _) => ShowServiceEditor(false);
         RefreshTileTemplate();
         CoverageFilter.SelectionChanged += (_, _) => FilterServiceNames();
         CatalogSearch.TextChanged += (_, _) => FilterServiceNames();
@@ -434,7 +434,6 @@ public partial class MainWindow
         RouteAutomatic.IsEnabled = CanChangeDestination;
         RenderServicePath(name);
         BuilderTitle.Text = T("BuilderTitle");
-        BackToServices.Content = T("CustomService");
         CustomServiceHint.Text = T("CustomServiceHint");
         CustomName.Watermark = T("ProfileName");
         CustomNetworks.Watermark = "192.0.2.0/24";

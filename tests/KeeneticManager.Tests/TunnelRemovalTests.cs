@@ -171,7 +171,7 @@ public class TunnelRemovalTests
                 Assert.Equal(0, target.SelectedIndex);
                 Assert.Equal(count - 1, source.SelectedIndex);
                 Assert.NotSame(target.SelectedItem, cards[selected].Tunnel);
-                Find<Button>("VpnBack").Press();
+                Find<Button>("NavigateBack").Press();
                 Assert.Equal("Amsterdam (Wireguard1)", cards[selected].Tunnel.ChoiceLabel);
                 Layout();
                 DocumentationTests.CaptureWindow(window, $"vpn-{count}-tunnels-ru");

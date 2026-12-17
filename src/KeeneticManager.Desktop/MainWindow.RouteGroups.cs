@@ -32,12 +32,14 @@ public partial class MainWindow
             showRouteTable = true;
             RefreshRows();
         };
-        BackToGroups.Click += (_, _) =>
-        {
-            showRouteTable = false;
-            ExitRouteSelection();
-            RefreshRows();
-        };
+    }
+
+    private void ReturnToRouteGroups()
+    {
+        showRouteTable = false;
+        ExitRouteSelection();
+        RefreshRows();
+        ShowRouteTable.Focus();
     }
 
     private void CancelGroupDestination()
@@ -52,8 +54,7 @@ public partial class MainWindow
         bool online = connected && draft != null && session != null;
         GroupView.IsVisible = online && !showRouteTable;
         RouteTableView.IsVisible = !GroupView.IsVisible;
-        BackToGroups.IsVisible = online && showRouteTable;
-        BackToGroups.Content = T("BackToGroups");
+        RenderBackButton();
         if (!GroupView.IsVisible || draft == null)
         {
             RouteGroupList.ItemsSource = null;

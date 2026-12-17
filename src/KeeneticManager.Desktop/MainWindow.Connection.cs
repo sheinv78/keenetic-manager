@@ -32,7 +32,7 @@ public partial class MainWindow
 
     private void ShowConnectionForm(bool edit)
     {
-        if (!connected || draft?.Address == null || !(edit ? SwitchRouter : BackToSession).IsEnabled) return;
+        if (!connected || draft?.Address == null || !(edit ? SwitchRouter.IsEnabled : CanReturnToSession)) return;
         editingConnection = edit;
         connectionMessage = null;
         deletingProfile = null;
@@ -61,8 +61,7 @@ public partial class MainWindow
         var summary = endpoint != null && !editingConnection;
         RouterSummary.IsVisible = summary;
         RouterLoginForm.IsVisible = !summary;
-        BackToSession.IsVisible = !summary && !editingProfile && endpoint != null;
-        BackToSession.Content = T("BackToSession");
+        RenderBackButton();
         SwitchRouter.Content = T("SwitchRouter");
         RefreshRouter.Content = T("RefreshRouter");
         SessionPlanHint.Text = T("ServicePendingPlan");

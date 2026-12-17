@@ -90,12 +90,15 @@ public partial class MainWindow
     {
         var source = configurationText;
         if (source == null || analyzingRoutes) return;
+        var revision = navigationRevision;
         analyzingRoutes = true;
         RenderRouteAnalysis();
         try
         {
+            await Task.Yield();
+            if (revision != navigationRevision || !ReferenceEquals(source, configurationText)) return;
             var result = await Task.Run(() => RouteAnalysis.Read(new StringReader(source)));
-            if (!ReferenceEquals(source, configurationText)) return;
+            if (revision != navigationRevision || !ReferenceEquals(source, configurationText)) return;
             routeAnalysis = result;
             analysisSource = source;
             RenderRouteAnalysis();

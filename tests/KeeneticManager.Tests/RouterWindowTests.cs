@@ -67,7 +67,7 @@ public class RouterWindowTests
             Assert.Empty(password.Text!);
             address.Text = "https://other.example.org";
             password.Text = "unsaved";
-            Click("BackToSession");
+            Click("NavigateBack");
             Assert.True(summary.IsVisible);
             Assert.Empty(password.Text!);
             Assert.Equal("http://192.0.2.1", address.Text);

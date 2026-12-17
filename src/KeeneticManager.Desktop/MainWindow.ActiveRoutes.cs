@@ -23,14 +23,18 @@ public partial class MainWindow
         RouteTabs.SelectionChanged += async (_, args) =>
         {
             if (args.Source != RouteTabs) return;
+            navigationRevision++;
+            if (RouteTabs.SelectedItem == DetailedAnalysisTab)
+                analysisOrigin = args.RemovedItems.OfType<TabItem>().FirstOrDefault();
             if (RouteTabs.SelectedItem != ConfiguredTab) CancelGroupDestination();
             else UpdateGroupActions();
-            if (RouteTabs.SelectedIndex != 2)
+            if (RouteTabs.SelectedItem != AnalysisTab && RouteTabs.SelectedItem != DetailedAnalysisTab)
             {
                 ResetOptimization();
                 ResetRanges();
                 ResetComments();
             }
+            RenderBackButton();
             if (RouteTabs.SelectedIndex == 1)
             {
                 ExitRouteSelection();

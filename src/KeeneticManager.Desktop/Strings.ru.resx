@@ -420,7 +420,10 @@
   <data name="SplitExisting"><value>Существующая строка #{0} · {1} · {2}</value></data>
   <data name="CheckRoutes"><value>Оптимизация</value></data>
   <data name="RouteDiagnostics"><value>Подробная проверка</value></data>
-  <data name="BackToOptimization"><value>← К оптимизации</value></data>
+  <data name="BackToOptimization"><value>← Назад к оптимизации</value></data>
+  <data name="BackToPage"><value>← Назад · {0}</value></data>
+  <data name="BackToDiagnostics"><value>← Назад к подробной проверке</value></data>
+  <data name="BackToSuggestions"><value>← Назад к подсказкам</value></data>
   <data name="RetryOptimization"><value>Проверить снова</value></data>
   <data name="RouteReductionOne"><value>Сокращение на {0} маршрут</value></data>
   <data name="RouteReductionFew"><value>Сокращение на {0} маршрута</value></data>
