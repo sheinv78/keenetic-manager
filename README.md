@@ -310,7 +310,12 @@ Open **VPN connections** and select a WireGuard or AmneziaWG tunnel. **Enable tu
 
 AmneziaWG profiles can include Jc, Jmin, Jmax, S1–S4, H1–H4 numbers or ranges, and I1–I5 packets with `b`, `r`, `rc`, `rd` and `t` tags. Extended parameters require [KeeneticOS 5.1](https://support.keenetic.com/carrier/kn-1721/en/100607-os-5-1.html) or [NDMS 5.1](https://support.netcraze.ru/speedster/nc-3013/en/100616-os-5-1.html) or later. The app checks the firmware version before creating the interface. Import and switching have been tested on a simulator.
 
-If import stopped before saving, reconnect to the same router from the same computer and user account. When the journal detects a new disabled tunnel, open **VPN connections → Verify against file…** and select the original `.conf`. The app compares all visible tunnel settings and checks that the rest of the router configuration is unchanged. The router may hide secret keys. Only approve a tunnel you recognize. The plan contains only `system configuration save`. A mismatch or an unrelated change blocks saving.
+You can cancel before applying the plan without changing the router. If import stopped before saving, reconnect to the same router from the same computer and user account. Open **VPN connections** and check the new disabled tunnel on the separate **Finish tunnel import** card.
+
+- **Verify against file…** — select the original `.conf`. The app compares all visible settings and offers only `system configuration save`. The router may hide secret keys. Only approve a tunnel you recognize.
+- **Cancel import** — check the interface ID in the plan. **Remove unsaved tunnel** removes that interface from the running configuration without saving or restarting. **Keep tunnel** returns to the card without making changes. Imports from older versions require the original file because their journal does not identify the operation type.
+
+The app checks both configurations again before applying the plan. Unrelated changes block the operation. After cancellation the app verifies that the original settings are back.
 
 After saving, the app reads back the configuration. Once there are at least two tunnels you can transfer routes. The new tunnel appears in the **To** field. Enable it here before testing connectivity.
 

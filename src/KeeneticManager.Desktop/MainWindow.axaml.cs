@@ -401,6 +401,7 @@ public partial class MainWindow : Window
             RenderConnection();
         }
         currentPage = page;
+        UpdateJournalNotice();
         if (page != "router") deletingProfile = null;
         AddRouter.IsVisible = page == "router" && !editingProfile;
         if (page == "router") RenderRouterProfiles();
@@ -418,7 +419,11 @@ public partial class MainWindow : Window
             RenderZones();
         }
         VpnPage.IsVisible = page == "vpn";
-        if (page == "vpn") RenderVpn();
+        if (page == "vpn")
+        {
+            RenderVpn();
+            if (journalReview?.Tunnel != null) VpnPage.ScrollToHome();
+        }
         ServicesPage.IsVisible = page == "services";
         if (page == "services")
         {

@@ -7,7 +7,7 @@ public partial class MainWindow
     private ApplyReview? journalReview;
     private bool JournalBlocked => journalReview?.Blocks == true;
     private bool CanApplyPlan => !JournalBlocked ||
-        journalReview?.Tunnel is { } pending && draft?.Import?.Pending == pending;
+        journalReview?.Tunnel is { } pending && draft?.PendingImport == pending;
 
     private async Task<ApplyReview?> InspectJournalAsync(RouterClient client, Uri address, string configuration,
         CancellationToken token, ApplyReview? approved = null)
@@ -27,10 +27,16 @@ public partial class MainWindow
         catch (RouterException ex) when (ex.Kind != RouterError.AuthenticationFailed) { return new("JournalReadFailed"); }
     }
 
+    private void UpdateJournalNotice()
+    {
+        JournalNotice.IsVisible = connected && journalReview != null &&
+            !(journalReview.Tunnel != null && (currentPage == "vpn" || draft?.PendingImport != null));
+    }
+
     private void RenderJournal(bool busy, int count)
     {
         var review = connected ? journalReview : null;
-        JournalNotice.IsVisible = review != null;
+        UpdateJournalNotice();
         JournalNotice.Text = review == null ? "" : T(review.Message);
         bool canReview = review?.Id != null && count == 0;
         JournalOpen.Content = T("JournalOpen");

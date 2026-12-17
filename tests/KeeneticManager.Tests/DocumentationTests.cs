@@ -16,6 +16,14 @@ public class DocumentationTests
     private static readonly string? Output = Environment.GetEnvironmentVariable("KEENETIC_SCREENSHOTS");
     internal static bool CaptureEnabled => !string.IsNullOrWhiteSpace(Output);
 
+    internal static void CaptureWindow(Window window, string name)
+    {
+        if (!CaptureEnabled) return;
+        Directory.CreateDirectory(Output!);
+        using var frame = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("Missing frame.");
+        frame.Save(Path.Combine(Output!, $"{name}.png"));
+    }
+
     [AvaloniaTheory]
     [InlineData("ru")]
     [InlineData("en")]
@@ -67,13 +75,7 @@ public class DocumentationTests
             Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
         }
-        void Capture(string page)
-        {
-            if (!CaptureEnabled) return;
-            Directory.CreateDirectory(Output!);
-            using var frame = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("Missing frame.");
-            frame.Save(Path.Combine(Output!, $"{page}-{language}.png"));
-        }
+        void Capture(string page) => CaptureWindow(window, $"{page}-{language}");
         window.Show();
         try
         {

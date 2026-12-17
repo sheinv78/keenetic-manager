@@ -67,11 +67,12 @@ internal sealed class ApplyJournal : IDisposable
     internal void Begin(RouteDraft draft)
     {
         var original = new RouterClient.ConfigurationState(draft.Baseline).Fingerprint();
-        if (draft.Import?.Pending is { } pending)
+        if (draft.PendingImport is { } pending)
         {
             // Под эксклюзивной блокировкой проверяем, что операция по-прежнему ждёт сохранения.
             using var check = database.CreateCommand();
-            check.CommandText = "SELECT 1 FROM pending WHERE slot=1 AND id=$id AND original=$original AND steps='' AND saving IS NULL";
+            check.CommandText = "SELECT 1 FROM pending WHERE slot=1 AND id=$id AND original=$original AND steps=$steps AND saving IS NULL";
+            check.Parameters.AddWithValue("$steps", pending.JournalSteps);
             check.Parameters.AddWithValue("$id", pending.Operation);
             check.Parameters.AddWithValue("$original", original);
             if (check.ExecuteScalar() == null) throw new InvalidDataException("Pending tunnel operation changed.");
@@ -82,7 +83,8 @@ internal sealed class ApplyJournal : IDisposable
         insert.CommandText = "INSERT INTO pending(slot,id,original,steps) VALUES(1,$id,$original,$steps)";
         insert.Parameters.AddWithValue("$id", id);
         insert.Parameters.AddWithValue("$original", original);
-        insert.Parameters.AddWithValue("$steps", string.Join('\n', RouterClient.RouteStepHashes(draft)));
+        insert.Parameters.AddWithValue("$steps", draft.Import is { } import ? PendingTunnel.ImportTag(import) :
+            string.Join('\n', RouterClient.RouteStepHashes(draft)));
         insert.ExecuteNonQuery();
     }
 
@@ -125,7 +127,7 @@ internal sealed class ApplyJournal : IDisposable
                 journal.Finish(journal.id);
                 return saved;
             }
-            catch (RouterException ex) when ((!started && draft.Import?.Pending == null) || ex.Kind is RouterError.RoutesRestored or
+            catch (RouterException ex) when ((!started && draft.PendingImport == null) || ex.Kind is RouterError.RoutesRestored or
                 RouterError.ResolverRestored or RouterError.TransferRestored or RouterError.ZoneRestored)
             {
                 journal.Finish(journal.id);
@@ -170,13 +172,10 @@ internal sealed class ApplyJournal : IDisposable
 
         // После отправки save старый startup-config ещё не доказывает, что сохранение не выполняется.
         if (saving != null || fingerprint != original) return new("JournalConflict");
-        if (steps.Length == 0)
+        if (steps.Length == 0 || steps.StartsWith("wg:", StringComparison.Ordinal))
         {
-            var known = WireGuardTunnel.Read(saved).Select(t => t.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var added = WireGuardTunnel.Read(running).Where(t => !known.Contains(t.Name)).ToArray();
-            if (added is [{ Enabled: false } tunnel])
-                return new("JournalTunnel", Tunnel: new(operation, tunnel.Name,
-                    new RouterClient.ConfigurationState(running).Fingerprint(), tunnel.IgnoresDns, tunnel.DescriptionLine > 0));
+            if (PendingTunnel.Detect(operation, steps, saved, running) is { } pending)
+                return new("JournalTunnel", Tunnel: pending);
             return new("JournalConflict");
         }
         var hashes = steps.Split('\n');

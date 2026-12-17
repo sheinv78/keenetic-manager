@@ -7,8 +7,6 @@ namespace KeeneticManager.Core.Router;
 
 public enum WireGuardFileError { Incomplete, InvalidLine, UnsupportedField, DuplicateField, InvalidValue, TooLarge, AscIncomplete, AscOverlap }
 
-internal sealed record PendingTunnel(string Operation, string Name, string Fingerprint, bool IgnoreDns, bool HasDescription = false);
-
 public sealed class WireGuardFileException(int line, WireGuardFileError kind, string? field = null)
     : FormatException("Invalid or unsupported WireGuard client profile.")
 {
@@ -157,7 +155,7 @@ public sealed class WireGuardImport
         int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int n) && n >= min && n <= max &&
         n.ToString(CultureInfo.InvariantCulture) == value;
 
-    private static bool TryCidr(string value, out IPAddress address, out int prefix)
+    internal static bool TryCidr(string value, out IPAddress address, out int prefix)
     {
         address = IPAddress.None;
         prefix = 0;

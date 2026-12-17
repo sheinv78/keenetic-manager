@@ -146,7 +146,6 @@ public partial class MainWindow
         StageAddition.Content = T("StageAddition");
         ShowAllRouteExits.Content = ShowAllServiceExits.Content = T("ShowAllInterfaces");
         TargetExit.PlaceholderText = T("NewExit");
-        ApplyPlanButton.Content = T("ApplyPlan");
         UpdatePlanView();
     }
 
@@ -283,11 +282,13 @@ public partial class MainWindow
     {
         if (applyCancellation == null && sender is Button { DataContext: PlanRow row })
         {
+            bool import = !row.IsDuplicatePreview && row.Line == 0 && (draft?.Import != null || draft?.DiscardImport != null);
             comparisonLanguage = null;
             if (row.IsDuplicatePreview) duplicatePreviews.Remove(row.Line);
             else VisiblePlan?.Undo(row.Line);
             RenderRouteAnalysis();
             UpdatePlanView();
+            if (import) ShowPage("vpn");
         }
     }
 
@@ -417,6 +418,8 @@ public partial class MainWindow
             draft?.Merge is { } merge ? new[] { FormatMergeRow(merge, draft.MergeSteps) } :
             draft?.TunnelState is { } toggle ? new[] { FormatTunnelState(toggle) } :
             draft?.Rename is { } rename ? new[] { FormatTunnelRename(rename) } :
+            draft?.DiscardImport is { } cancel ? new[] { new PlanRow(0,
+                $"{T("WgCancelImport")} · {cancel.Label}", cancel.RemoveCommand, T("WgKeepTunnel")) } :
             draft?.Import is { } import ? new[] { FormatImportRow(import) } : plan?.Changes.Select(change => new PlanRow(change.Route.Line,
             $"{T(change.SplitAdditions.Count > 0 ? "PlanSplit" : "Planned")} · {change.Route.Network} · {change.Route.Fields.DisplayExit}" +
             (change.Target == null || change.Target == change.Route.Fields.Exit ? "" : $" → {change.Target}") +
@@ -445,6 +448,8 @@ public partial class MainWindow
             result += $"\n{T(planMessage == "WgVerificationFailed" ? "WgCheckSetting" : "LastCommand")} · {lastCommand}";
         PlanSummary.Text = duplicatePreviews.Count > 0 ? T("DuplicatePreviewHint") : count > 0 && planMessage == null ? T(fileCommentPlan == null ? "SaveSummary" : "FileCommentPreview") : result.Length > 0 ? result : T("NoPlan");
         if (draft?.ReturningDns == true && planMessage == null) PlanSummary.Text = T("DnsReturnWarning");
+        if (draft?.DiscardImport is { } discard && planMessage == null)
+            PlanSummary.Text = string.Format(culture, T("WgCancelSummary"), discard.Label);
         if (draft?.Rebuild != null && planMessage == null && duplicatePreviews.Count == 0)
             PlanSummary.Text = draft.Rebuild.VerifiedIntervals > 0 ? OptimizationHintFor(draft.Rebuild) : T("ServiceRebuildHint");
         if (draft?.Cleanup is { } simulation && planMessage == null)
@@ -463,6 +468,7 @@ public partial class MainWindow
         PlanPageButton.IsEnabled = !Observing;
         RenderJournal(busy, count);
         ApplyPlanButton.IsVisible = !JournalConfirm.IsVisible;
+        ApplyPlanButton.Content = T(draft?.DiscardImport != null ? "WgConfirmCancel" : "ApplyPlan");
         ApplyPlanButton.IsEnabled = CanApplyPlan && connected && duplicatePreviews.Count == 0 && draft != null && count > 0 && session != null && !busy && !recoveryPending;
         UpdateNotice.IsEnabled = UpdatesPageButton.IsEnabled = ResolverPageButton.IsEnabled = ZonesPageButton.IsEnabled = VpnPageButton.IsEnabled = ServicesPageButton.IsEnabled = RoutesPageButton.IsEnabled = RouterPageButton.IsEnabled = ConfigurationPageButton.IsEnabled = !busy;
         bool replaceable = !busy && !openingFile && (count == 0 || VisiblePlan == null);
@@ -526,6 +532,13 @@ public partial class MainWindow
             RefreshExitPickers();
             planMessage = UpdateDnsReturn(approved, newDraft) ? "PlanApplied" : "DnsStorageError";
             lastCommand = null;
+            if (approved.DiscardImport is { } discarded)
+            {
+                planMessage = "WgCancelled";
+                ShowPage("vpn");
+                vpnMessage = "WgCancelled";
+                vpnDetail = null;
+            }
             if (approved.TunnelState is { } changed)
             {
                 ShowPage("vpn");
@@ -599,6 +612,7 @@ public partial class MainWindow
         catch (RouterException ex)
         {
             var importedName = draft.Import?.Name;
+            var approvedCancellation = draft.DiscardImport;
             lastCommand = command;
             planMessage = ex.Kind == RouterError.StateMismatch && command == null ? (draft.Cleanup == null && draft.Rebuild == null ? "PlanStale" : "CleanupStale") :
                 command != null ? "PlanInterrupted" : "PlanPreflightFailed";
@@ -617,7 +631,8 @@ public partial class MainWindow
             configurationText = null;
             connected = false;
             ResetActiveRoutes();
-            if (activeRouter == null && !remoteSession && (importedName == null || ex.Kind == RouterError.AuthenticationFailed)) await ForgetConnectionAsync();
+            if (activeRouter == null && !remoteSession && (importedName == null && approvedCancellation == null ||
+                ex.Kind == RouterError.AuthenticationFailed)) await ForgetConnectionAsync();
             connectionMessage = planMessage;
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)

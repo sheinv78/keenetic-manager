@@ -89,12 +89,14 @@ public sealed partial class RouteDraft
     }
     public IReadOnlyCollection<RouteChange> Changes => Rebuild == null ? changes.Values : Rebuild.Steps;
     public WireGuardImport? Import { get; private set; }
+    internal PendingTunnel? DiscardImport { get; private set; }
+    internal PendingTunnel? PendingImport => DiscardImport ?? Import?.Pending;
     public TunnelStateChange? TunnelState { get; private set; }
     public TunnelRename? Rename { get; private set; }
     public RouteMerge? Merge { get; private set; }
     public RouteCleanup? Cleanup { get; private set; }
     public bool IsTunnelTransfer => changes.Values.FirstOrDefault()?.ProbeHost != null;
-    private bool HasTunnelEdit => TunnelState != null || Rename != null;
+    private bool HasTunnelEdit => TunnelState != null || Rename != null || DiscardImport != null;
     public bool HasExclusivePlan => Resolver != null || Zone != null || IsTunnelTransfer || Rebuild != null || Import != null || HasTunnelEdit || Merge != null || Cleanup != null;
     public int PlanCount => Rebuild != null ? 1 : changes.Count + (Resolver == null && Zone == null && Import == null && !HasTunnelEdit && Merge == null ? 0 : 1);
 
@@ -148,7 +150,7 @@ public sealed partial class RouteDraft
             if (line == 0) Rebuild = null;
             return;
         }
-        if (line == 0) { PreviousResolvers = []; DnsPlan = null; Zone = null; Import = null; TunnelState = null; Rename = null; Merge = null; }
+        if (line == 0) { PreviousResolvers = []; DnsPlan = null; Zone = null; Import = null; DiscardImport = null; TunnelState = null; Rename = null; Merge = null; }
         else if (Cleanup != null && changes.ContainsKey(line))
         {
             var remaining = changes.Keys.Where(key => key != line).ToArray();
@@ -198,6 +200,15 @@ public sealed partial class RouteDraft
             Tunnels.FirstOrDefault(t => t.Name == name) is not { CanRename: true } tunnel ||
             title == tunnel.DisplayName) return false;
         Rename = new(tunnel, title);
+        return true;
+    }
+
+    internal bool StageImportCancellation(PendingTunnel pending)
+    {
+        // У старых журналов нет признака импорта. Тогда сначала требуем сверку с исходным файлом.
+        if (pending.RecordedImport ? PlanCount != 0 : Import?.Pending != pending) return false;
+        Import = null;
+        DiscardImport = pending;
         return true;
     }
 

@@ -48,6 +48,19 @@ public sealed partial class RouterClient
             var expected = new ConfigurationState(draft.Baseline);
             if (!expected.Matches(await DownloadStartupAsync(deadline.Token))) throw Changed();
             var initialRunning = await ReadRunningAsync(deadline.Token);
+            if (draft.DiscardImport is { } cancel)
+            {
+                if (PendingTunnel.Detect(cancel.Operation, cancel.JournalSteps, draft.Baseline, initialRunning) != cancel)
+                    throw Changed();
+                deadline.Token.ThrowIfCancellationRequested();
+                executing?.Invoke(cancel.RemoveCommand);
+                await ExecuteAsync(cancel.RemoveCommand, deadline.Token);
+                // Отмена возвращает исходное состояние. Сохранять конфигурацию при этом нельзя.
+                deadline.CancelAfter(timeout);
+                var restored = await DownloadStartupAsync(deadline.Token);
+                if (!expected.Matches(restored) || !expected.Matches(await ReadRunningAsync(deadline.Token))) throw Changed();
+                return restored;
+            }
             if (draft.Import is { Pending: { } pendingTunnel } existing)
             {
                 if (!existing.MatchesPending(pendingTunnel, initialRunning, expected)) throw Changed();

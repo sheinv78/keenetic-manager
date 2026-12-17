@@ -32,6 +32,14 @@ public partial class MainWindow
 
     private void InitializeVpn()
     {
+        VpnCards.SizeChanged += (_, _) => ArrangeVpnCards();
+        VpnCancelImport.Click += async (_, _) =>
+        {
+            if (!VpnCancelImport.IsEnabled || journalReview?.Tunnel is not { } pending ||
+                draft is not { PlanCount: 0 }) return;
+            if (!pending.RecordedImport) await PickWireGuardAsync(pending);
+            else if (draft.StageImportCancellation(pending)) OpenDraft();
+        };
         VpnManaged.SelectionChanged += (_, _) =>
         {
             VpnNameEditor.IsVisible = false;
@@ -81,6 +89,19 @@ public partial class MainWindow
             if (args.Property == TextBox.TextProperty) OnVpnInputChanged();
         };
         VpnStage.Click += async (_, _) => await PrepareVpnTransferAsync();
+    }
+
+    private void ArrangeVpnCards()
+    {
+        bool wide = VpnCards.Bounds.Width >= 800 && VpnImport.IsVisible;
+        bool pendingFirst = !wide && VpnPendingDetails.IsVisible;
+        Grid.SetColumnSpan(VpnManagementCard, wide ? 1 : 2);
+        Grid.SetRow(VpnManagementCard, pendingFirst ? 1 : 0);
+        Grid.SetColumnSpan(VpnImportCard, wide ? 1 : 2);
+        Grid.SetColumn(VpnImportCard, wide ? 1 : 0);
+        Grid.SetRow(VpnImportCard, wide || pendingFirst ? 0 : 1);
+        VpnImportCard.Margin = !wide && !pendingFirst ? new(0, 16, 0, 0) : default;
+        VpnManagementCard.Margin = pendingFirst ? new(0, 16, 0, 0) : default;
     }
 
     private void ToggleTunnel(object? sender, RoutedEventArgs args)
@@ -164,20 +185,30 @@ public partial class MainWindow
         VpnState.Text = T(enabled switch { true => "VpnEnabled", false => "VpnDisabled", null => "VpnUnknownState" });
         VpnToggle.IsVisible = enabled.HasValue;
         VpnToggle.Content = T(enabled == true ? "VpnDisable" : "VpnEnable");
-        var resuming = journalReview?.Tunnel != null;
+        var pending = online ? journalReview?.Tunnel : null;
+        var resuming = pending != null;
         VpnImportTitle.Text = T(resuming ? "WgResumeTitle" : "VpnImportTitle");
+        VpnPendingDetails.IsVisible = resuming;
+        VpnPendingName.Text = pending?.Label ?? "";
+        VpnPendingHint.Text = T(pending?.RecordedImport == false ? "WgLegacyHint" : "WgResumeHint");
+        VpnInternetOption.IsVisible = !resuming;
         InternetImportedLabel.Text = T("WgInternet");
         AutomationProperties.SetName(InternetImported, InternetImportedLabel.Text);
         VpnImport.IsVisible = online;
-        VpnTransfer.IsVisible = count >= 2;
+        VpnTransfer.IsVisible = count >= 2 && !resuming;
+        ArrangeVpnCards();
         VpnTransferTitle.Text = T("VpnTransferTitle");
         VpnFrom.PlaceholderText = VpnTo.PlaceholderText = T("VpnChoose");
         ImportWireGuard.Content = T(resuming ? "WgResumeFile" : "WgImport");
         EnableImported.IsVisible = !resuming;
         EnableImported.Content = T("WgEnableOption");
-        ToolTip.SetTip(ImportWireGuard, T("WgImportHint"));
+        ToolTip.SetTip(ImportWireGuard, resuming ? VpnPendingHint.Text : T("WgImportHint"));
         ImportWireGuard.IsEnabled = connected && session != null && draft?.PlanCount == 0 && !openingFile &&
-            connectionCancellation == null && applyCancellation == null && vpnProbe == null && (!JournalBlocked || resuming);
+            connectionCancellation == null && applyCancellation == null && vpnProbe == null && (!JournalBlocked || resuming) &&
+            !Observing && !recoveryPending && duplicatePreviews.Count == 0;
+        VpnCancelImport.Content = T("WgCancelImport");
+        VpnCancelImport.IsVisible = resuming;
+        VpnCancelImport.IsEnabled = resuming && ImportWireGuard.IsEnabled;
         var editable = ImportWireGuard.IsEnabled && !JournalBlocked && !recoveryPending && !Observing;
         VpnToggle.IsEnabled = enabled.HasValue && editable && !VpnNameEditor.IsVisible;
         VpnRename.IsVisible = !VpnNameEditor.IsVisible;
@@ -218,11 +249,20 @@ public partial class MainWindow
             (managedRouteCount > 0 || VpnManual.IsChecked == true && manualRouteCount > 0) && !string.IsNullOrWhiteSpace(VpnHost.Text);
         var state = !online ? null : vpnProbe != null ? "VpnProbing" :
             vpnMessage ?? (draft?.PlanCount > 0 ? "ServicePendingPlan" : null);
-        VpnStatus.IsVisible = state != null;
-        VpnStatus.Text = state == null ? "" : string.Format(culture, T(state), vpnDetail);
+        var status = state switch
+        {
+            "VpnRenamed" or "VpnSwitchedOn" or "VpnSwitchedOff" or "VpnSwitchConflict" => VpnManagementStatus,
+            "JournalReadFailed" or "ServicePendingPlan" => VpnStatus,
+            _ when state?.StartsWith("Wg", StringComparison.Ordinal) == true => VpnStatus,
+            _ => VpnTransferStatus
+        };
+        VpnStatus.IsVisible = state != null && status == VpnStatus;
+        VpnManagementStatus.IsVisible = state != null && status == VpnManagementStatus;
+        VpnTransferStatus.IsVisible = state != null && status == VpnTransferStatus;
+        status.Text = state == null ? "" : string.Format(culture, T(state), vpnDetail);
     }
 
-    private async Task PickWireGuardAsync()
+    private async Task PickWireGuardAsync(PendingTunnel? cancel = null)
     {
         if (!ImportWireGuard.IsEnabled || draft == null) return;
         var snapshot = draft;
@@ -234,12 +274,13 @@ public partial class MainWindow
         {
             var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
-                Title = T("WgImport"), FileTypeFilter = [new FilePickerFileType("WireGuard (*.conf)") { Patterns = ["*.conf"] }]
+                Title = T(cancel != null ? "WgCancelImport" : journalReview?.Tunnel != null ? "WgResumeFile" : "WgImport"),
+                FileTypeFilter = [new FilePickerFileType("WireGuard (*.conf)") { Patterns = ["*.conf"] }]
             });
             if (files.Count == 0) return;
             using var file = files[0];
             await using var stream = await file.OpenReadAsync();
-            if (draft == snapshot) await StageWireGuardStreamAsync(stream, enable, file.Name);
+            if (draft == snapshot) await StageWireGuardStreamAsync(stream, enable, file.Name, cancel);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DecoderFallbackException)
         {
@@ -248,7 +289,7 @@ public partial class MainWindow
         finally { openingFile = false; UpdatePlanView(); RenderVpn(); }
     }
 
-    internal async Task StageWireGuardStreamAsync(Stream stream, bool enable, string? fileName = null)
+    internal async Task StageWireGuardStreamAsync(Stream stream, bool enable, string? fileName = null, PendingTunnel? cancel = null)
     {
         var snapshot = draft;
         if (snapshot == null) return;
@@ -259,6 +300,7 @@ public partial class MainWindow
             if (count == buffer.Length) { vpnMessage = "WgTooLarge"; return; }
             if (session == null || !connected || draft != snapshot || currentPage != "vpn") return;
             var pending = journalReview?.Tunnel;
+            if (cancel != null && pending != cancel) return;
             string? running = null;
             var dns = dnsStatus;
             if (pending != null)
@@ -268,7 +310,7 @@ public partial class MainWindow
                 catch (ObjectDisposedException) when (draft != snapshot || !connected) { return; }
                 if (session == null || !connected || draft != snapshot || currentPage != "vpn" || journalReview?.Tunnel != pending) return;
             }
-            if (LocalDns && snapshot.Baseline.Contains(" upstream ", StringComparison.Ordinal))
+            if (cancel == null && LocalDns && snapshot.Baseline.Contains(" upstream ", StringComparison.Ordinal))
             {
                 try { dns = await session.ReadDnsStatusAsync(snapshot, CancellationToken.None); }
                 catch (RouterException ex) when (ex.Kind == RouterError.AuthenticationFailed)
@@ -281,9 +323,11 @@ public partial class MainWindow
                 if (session == null || !connected || draft != snapshot || currentPage != "vpn" || journalReview?.Tunnel != pending) return;
             }
             vpnMessage = snapshot.StageWireGuardFile(new UTF8Encoding(false, true).GetString(buffer, 0, count).TrimStart('\uFEFF'),
-                enable && pending == null, dns, fileName);
+                enable && pending == null, cancel == null ? dns : null, fileName);
             if (vpnMessage == null && pending != null &&
-                (dns?.Mode == DnsMode.Strict && !pending.IgnoreDns || !snapshot.Import!.Resume(pending, running!, new(snapshot.Baseline))))
+                (cancel == null && dns?.Mode == DnsMode.Strict && !pending.IgnoreDns ||
+                 !snapshot.Import!.Resume(pending, running!, new(snapshot.Baseline)) ||
+                 cancel != null && !snapshot.StageImportCancellation(cancel)))
             {
                 snapshot.Undo(0);
                 vpnMessage = "WgResumeMismatch";

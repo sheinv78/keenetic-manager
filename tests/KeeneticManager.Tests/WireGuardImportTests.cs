@@ -5,6 +5,8 @@ using System.Text.Json;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using KeeneticManager.Core.Router;
 using KeeneticManager.Desktop;
 using Xunit;
@@ -316,6 +318,7 @@ public class WireGuardImportTests
     {
         var folder = Directory.CreateTempSubdirectory();
         var path = Path.Combine(folder.FullName, "address.txt");
+        File.WriteAllText(path + ".language", "ru");
         var baseline = Original + "\ninterface Wireguard1\n    description London\n    up\n!\nip route 203.0.113.0/24 Wireguard1";
         var router = new ImportRouter(baseline: baseline,
             renameResult: baseline.Replace("    down", "    description \"\\xd0\\xae\\xd0\\xb3 1\"\n    down"));
@@ -356,6 +359,11 @@ public class WireGuardImportTests
             Assert.Equal("Юг 1", Assert.IsType<WireGuardTunnel>(managed.SelectedItem).ChoiceLabel);
             Assert.Equal("Юг 1", Find<TextBlock>("VpnOnlyTarget").Text);
             Assert.Equal("Wireguard1", Assert.IsType<WireGuardTunnel>(Find<ComboBox>("VpnFrom").SelectedItem).Name);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Assert.True(Find<Border>("VpnTransferCard").Bounds.Top > Find<Border>("VpnImportCard").Bounds.Bottom);
+            Assert.False(Find<Button>("VpnCancelImport").IsVisible);
+            DocumentationTests.CaptureWindow(window, "vpn-transfer-ru");
         }
         finally { window.Close(); folder.Delete(true); }
     }
@@ -786,6 +794,176 @@ public class WireGuardImportTests
         Assert.Empty(draft.Import.Preview);
     }
 
+    [AvaloniaFact]
+    public async Task Cancelling_on_a_separate_tile_previews_only_the_new_interface_and_requires_confirmation()
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        var path = Path.Combine(folder.FullName, "address.txt");
+        File.WriteAllText(path + ".language", "ru");
+        var journal = ApplyJournal.FileFor(path, Router);
+        var draft = new RouteDraft(Router, SavedBeforeImport);
+        Assert.Null(draft.StageWireGuardFile(Amnezia, false, fileName: "London.conf"));
+        using (var writing = new ApplyJournal(journal)) writing.Begin(draft);
+        var router = new ImportRouter(baseline: SavedBeforeImport)
+        {
+            PendingConfig = Interrupted.Replace("    security-level public", "    description London\n    security-level public")
+        };
+        var window = new MainWindow(path, address => new RouterClient(address, router)) { Width = 1100 };
+        T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+        void Click(string name) => Find<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        void Layout() { Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); }
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        window.Show();
+        try
+        {
+            Find<TextBox>("Address").Text = Router.ToString();
+            Find<TextBox>("Password").Text = "example";
+            Click("ConnectButton");
+            while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, timeout.Token);
+            Click("VpnPageButton");
+            Layout();
+            var management = Find<Border>("VpnManagementCard");
+            var import = Find<Border>("VpnImportCard");
+            Assert.True(import.IsVisible);
+            Assert.True(import.Bounds.Left > management.Bounds.Right);
+            Assert.Contains(import, Find<Button>("VpnCancelImport").GetVisualAncestors());
+            Assert.Contains(management, Find<Button>("VpnToggle").GetVisualAncestors());
+            Assert.Equal("London (Wireguard0)", Find<TextBlock>("VpnPendingName").Text);
+            Assert.Equal("Wireguard1", Find<TextBlock>("VpnSingle").Text);
+            Assert.False(Find<TextBlock>("JournalNotice").IsVisible);
+            Assert.False(Find<StackPanel>("VpnInternetOption").IsVisible);
+            Assert.False(Find<CheckBox>("EnableImported").IsVisible);
+            Assert.True(Find<Button>("VpnCancelImport").IsEnabled);
+            Assert.False(Find<Button>("VpnRename").IsEnabled);
+            DocumentationTests.CaptureWindow(window, "vpn-pending-ru");
+            window.Width = 720;
+            Layout();
+            Assert.True(import.Bounds.Bottom < management.Bounds.Top);
+            DocumentationTests.CaptureWindow(window, "vpn-pending-narrow-ru");
+
+            Click("VpnCancelImport");
+            Layout();
+            var plan = Find<ListBox>("PlanList");
+            var row = Assert.Single(plan.Items.Cast<PlanRow>());
+            Assert.Equal("no interface Wireguard0", row.Commands);
+            Assert.Contains("London (Wireguard0)", Find<TextBlock>("PlanSummary").Text);
+            Assert.True(Find<Button>("ApplyPlanButton").IsEnabled);
+            var keep = plan.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, row.UndoLabel));
+            keep.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.True(Find<ScrollViewer>("VpnPage").IsVisible);
+            Assert.True(Find<Button>("ImportWireGuard").IsEnabled);
+            Assert.Empty(router.Commands);
+            Click("VpnCancelImport");
+            Assert.Empty(router.Commands);
+            Click("ApplyPlanButton");
+            while (Find<Grid>("PlanPage").IsVisible) await Task.Delay(10, timeout.Token);
+            Assert.Equal("no interface Wireguard0", Assert.Single(router.Commands));
+            Assert.Equal(SavedBeforeImport, router.PendingConfig);
+            Assert.False(Find<Button>("VpnCancelImport").IsVisible);
+            Assert.True(Find<Button>("ImportWireGuard").IsEnabled);
+            Assert.True(Find<Button>("VpnToggle").IsEnabled);
+            Assert.Contains("Импорт отменён", Find<TextBlock>("VpnStatus").Text);
+            using var check = new ApplyJournal(journal);
+            using var client = new RouterClient(Router, new ImportRouter(baseline: SavedBeforeImport));
+            Assert.Null(await check.InspectAsync(client, SavedBeforeImport, default));
+        }
+        finally { window.Close(); folder.Delete(true); }
+    }
+
+    [Fact]
+    public async Task Legacy_cancellation_requires_a_matching_file_and_never_saves()
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            var path = Path.Combine(folder.FullName, "test.db");
+            var draft = new RouteDraft(Router, SavedBeforeImport);
+            var router = new ImportRouter(baseline: SavedBeforeImport) { PendingConfig = Interrupted };
+            using var client = new RouterClient(Router, router);
+            PendingTunnel pending;
+            using (var journal = new ApplyJournal(path))
+            {
+                // В старом журнале шаги импорта не записывались.
+                journal.Begin(draft);
+                pending = (await journal.InspectAsync(client, SavedBeforeImport, default))!.Tunnel!;
+            }
+            Assert.False(draft.StageImportCancellation(pending));
+            Assert.Null(draft.StageWireGuardFile(Amnezia.Replace("51820", "51821"), false));
+            Assert.False(draft.Import!.Resume(pending, Interrupted, new(SavedBeforeImport)));
+            Assert.False(draft.StageImportCancellation(pending));
+            draft.Undo(0);
+            Assert.Null(draft.StageWireGuardFile(Amnezia, false));
+            Assert.True(draft.Import!.Resume(pending, Interrupted, new(SavedBeforeImport)));
+            Assert.True(draft.StageImportCancellation(pending));
+            Assert.Null(draft.Import);
+            Assert.Equal(1, draft.PlanCount);
+            Assert.False(draft.StageTunnelState("Wireguard1", false));
+            Assert.Equal(SavedBeforeImport, await ApplyJournal.ApplyAsync(path, client, draft, _ => { }, default));
+            Assert.Equal("no interface Wireguard0", Assert.Single(router.Commands));
+        }
+        finally { folder.Delete(true); }
+    }
+
+    [Theory]
+    [InlineData("enabled")]
+    [InlineData("foreign")]
+    [InlineData("other-interface")]
+    [InlineData("other-peer")]
+    [InlineData("other-address")]
+    [InlineData("duplicate")]
+    [InlineData("two-new")]
+    public void Cancellation_requires_a_unique_disabled_import_without_other_changes(string failure)
+    {
+        var draft = new RouteDraft(Router, SavedBeforeImport);
+        Assert.Null(draft.StageWireGuardFile(Amnezia, false));
+        var running = failure switch
+        {
+            "enabled" => Interrupted.Replace("    down", "    up"),
+            "foreign" => Interrupted + "\nhostname changed",
+            "other-interface" => Interrupted.Replace("Wireguard0", "Wireguard2"),
+            "other-peer" => Interrupted.Replace(Key(2), Key(3)),
+            "other-address" => Interrupted.Replace("10.77.0.9", "10.77.0.8"),
+            "duplicate" => Interrupted + "\ninterface Wireguard0\n    down",
+            _ => Interrupted + "\ninterface Wireguard2\n    down"
+        };
+        var tag = PendingTunnel.ImportTag(draft.Import!);
+        Assert.Null(PendingTunnel.Detect("test", tag, SavedBeforeImport, running));
+    }
+
+    [Theory]
+    [InlineData("new-snapshot")]
+    [InlineData("saving")]
+    [InlineData("ignored")]
+    [InlineData("rejected")]
+    public async Task Cancellation_rechecks_the_journal_and_snapshot_and_keeps_the_record_on_failure(string failure)
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            var path = Path.Combine(folder.FullName, "test.db");
+            var draft = new RouteDraft(Router, SavedBeforeImport);
+            Assert.Null(draft.StageWireGuardFile(Amnezia, false));
+            var router = new ImportRouter(failure, baseline: SavedBeforeImport)
+                { PendingConfig = "interface Wireguard0\n    down\n!\n" + SavedBeforeImport };
+            using var client = new RouterClient(Router, router);
+            using (var journal = new ApplyJournal(path))
+            {
+                journal.Begin(draft);
+                draft.Undo(0);
+                var review = await journal.InspectAsync(client, SavedBeforeImport, default);
+                Assert.True(draft.StageImportCancellation(review!.Tunnel!));
+                if (failure == "saving") journal.Saving(Interrupted);
+            }
+            if (failure == "new-snapshot") router.PendingConfig = Interrupted;
+            await Assert.ThrowsAsync<RouterException>(() => ApplyJournal.ApplyAsync(path, client, draft, _ => { }, default));
+            if (failure is "ignored" or "rejected") Assert.Equal("no interface Wireguard0", Assert.Single(router.Commands));
+            else Assert.Empty(router.Commands);
+            using var check = new ApplyJournal(path);
+            Assert.True((await check.InspectAsync(client, SavedBeforeImport, default))!.Blocks);
+        }
+        finally { folder.Delete(true); }
+    }
+
     [Theory]
     [InlineData("other-change")]
     [InlineData("missing-asc")]
@@ -814,7 +992,7 @@ public class WireGuardImportTests
                 review = (await journal.InspectAsync(client, SavedBeforeImport, default))!;
             }
             Assert.True(review.Blocks);
-            if (failure == "already-saving") Assert.Null(review.Tunnel);
+            if (failure is "already-saving" or "other-change") Assert.Null(review.Tunnel);
             else
             {
                 bool matches = draft.Import!.Resume(review.Tunnel!, router.PendingConfig, new(SavedBeforeImport));
@@ -876,6 +1054,11 @@ public class WireGuardImportTests
             Commands.Add(cmd);
             string status = "message";
             if (cmd == "system configuration save") saved = Running();
+            else if (cmd == "no interface Wireguard0")
+            {
+                if (failure == "rejected") status = "error";
+                else if (failure != "ignored") PendingConfig = baseline;
+            }
             else if (renameResult != null) PendingConfig = renameResult;
             else
             {
