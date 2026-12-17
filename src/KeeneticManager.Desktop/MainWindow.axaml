@@ -625,10 +625,28 @@
                 Padding="24" MaxWidth="680" HorizontalAlignment="Left" VerticalAlignment="Top">
           <StackPanel Spacing="9">
             <TextBlock Name="VpnIntro" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
-            <TextBlock Name="VpnSingle" TextWrapping="Wrap" IsVisible="False"/>
-            <StackPanel Name="VpnImport" Spacing="6">
-              <Button Name="ImportWireGuard"/>
+            <StackPanel Name="VpnManagement" Spacing="6" IsVisible="False">
+              <TextBlock Name="VpnSingle" TextWrapping="Wrap" IsVisible="False"/>
+              <ComboBox Name="VpnManaged" HorizontalAlignment="Stretch" MaxWidth="560">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate><TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/></DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+              <TextBlock Name="VpnAccess" TextWrapping="Wrap" Foreground="#425E61"/>
+              <WrapPanel>
+                <TextBlock Name="VpnState" VerticalAlignment="Center" Margin="0,0,14,0" FontWeight="SemiBold"/>
+                <Button Name="VpnToggle" Click="ToggleTunnel"/>
+              </WrapPanel>
+            </StackPanel>
+            <StackPanel Name="VpnImport" Spacing="6" Margin="0,6,0,0">
+              <Border Height="1" Background="#CFDBD9" Margin="0,0,0,8"/>
+              <TextBlock Name="VpnImportTitle" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <CheckBox Name="InternetImported" IsChecked="True" IsEnabled="False" MinWidth="20" Padding="0"/>
+                <TextBlock Name="InternetImportedLabel" VerticalAlignment="Center"/>
+              </StackPanel>
               <CheckBox Name="EnableImported"/>
+              <Button Name="ImportWireGuard" Classes="accent"/>
             </StackPanel>
             <StackPanel Name="VpnTransfer" Spacing="9" Margin="0,8,0,0" IsVisible="False">
               <TextBlock Name="VpnTransferTitle" FontWeight="SemiBold" TextWrapping="Wrap"/>

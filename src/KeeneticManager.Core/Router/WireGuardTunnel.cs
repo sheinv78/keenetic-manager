@@ -9,6 +9,10 @@ public sealed class WireGuardTunnel(string name)
     public string Name { get; } = name;
     public string Description { get; private set; } = "";
     public string Label => RouterText.InterfaceLabel(Name, Description);
+    public bool? Enabled { get; private set; }
+    public bool InternetAccess { get; private set; }
+    public bool IgnoresDns { get; private set; }
+    internal int StateLine { get; private set; }
     private readonly List<(uint Start, uint End)> ranges = [];
     internal List<IPAddress> Endpoints { get; } = [];
 
@@ -37,23 +41,37 @@ public sealed class WireGuardTunnel(string name)
         var tunnels = new Dictionary<string, WireGuardTunnel>();
         WireGuardTunnel? current = null;
         bool peer = false;
+        int number = 0, indent = 0;
         using var reader = new StringReader(configuration);
         while (reader.ReadLine() is { } line)
         {
+            number++;
             if (string.IsNullOrWhiteSpace(line)) continue;
             if (!char.IsWhiteSpace(line[0]))
             {
                 current = null;
                 peer = false;
+                indent = 0;
                 if (!line.StartsWith("interface ", StringComparison.Ordinal)) continue;
                 var name = line[10..].Trim();
                 if (!name.StartsWith("Wireguard", StringComparison.OrdinalIgnoreCase) || name.Length == 9 ||
                     !name[9..].All(char.IsAsciiDigit)) continue;
                 if (!tunnels.TryGetValue(name, out current)) tunnels.Add(name, current = new(name));
+                else { current.Enabled = null; current.StateLine = -1; }
                 continue;
             }
             if (current == null) continue;
             var command = line.Trim();
+            int depth = line.Length - line.TrimStart().Length;
+            if (indent == 0) indent = depth;
+            if (depth == indent && (command == "ip global" || command.StartsWith("ip global ", StringComparison.Ordinal)))
+                current.InternetAccess = true;
+            if (depth == indent && command == "no ip name-servers") current.IgnoresDns = true;
+            if (depth == indent && command is "up" or "down")
+            {
+                current.StateLine = current.StateLine == 0 ? number : -1;
+                current.Enabled = current.StateLine > 0 ? command == "up" : null;
+            }
             if (command.StartsWith("wireguard peer ", StringComparison.Ordinal)) peer = true;
             else if (command is "!" or "exit") peer = false;
             else if (!peer && command.StartsWith("description ", StringComparison.Ordinal))

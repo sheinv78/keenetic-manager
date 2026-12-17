@@ -16,6 +16,186 @@ public class WireGuardImportTests
     private static readonly Uri Router = new("http://192.0.2.1");
     private const string Original = "interface Wireguard0\n    down\n!\ninterface Home\n    ip address 192.0.2.1 255.255.255.0\n!\nip route default ISP";
     private static string Key(byte value) => Convert.ToBase64String(Enumerable.Repeat(value, 32).ToArray());
+    private static readonly string Packet = "<b 0x" + new string('a', 2400) + ">";
+    private static string Amnezia => $"""
+        [Interface]
+        Address = 10.77.0.9/32
+        PrivateKey = {Key(1)}
+        DNS = 192.0.2.53
+        Jc = 4
+        Jmin = 40
+        Jmax = 90
+        S1 = 11
+        S2 = 12
+        S3 = 13
+        S4 = 14
+        H1 = 100-199
+        H2 = 200-299
+        H3 = 300-399
+        H4 = 4000000000-4294967295
+        i1 = {Packet}
+
+        [Peer]
+        PublicKey = {Key(2)}
+        AllowedIPs = 0.0.0.0/0
+        Endpoint = 198.51.100.7:51820
+        PersistentKeepalive = 24
+        """;
+
+    [Fact]
+    public async Task Extended_profile_preserves_packet_and_header_ranges_without_disclosing_the_packet()
+    {
+        var draft = new RouteDraft(Router, Original);
+        Assert.Null(draft.StageWireGuardFile(Amnezia, true));
+        var router = new ImportRouter();
+        using var client = new RouterClient(Router, router);
+        var progress = new List<string>();
+        string saved = await client.ApplyRoutesAsync(draft, progress.Add, default);
+        string asc = "wireguard asc 4 40 90 11 12 100-199 200-299 300-399 4000000000-4294967295 13 14 " +
+            $"\"{Packet}\" \"\" \"\" \"\" \"\"";
+        Assert.Contains("interface Wireguard1 " + asc, router.Commands);
+        Assert.Contains(asc, saved);
+        Assert.Contains("ip global 1000", saved);
+        Assert.DoesNotContain("0xaaaa", string.Join('\n', progress));
+        Assert.DoesNotContain(Key(1), string.Join('\n', progress));
+        Assert.DoesNotContain(router.Commands, c => c.Contains("192.0.2.53"));
+        Assert.Equal("system configuration save", router.Commands.Last());
+    }
+
+    [Theory]
+    [InlineData("Jc = 4", "Jc = -1")]
+    [InlineData("Jc = 4", "Jc = 4\njc = 3")]
+    [InlineData("Jmax = 90", "Jmax = 1")]
+    [InlineData("S3 = 13", "")]
+    [InlineData("S3 = 13", "S3 = 65536")]
+    [InlineData("H1 = 100-199", "H1 = 199-100")]
+    [InlineData("H1 = 100-199", "H1 = 100-200")]
+    [InlineData("H1 = 100-199", "H1 = 4294967296")]
+    [InlineData("H1 = 100-199", "H1 = 3; reboot")]
+    [InlineData("i1 =", "i1 = <b 0x123> #")]
+    [InlineData("i1 =", "i1 = <b 0xaa>\" down #")]
+    [InlineData("i1 =", "i1 = <r 10><t><t> #")]
+    [InlineData("i1 =", "i1 = <b 0xaa><r 2; reboot> #")]
+    [InlineData("[Peer]", "[Peer]\nI2 = <r 12>")]
+    public void Malformed_or_incomplete_asc_cannot_create_a_partial_plan(string original, string replacement)
+    {
+        var draft = new RouteDraft(Router, Original);
+        var error = Assert.Throws<WireGuardFileException>(() => draft.StageWireGuardFile(Amnezia.Replace(original, replacement), true));
+        Assert.DoesNotContain(Key(1), error.ToString());
+        Assert.Null(draft.Import);
+        Assert.Equal(0, draft.PlanCount);
+    }
+
+    [Theory]
+    [InlineData("5.00.C.8.0-0")]
+    [InlineData("5.01.A.2.0-0")]
+    [InlineData("unknown")]
+    public async Task Unsupported_firmware_stops_before_creating_the_interface(string release)
+    {
+        var draft = new RouteDraft(Router, Original);
+        draft.StageWireGuardFile(Amnezia, false);
+        var router = new ImportRouter(release: release);
+        using var client = new RouterClient(Router, router);
+        var error = await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(draft, null, default));
+        Assert.Equal(RouterError.WireGuardAscUnsupported, error.Kind);
+        Assert.Empty(router.Commands);
+    }
+
+    [Theory]
+    [InlineData("wireguard asc ")]
+    [InlineData("ip global ")]
+    public async Task Missing_tunnel_settings_prevent_save(string missing)
+    {
+        var draft = new RouteDraft(Router, Original);
+        draft.StageWireGuardFile(Amnezia, true);
+        var router = new ImportRouter(missing);
+        using var client = new RouterClient(Router, router);
+        await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(draft, null, default));
+        Assert.DoesNotContain("interface Wireguard1 up", router.Commands);
+        Assert.DoesNotContain("system configuration save", router.Commands);
+    }
+
+    [Fact]
+    public void Enabling_an_existing_tunnel_checks_other_networks_but_excludes_its_own_address()
+    {
+        var conflict = Original.Replace("    down", "    ip address 192.0.2.77 255.255.255.255\n    down");
+        Assert.False(new RouteDraft(Router, conflict).StageTunnelState("Wireguard0", true));
+        var safe = conflict.Replace("192.0.2.77", "10.77.0.2");
+        Assert.True(new RouteDraft(Router, safe).StageTunnelState("Wireguard0", true));
+        var withPeer = safe.Replace("    down", "    wireguard peer example\n        endpoint 10.77.0.2:1234\n    !\n    down");
+        Assert.False(new RouteDraft(Router, withPeer).StageTunnelState("Wireguard0", true));
+    }
+
+    [Theory]
+    [InlineData("stale")]
+    [InlineData("ignored")]
+    [InlineData("foreign")]
+    public async Task Switching_never_saves_an_unexpected_configuration(string failure)
+    {
+        var draft = new RouteDraft(Router, Original);
+        Assert.True(draft.StageTunnelState("Wireguard0", true));
+        var router = new SwitchRouter(failure);
+        using var client = new RouterClient(Router, router);
+        var error = await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(draft, null, default));
+        Assert.Equal(RouterError.StateMismatch, error.Kind);
+        Assert.Equal(failure == "stale" ? 0 : 1, router.Writes);
+    }
+
+    private sealed class SwitchRouter(string failure) : HttpMessageHandler
+    {
+        public int Writes { get; private set; }
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            if (request.RequestUri!.AbsolutePath == "/ci/startup-config.txt")
+                return new(HttpStatusCode.OK) { Content = new StringContent(Original) };
+            if (request.RequestUri.AbsolutePath == "/rci/show/running-config")
+            {
+                var running = Writes == 0 || failure == "ignored" ? Original : Original.Replace("    down", "    up");
+                if (failure == "stale" || Writes > 0 && failure == "foreign") running += "\nip route 203.0.113.0/24 ISP";
+                return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { message = running.Split('\n') }) };
+            }
+            using var command = await request.Content!.ReadFromJsonAsync<JsonDocument>(token);
+            Assert.Equal("interface Wireguard0 up", command!.RootElement.GetProperty("parse").GetString());
+            Writes++;
+            return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { parse = new { status = new[] { new { status = "message" } } } }) };
+        }
+    }
+
+    [Fact]
+    public async Task Basic_asc_uses_nine_values_and_extended_packets_keep_empty_slots()
+    {
+        var basic = Profile.Replace("MTU = 1380", "Jc=3\nJmin=20\nJmax=50\nS1=4\nS2=9\nH1=1\nH2=2\nH3=3\nH4=4");
+        var draft = new RouteDraft(Router, Original);
+        Assert.Null(draft.StageWireGuardFile(basic, false));
+        var router = new ImportRouter(release: "4.02.C.8.0-0");
+        using var client = new RouterClient(Router, router);
+        await client.ApplyRoutesAsync(draft, null, default);
+        Assert.Contains("interface Wireguard1 wireguard asc 3 20 50 4 9 1 2 3 4", router.Commands);
+        var packets = basic.Replace("[Peer]", "i1 =\nI2 = <r 2><b 0x01aB><rd 5><t><rc 2>\n[Peer]");
+        var next = new RouteDraft(Router, Original);
+        Assert.Null(next.StageWireGuardFile(packets, false));
+        Assert.EndsWith("0 0 \"\" \"<r 2><b 0x01aB><rd 5><t><rc 2>\" \"\" \"\" \"\"", next.Import!.Asc!.Arguments(false));
+    }
+
+    [Fact]
+    public void State_changes_are_exclusive_and_ignore_peer_state()
+    {
+        var draft = new RouteDraft(Router, Original.Replace("    down", "    wireguard peer example\n        up\n    !\n    down"));
+        Assert.False(draft.StageTunnelState("Wireguard0", false));
+        Assert.False(draft.StageTunnelState("Wireguard0; reboot", true));
+        Assert.True(draft.StageTunnelState("Wireguard0", true));
+        Assert.True(draft.HasExclusivePlan);
+        Assert.Equal(1, draft.PlanCount);
+        Assert.False(draft.StageAddition("203.0.113.1", "Wireguard0"));
+        Assert.Equal("WgSeparate", draft.StageWireGuardFile(Amnezia, true));
+        draft.Undo(0);
+        Assert.Null(draft.TunnelState);
+        Assert.True(draft.StageAddition("203.0.113.1", "Wireguard0"));
+        Assert.False(draft.StageTunnelState("Wireguard0", true));
+        var ambiguous = new RouteDraft(Router, Original + "\ninterface Wireguard0\n    up");
+        Assert.False(ambiguous.StageTunnelState("Wireguard0", true));
+        Assert.False(ambiguous.StageTunnelState("Wireguard0", false));
+    }
     private static string Profile => $"""
         [Interface]
         Address = 10.77.0.9/24
@@ -182,6 +362,62 @@ public class WireGuardImportTests
     }
 
     [AvaloniaFact]
+    public async Task Strict_dns_import_and_both_switches_require_approval_and_preserve_the_provider()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt");
+        var router = new ImportRouter(baseline: Original + "\ninterface ISP\n    ip global 100\n    up\n!\n" +
+            "dns-proxy\n    intercept enable\n    tls upstream 192.0.2.10 sni dns.example\n!");
+        var window = new MainWindow(path, address => new RouterClient(address, router));
+        T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+        void Click(string name) => Find<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        async Task Approve()
+        {
+            Assert.True(Find<Grid>("PlanPage").IsVisible);
+            Assert.True(Find<Button>("ApplyPlanButton").IsEnabled);
+            Click("ApplyPlanButton");
+            while (Find<Grid>("PlanPage").IsVisible) await Task.Delay(10, timeout.Token);
+            Assert.True(Find<ScrollViewer>("VpnPage").IsVisible);
+            Assert.Equal("system configuration save", router.Commands.Last());
+        }
+        window.Show();
+        try
+        {
+            Find<TextBox>("Address").Text = "http://192.168.1.1";
+            Find<TextBox>("Password").Text = "example";
+            Click("ConnectButton");
+            while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, timeout.Token);
+            Click("VpnPageButton");
+            Assert.True(Find<CheckBox>("InternetImported").IsChecked);
+            using var stream = new MemoryStream(Encoding.UTF8.GetBytes(Amnezia));
+            await window.StageWireGuardStreamAsync(stream, false);
+            var row = Assert.Single(Find<ListBox>("PlanList").Items.Cast<PlanRow>());
+            Assert.Contains("ip global 99", row.Commands);
+            Assert.Contains("no ip name-servers", row.Commands);
+            Assert.DoesNotContain("0xaaaa", row.Commands);
+            Assert.Empty(router.Commands);
+            await Approve();
+            Assert.Contains("interface Wireguard1 no ip name-servers", router.Commands);
+            Assert.DoesNotContain(router.Commands, c => c.Contains("192.0.2.53") || c.Contains("interface ISP"));
+            foreach (var action in new[] { "up", "down" })
+            {
+                var tunnel = Assert.IsType<WireGuardTunnel>(Find<ComboBox>("VpnManaged").SelectedItem);
+                Assert.Equal("Wireguard1", tunnel.Name);
+                Assert.True(tunnel.InternetAccess);
+                Assert.True(tunnel.IgnoresDns);
+                Assert.Equal(action == "down", tunnel.Enabled);
+                Assert.True(Find<Button>("VpnToggle").IsEnabled);
+                int count = router.Commands.Count;
+                Click("VpnToggle");
+                Assert.Equal(count, router.Commands.Count);
+                await Approve();
+                Assert.Equal([$"interface Wireguard1 {action}", "system configuration save"], router.Commands.Skip(count));
+            }
+        }
+        finally { window.Close(); File.Delete(path); }
+    }
+
+    [AvaloniaFact]
     public async Task File_selection_previews_without_writes_and_approval_refreshes_the_tunnel_list()
     {
         var path = Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt");
@@ -216,27 +452,35 @@ public class WireGuardImportTests
         finally { window.Close(); File.Delete(path); }
     }
 
-    private sealed class ImportRouter(string failure = "") : HttpMessageHandler
+    private sealed class ImportRouter(string failure = "", string release = "5.01.C.3.0-0", string baseline = Original) : HttpMessageHandler
     {
-        private string saved = Original;
+        private string? saved;
         private readonly List<string> settings = [], peerSettings = [];
         public List<string> Commands { get; } = [];
 
         private string Running()
         {
-            if (Commands.Count == 0) return failure == "stale" ? Original + "\ninterface Wireguard1" : Original;
-            if (Commands.Count == 1) return Original + "\ninterface Wireguard1\n    down" +
+            if (Commands.Count == 0) return failure == "stale" ? baseline + "\ninterface Wireguard1" : baseline;
+            if (Commands.Count == 1) return baseline + "\ninterface Wireguard1\n    down" +
                 (failure == "collision" ? "\n    ip address 192.0.2.15 255.255.255.0" : "");
             string block = "interface Wireguard1\n" + string.Join('\n', settings.Select(s => "    " + s)) +
                 "\n    wireguard peer " + Key(2) + "\n" + string.Join('\n', peerSettings.Select(s => "        " + s)) +
-                "\n    !\n    " + (Commands.Contains("interface Wireguard1 up") ? "up" : "down");
-            return Original + "\n" + block + (failure == "foreign-change" ? "\nip route 192.0.2.0/24 ISP" : "");
+                "\n    !\n    " + (Commands.Last(c => c is "interface Wireguard1 up" or "interface Wireguard1 down").EndsWith(" up") ? "up" : "down");
+            return baseline + "\n" + block + (failure == "foreign-change" ? "\nip route 192.0.2.0/24 ISP" : "");
         }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             if (request.RequestUri!.AbsolutePath == "/auth") return new(HttpStatusCode.OK);
-            if (request.RequestUri.AbsolutePath == "/ci/startup-config.txt") return new(HttpStatusCode.OK) { Content = new StringContent(saved) };
+            if (request.RequestUri.AbsolutePath == "/rci/show/version")
+                return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { release }) };
+            if (request.RequestUri.AbsolutePath == "/rci/show/dns-proxy")
+                return new(HttpStatusCode.OK) { Content = JsonContent.Create(new Dictionary<string, object>
+                {
+                    ["server-tls"] = new { address = "192.0.2.10", port = 853, sni = "dns.example" },
+                    ["proxy-stat"] = "Total incoming requests: 1\nProxy requests sent: 1\nR.Sent A.Rcvd NX.Rcvd\n127.0.0.1 1053 1 1 0"
+                }) };
+            if (request.RequestUri.AbsolutePath == "/ci/startup-config.txt") return new(HttpStatusCode.OK) { Content = new StringContent(saved ?? baseline) };
             if (request.RequestUri.AbsolutePath == "/rci/show/running-config")
                 return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { message = Running().Split('\n') }) };
             Assert.Equal("/rci/", request.RequestUri.AbsolutePath);
@@ -258,7 +502,8 @@ public class WireGuardImportTests
                     if (!setting.StartsWith("preshared-key ") && !(failure == "missing-peer-field" && setting.StartsWith("endpoint ")))
                         peerSettings.Add(setting);
                 }
-                else if (part != peer && part is not ("" or "up" or "down")) settings.Add(part);
+                else if (part != peer && part is not ("" or "up" or "down") &&
+                    (failure.Length == 0 || !part.StartsWith(failure, StringComparison.Ordinal))) settings.Add(part);
             }
             return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { parse = new { status = new[] { new { status } } } }) };
         }

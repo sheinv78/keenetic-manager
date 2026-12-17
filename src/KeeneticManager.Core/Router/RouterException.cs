@@ -22,7 +22,8 @@ public enum RouterError
     ResolverRestored,
     RoutesRestored,
     RouteCommandUnsupported,
-    JournalUnavailable
+    JournalUnavailable,
+    WireGuardAscUnsupported
 }
 
 public enum DnsFailure { Command, Configuration, Proxy, Query, Traffic, Cached, Counters, Timeout }

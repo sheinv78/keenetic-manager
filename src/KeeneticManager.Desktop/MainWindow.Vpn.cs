@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
@@ -31,6 +32,7 @@ public partial class MainWindow
 
     private void InitializeVpn()
     {
+        VpnManaged.SelectionChanged += (_, _) => OnVpnInputChanged();
         ImportWireGuard.Click += async (_, _) => await PickWireGuardAsync();
         VpnPageButton.Click += (_, _) => ShowPage("vpn");
         VpnFrom.SelectionChanged += (_, _) =>
@@ -50,6 +52,22 @@ public partial class MainWindow
         };
         VpnStage.Click += async (_, _) => await PrepareVpnTransferAsync();
     }
+
+    private void ToggleTunnel(object? sender, RoutedEventArgs args)
+    {
+        if (!VpnToggle.IsEnabled || VpnManaged.SelectedItem is not WireGuardTunnel { Enabled: bool enabled } tunnel ||
+            draft is not { PlanCount: 0 }) return;
+        if (draft.StageTunnelState(tunnel.Name, !enabled)) OpenDraft();
+        else
+        {
+            vpnMessage = "VpnSwitchConflict";
+            RenderVpn();
+        }
+    }
+
+    private PlanRow FormatTunnelState(TunnelStateChange change) => new(0,
+        $"{T(change.Enable ? "VpnEnable" : "VpnDisable")} · {change.Tunnel.Label}\n{T("VpnSwitchWarning")}",
+        $"{change.Command}\n{T("WgSave")}\nsystem configuration save", T("Undo"));
 
     private void UpdateVpnTargets()
     {
@@ -83,6 +101,9 @@ public partial class MainWindow
             vpnSnapshot = draft;
             vpnProbe?.Cancel();
             vpnMessage = vpnDetail = null;
+            var selected = (VpnManaged.SelectedItem as WireGuardTunnel)?.Name;
+            VpnManaged.ItemsSource = draft?.Tunnels;
+            VpnManaged.SelectedItem = draft?.Tunnels.FirstOrDefault(t => t.Name == selected) ?? draft?.Tunnels.FirstOrDefault();
             VpnFrom.ItemsSource = draft?.Tunnels is { Count: >= 2 } tunnels ? tunnels : null;
             VpnFrom.SelectedItem = draft?.Tunnels.Count == 2
                 ? draft.Tunnels.FirstOrDefault(t => draft.TunnelRoutes(t.Name, true).Count > 0) ?? draft.Tunnels[0]
@@ -98,6 +119,18 @@ public partial class MainWindow
         VpnIntro.Text = T(!online ? "VpnOffline" : count switch { 0 => "VpnMissing", 1 => "VpnSingle", _ => "VpnIntro" });
         VpnSingle.IsVisible = count == 1;
         VpnSingle.Text = count == 1 ? ExitLabel(draft!.Tunnels[0].Name) : "";
+        VpnManagement.IsVisible = count > 0;
+        VpnManaged.IsVisible = count > 1;
+        var managed = VpnManaged.SelectedItem as WireGuardTunnel;
+        var enabled = managed?.Enabled;
+        VpnAccess.Text = T(managed?.InternetAccess == true ? "VpnInternetOn" : "VpnInternetOff") +
+            (managed?.IgnoresDns == true ? " · " + T("VpnDnsOff") : "");
+        VpnState.Text = T(enabled switch { true => "VpnEnabled", false => "VpnDisabled", null => "VpnUnknownState" });
+        VpnToggle.IsVisible = enabled.HasValue;
+        VpnToggle.Content = T(enabled == true ? "VpnDisable" : "VpnEnable");
+        VpnImportTitle.Text = T("VpnImportTitle");
+        InternetImportedLabel.Text = T("WgInternet");
+        AutomationProperties.SetName(InternetImported, InternetImportedLabel.Text);
         VpnImport.IsVisible = online;
         VpnTransfer.IsVisible = count >= 2;
         VpnTransferTitle.Text = T("VpnTransferTitle");
@@ -107,6 +140,7 @@ public partial class MainWindow
         ToolTip.SetTip(ImportWireGuard, T("WgImportHint"));
         ImportWireGuard.IsEnabled = connected && session != null && draft?.PlanCount == 0 && !openingFile &&
             connectionCancellation == null && applyCancellation == null && vpnProbe == null;
+        VpnToggle.IsEnabled = enabled.HasValue && ImportWireGuard.IsEnabled && !JournalBlocked && !recoveryPending && !Observing;
         VpnFromLabel.Text = T("VpnFrom");
         VpnToLabel.Text = T("VpnTo");
         VpnManual.Content = T("VpnManual");
@@ -173,7 +207,20 @@ public partial class MainWindow
             int count = await stream.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false);
             if (count == buffer.Length) { vpnMessage = "WgTooLarge"; return; }
             if (session == null || !connected || draft != snapshot || currentPage != "vpn") return;
-            vpnMessage = snapshot.StageWireGuardFile(new UTF8Encoding(false, true).GetString(buffer, 0, count).TrimStart('\uFEFF'), enable);
+            var dns = dnsStatus;
+            if (LocalDns && snapshot.Baseline.Contains(" upstream ", StringComparison.Ordinal))
+            {
+                try { dns = await session.ReadDnsStatusAsync(snapshot, CancellationToken.None); }
+                catch (RouterException ex) when (ex.Kind == RouterError.AuthenticationFailed)
+                {
+                    if (session != null && draft == snapshot) EndExpiredSession(session);
+                    return;
+                }
+                catch (RouterException) { dns = null; }
+                catch (ObjectDisposedException) when (draft != snapshot || !connected) { return; }
+                if (session == null || !connected || draft != snapshot || currentPage != "vpn") return;
+            }
+            vpnMessage = snapshot.StageWireGuardFile(new UTF8Encoding(false, true).GetString(buffer, 0, count).TrimStart('\uFEFF'), enable, dns);
             vpnDetail = null;
             if (vpnMessage == null) OpenDraft();
         }
@@ -189,7 +236,11 @@ public partial class MainWindow
     {
         var description = $"{T("Planned")} · {T("WgCreate")} · {profile.Name}\n{profile.Address} → {profile.Endpoint}\n" +
             T(profile.Enable ? "WgOnSummary" : "WgOffSummary") + "\n" + T("WgRoutesSummary");
+        description += "\n" + string.Format(culture, T("WgInternetSummary"), profile.InternetPriority);
+        if (profile.MayBecomePrimary) description += "\n" + T("WgPrimaryWarning");
+        if (profile.Asc != null) description += "\n" + T(profile.Asc.Extended ? "WgExtended" : "WgBasic");
         if (profile.Dns != null) description += "\n" + string.Format(culture, T("WgDnsSummary"), profile.Dns);
+        if (profile.IgnoreDns) description += "\n" + T("WgIgnoreDns");
         if (draft?.Address?.Scheme == "http") description += "\n" + T("WgHttp");
         var commands = profile.Preview.Select(step => $"{T(step.Purpose)}\n{step.Command}");
         return new PlanRow(0, description, string.Join("\n", commands) + "\n" + T("WgSave") + "\nsystem configuration save", T("Undo"));

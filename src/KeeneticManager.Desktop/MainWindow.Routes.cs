@@ -414,6 +414,7 @@ public partial class MainWindow
             draft?.Rebuild is { } rebuild ? new[] { FormatServiceRebuild(rebuild) } :
             draft?.Cleanup is { } cleanup ? cleanup.Items.Select(FormatCleanupRow).ToArray() :
             draft?.Merge is { } merge ? new[] { FormatMergeRow(merge, draft.MergeSteps) } :
+            draft?.TunnelState is { } toggle ? new[] { FormatTunnelState(toggle) } :
             draft?.Import is { } import ? new[] { FormatImportRow(import) } : plan?.Changes.Select(change => new PlanRow(change.Route.Line,
             $"{T(change.SplitAdditions.Count > 0 ? "PlanSplit" : "Planned")} · {change.Route.Network} · {change.Route.Fields.DisplayExit}" +
             (change.Target == null || change.Target == change.Route.Fields.Exit ? "" : $" → {change.Target}") +
@@ -523,9 +524,16 @@ public partial class MainWindow
             RefreshExitPickers();
             planMessage = UpdateDnsReturn(approved, newDraft) ? "PlanApplied" : "DnsStorageError";
             lastCommand = null;
+            if (approved.TunnelState is { } changed)
+            {
+                ShowPage("vpn");
+                vpnMessage = changed.Enable ? "VpnSwitchedOn" : "VpnSwitchedOff";
+                vpnDetail = changed.Tunnel.Label;
+            }
             if (approved.Import is { } created)
             {
                 ShowPage("vpn");
+                VpnManaged.SelectedItem = newDraft.Tunnels.Single(t => t.Name == created.Name);
                 if (newDraft.Tunnels.Count >= 2)
                 {
                     var imported = newDraft.Tunnels.Single(t => t.Name == created.Name);
@@ -550,6 +558,10 @@ public partial class MainWindow
         {
             dnsFailure = ex.DnsFailure;
             planMessage = ex.Kind.ToString();
+        }
+        catch (RouterException ex) when (ex.Kind == RouterError.WireGuardAscUnsupported)
+        {
+            planMessage = "WireGuardAscUnsupported";
         }
         catch (RouterException ex) when (ex.Kind == RouterError.ZonePreflight)
         {

@@ -76,11 +76,28 @@ public sealed partial class RouterClient
                 expectedPaths = active.ToList();
             }
 
+            if (draft.TunnelState is { } toggle)
+            {
+                expected = toggle.Expected(draft.Baseline);
+                deadline.CancelAfter(timeout);
+                executing?.Invoke(toggle.Command);
+                await ExecuteAsync(toggle.Command, deadline.Token);
+            }
+
             if (draft.Import is { } import)
             {
+                if (import.Asc != null)
+                    await CheckAscVersionAsync(import.Asc.Extended, deadline.Token);
                 foreach (var step in import.Steps())
                 {
                     deadline.CancelAfter(timeout);
+                    if (step.Purpose == "WgUp")
+                    {
+                        // Роутер может подтвердить команду и проигнорировать часть настроек.
+                        var configured = await ReadRunningAsync(deadline.Token);
+                        if (import.VerifyAndRemoveInterface(configured, beforeEnable: true) is not { } prior ||
+                            !expected.Matches(prior)) throw Changed();
+                    }
                     executing?.Invoke(step.Preview);
                     await ExecuteAsync(step.Command, deadline.Token);
                     if (step.Purpose == "WgCreate")
@@ -207,6 +224,12 @@ public sealed partial class RouterClient
                     if (!original.Matches(await DownloadStartupAsync(deadline.Token))) throw Changed();
                     verified = await ReadRunningAsync(deadline.Token);
                     if (!MatchesResult(verified)) throw Changed();
+                    if (draft.Import is { IgnoreDns: true })
+                    {
+                        var secure = ResolverConfiguration.Read(draft.Baseline).Resolvers;
+                        var proxy = await ReadProxyAsync(secure, deadline.Token);
+                        if (proxy.Servers.Count != secure.Count) throw Changed();
+                    }
                 }
                 pending = false;
                 if (merge != null) await VerifyMergedPathAsync(merge, expectedPaths!, deadline.Token);
@@ -307,6 +330,27 @@ public sealed partial class RouterClient
     }
 
     private static RouterException Changed() => new(RouterError.StateMismatch, "Configuration differs from the expected state.");
+
+    private async Task CheckAscVersionAsync(bool extended, CancellationToken token)
+    {
+        using var response = await ReadAsync("/rci/show/version", token);
+        EnsureSuccess(response);
+        using var result = await response.Content.ReadFromJsonAsync<JsonDocument>(token);
+        if (result?.RootElement.ValueKind == JsonValueKind.Object)
+        {
+            foreach (string property in new[] { "release", "title" })
+            {
+                if (!result.RootElement.TryGetProperty(property, out var field) || field.ValueKind != JsonValueKind.String) continue;
+                var parts = RouterText.ReadString(field).Split('.');
+                if (parts.Length < 2 || !int.TryParse(parts[0], out int major) || !int.TryParse(parts[1], out int minor)) continue;
+                if (extended && major == 5 && minor == 1 && parts.Length >= 4 && parts[2] == "A" &&
+                    int.TryParse(parts[3], out int alpha) && alpha < 3) break;
+                if (extended ? major > 5 || major == 5 && minor >= 1 : major > 4 || major == 4 && minor >= 2) return;
+                break;
+            }
+        }
+        throw new RouterException(RouterError.WireGuardAscUnsupported, "Cannot confirm WireGuard ASC support.");
+    }
 
     private async Task<string> ReadRunningAsync(CancellationToken token)
     {

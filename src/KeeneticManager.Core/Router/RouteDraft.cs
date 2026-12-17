@@ -48,6 +48,7 @@ public sealed partial class RouteDraft
     private readonly Dictionary<int, IPNetwork> splitNetworks = [];
     private int nextDraftLine;
     private readonly Dictionary<int, RouteChange> changes = [];
+    private readonly HashSet<int> internetPriorities;
 
     public RouteDraft(Uri? address, string baseline)
     {
@@ -59,6 +60,7 @@ public sealed partial class RouteDraft
         existingNetworks = Report.Routes.Select(r => r.Network).ToHashSet();
         ambiguous = Report.Routes.GroupBy(r => r.Network).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
         var exits = ReadInterfaces(baseline, Report);
+        internetPriorities = exits.Values.Where(info => info.Priority.HasValue).Select(info => info.Priority!.Value).ToHashSet();
         Interfaces = exits.Keys.Order().ToArray();
         OutboundInterfaces = Interfaces.Where(name => exits[name].IsOutbound).ToArray();
         InterfaceLabels = exits.ToDictionary(pair => pair.Key, pair => pair.Value.Label);
@@ -87,11 +89,12 @@ public sealed partial class RouteDraft
     }
     public IReadOnlyCollection<RouteChange> Changes => Rebuild == null ? changes.Values : Rebuild.Steps;
     public WireGuardImport? Import { get; private set; }
+    public TunnelStateChange? TunnelState { get; private set; }
     public RouteMerge? Merge { get; private set; }
     public RouteCleanup? Cleanup { get; private set; }
     public bool IsTunnelTransfer => changes.Values.FirstOrDefault()?.ProbeHost != null;
-    public bool HasExclusivePlan => Resolver != null || Zone != null || IsTunnelTransfer || Rebuild != null || Import != null || Merge != null || Cleanup != null;
-    public int PlanCount => Rebuild != null ? 1 : changes.Count + (Resolver == null && Zone == null && Import == null && Merge == null ? 0 : 1);
+    public bool HasExclusivePlan => Resolver != null || Zone != null || IsTunnelTransfer || Rebuild != null || Import != null || TunnelState != null || Merge != null || Cleanup != null;
+    public int PlanCount => Rebuild != null ? 1 : changes.Count + (Resolver == null && Zone == null && Import == null && TunnelState == null && Merge == null ? 0 : 1);
 
     public bool StageCleanup(IReadOnlyCollection<int> lines, IReadOnlyList<ActiveRoute> active, bool includeParentLabels = false)
     {
@@ -143,7 +146,7 @@ public sealed partial class RouteDraft
             if (line == 0) Rebuild = null;
             return;
         }
-        if (line == 0) { PreviousResolvers = []; DnsPlan = null; Zone = null; Import = null; Merge = null; }
+        if (line == 0) { PreviousResolvers = []; DnsPlan = null; Zone = null; Import = null; TunnelState = null; Merge = null; }
         else if (Cleanup != null && changes.ContainsKey(line))
         {
             var remaining = changes.Keys.Where(key => key != line).ToArray();
@@ -169,13 +172,37 @@ public sealed partial class RouteDraft
         return splitNetworks.Values.Any(split => Overlaps(split, network));
     }
 
-    public string? StageWireGuardFile(string text, bool enable)
+    public bool StageTunnelState(string name, bool enable)
+    {
+        if (PlanCount != 0 || Tunnels.FirstOrDefault(t => t.Name == name) is not { Enabled: bool current } tunnel ||
+            current == enable || !name.StartsWith("Wireguard", StringComparison.Ordinal)) return false;
+        if (enable)
+        {
+            var networks = InterfaceNetworks().ToArray();
+            var disabled = Tunnels.Where(t => t.Enabled == false).Select(t => t.Name).ToHashSet();
+            foreach (var (_, subnet) in networks.Where(n => n.Name == name))
+                if (IPAddress.TryParse(Address?.Host, out var router) && subnet.Contains(router) ||
+                    tunnel.Endpoints.Any(subnet.Contains) ||
+                    networks.Any(n => !disabled.Contains(n.Name) && Overlaps(n.Network, subnet))) return false;
+        }
+        TunnelState = new(tunnel, enable);
+        return true;
+    }
+
+    public string? StageWireGuardFile(string text, bool enable, DnsStatus? dns = null)
     {
         if (PlanCount > 0) return "WgSeparate";
         int index = 0;
         while (Interfaces.Contains($"Wireguard{index}", StringComparer.OrdinalIgnoreCase)) index++;
         var profile = WireGuardImport.Parse(text, $"Wireguard{index}", enable);
         if (enable && HasTunnelAddressConflict(profile)) return "WgAddressConflict";
+        // Берём свободный приоритет ниже действующих выходов, не перенумеровывая их.
+        var priority = internetPriorities.Count == 0 ? 1000 : Math.Max(1, internetPriorities.Min() - 1);
+        while (internetPriorities.Contains(priority)) priority++;
+        if (priority > 65534) return "WgNoPriority";
+        profile.InternetPriority = priority;
+        profile.MayBecomePrimary = internetPriorities.Count == 0 || priority > internetPriorities.Max();
+        profile.IgnoreDns = dns is { Mode: DnsMode.Strict, MatchesSnapshot: true } && dns.Source == this;
         Import = profile;
         return null;
     }
@@ -186,25 +213,32 @@ public sealed partial class RouteDraft
         var subnet = new IPNetwork(IPAddress.Parse(parts[0]), int.Parse(parts[1]));
         if (IPAddress.TryParse(Address?.Host, out var router) && subnet.Contains(router) ||
             IPAddress.TryParse(profile.Endpoint.Split(':')[0], out var endpoint) && subnet.Contains(endpoint)) return true;
+        return InterfaceNetworks().Any(n => Overlaps(n.Network, subnet));
+    }
+
+    private IEnumerable<(string Name, IPNetwork Network)> InterfaceNetworks()
+    {
         using var reader = new StringReader(Baseline);
+        var name = "";
         while (reader.ReadLine() is { } line)
         {
+            if (line.Length > 0 && !char.IsWhiteSpace(line[0]))
+                name = line.StartsWith("interface ", StringComparison.Ordinal) ? line[10..].Trim() : "";
             var command = line.TrimStart();
             if (!command.StartsWith("ip address ", StringComparison.Ordinal)) continue;
             var tokens = command[11..].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
             if (tokens.Length == 0 || !IPAddress.TryParse(tokens[0].Split('/')[0], out var ip) ||
                 ip.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork) continue;
-            if (subnet.Contains(ip)) return true;
-            if (IPNetwork.TryParse(tokens[0], out var existing) && tokens[0].Contains('/') && existing.Contains(subnet.BaseAddress)) return true;
-            if (tokens.Length > 1 && IPAddress.TryParse(tokens[1], out var mask) && mask.AddressFamily == ip.AddressFamily)
+            if (tokens[0].Contains('/') && IPNetwork.TryParse(tokens[0], out var network))
+                yield return (name, network);
+            else if (tokens.Length > 1 && IPAddress.TryParse(tokens[1], out var mask) && mask.AddressFamily == ip.AddressFamily)
             {
-                var prefix = System.Numerics.BitOperations.PopCount(System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(mask.GetAddressBytes()));
-                if (new IPNetwork(ip, prefix).Contains(subnet.BaseAddress)) return true;
+                int prefix = System.Numerics.BitOperations.PopCount(System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(mask.GetAddressBytes()));
+                yield return (name, new IPNetwork(ip, prefix));
             }
+            else yield return (name, new IPNetwork(ip, 32));
         }
-        return false;
     }
-
 
     public IReadOnlyList<StaticRoute> TunnelRoutes(string source, bool includeManual) => Report.Routes.Where(r =>
         r.Fields.Exit == source && r.Network != "0.0.0.0/0" && (includeManual || Owners(r).Length > 0)).ToArray();

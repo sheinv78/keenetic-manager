@@ -296,13 +296,17 @@ Tested on a simulator. Single-label support for `ru` needs device verification. 
 
 ## Move routes to another WireGuard tunnel
 
-Open **VPN connections**. With one WireGuard tunnel, the page shows its name and the option to add another tunnel. Route transfer controls appear once the router has at least two WireGuard tunnels.
+Open **VPN connections** and select a WireGuard or AmneziaWG tunnel. **Enable tunnel** and **Disable tunnel** open a separate plan. Check the interface name and confirm. Disabling a tunnel may interrupt router access or redirect traffic. Static routes keep their assigned interfaces. The enabled state reflects the router configuration. Test peer connectivity separately. Switching is unavailable if the configured state is ambiguous.
 
 1. To activate the tunnel immediately, select the option to enable it after setup. By default, the new interface is created disabled.
-2. Choose **Add tunnel from file…** and select a client `.conf` with one IPv4 interface address and one peer. The importer supports IPv4 AllowedIPs, an endpoint address or hostname with a port, MTU, ListenPort, PresharedKey and PersistentKeepalive. Unsupported entries, including IPv6 and scripts, produce a file error.
-3. Review the new interface name, activation setting and commands in **Change plan**. The preview masks the private and preshared keys and displays DNS entries for reference. Choose **Confirm and apply to router** to create the tunnel. Until then you can cancel the import as one item.
+2. Choose **Add tunnel from file…** and select a client `.conf` with one IPv4 interface address and one peer. The importer supports IPv4 AllowedIPs, an endpoint address or hostname with a port, MTU, ListenPort, PresharedKey and PersistentKeepalive. IPv6 in Address or AllowedIPs, scripts and unknown fields stop import. The error shows the line number and reason.
+3. Check the interface name and priority in **Change plan**. **Use for accessing the Internet** is checked. The app picks an unused priority and warns if the new tunnel could become the default connection. Review connection priorities on the router, especially if automatic failover is enabled.
+4. DNS servers from the file appear only in the preview. When local diagnostics confirm strict DNS mode, the app also disables DNS servers on the new interface. If diagnostics are unavailable, it skips this additional restriction. DNS settings on existing connections stay unchanged.
+5. Choose **Confirm and apply to router**. Until then you can cancel the import as one item. The plan and progress messages hide private and preshared keys and the contents of packets I1–I5.
 
-After saving, the app reads back the configuration. If another tunnel already exists, the new one appears in the **To** field. If you created it disabled, enable it in the router dashboard before testing connectivity. If the connection drops during import, some commands may already have run. Check the named interface in the router's running configuration before retrying.
+AmneziaWG profiles can include Jc, Jmin, Jmax, S1–S4, H1–H4 numbers or ranges, and I1–I5 packets with `b`, `r`, `rc`, `rd` and `t` tags. Extended parameters require [KeeneticOS 5.1](https://support.keenetic.com/carrier/kn-1721/en/100607-os-5-1.html) or [NDMS 5.1](https://support.netcraze.ru/speedster/nc-3013/en/100616-os-5-1.html) or later. The app checks the firmware version before creating the interface. Import and switching have been tested on a simulator.
+
+After saving, the app reads back the configuration. Once there are at least two tunnels you can transfer routes. The new tunnel appears in the **To** field. Enable it here before testing connectivity. If the connection drops during import, some commands may already have run. Check the named interface in the router's running configuration before retrying.
 
 Select the source tunnel under **From**. The app automatically selects the only other tunnel. If several destinations are available, select one under **To**. By default, the plan includes static IPv4 routes assigned to services. Select **Include manual routes on the current tunnel** to include manually configured routes through that interface. The default route keeps its existing destination. Select a service name to open its settings.
 

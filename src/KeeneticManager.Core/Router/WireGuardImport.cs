@@ -5,7 +5,7 @@ using System.Net.Sockets;
 
 namespace KeeneticManager.Core.Router;
 
-public enum WireGuardFileError { Incomplete, InvalidLine, UnsupportedField, DuplicateField, InvalidValue, TooLarge }
+public enum WireGuardFileError { Incomplete, InvalidLine, UnsupportedField, DuplicateField, InvalidValue, TooLarge, AscIncomplete, AscOverlap }
 
 public sealed class WireGuardFileException(int line, WireGuardFileError kind, string? field = null)
     : FormatException("Invalid or unsupported WireGuard client profile.")
@@ -33,6 +33,10 @@ public sealed class WireGuardImport
     public string? Dns { get; private set; }
     public IReadOnlyList<string> AllowedNetworks { get; private set; } = [];
     internal string PeerKey => fields["PublicKey"];
+    internal WireGuardAsc? Asc { get; private set; }
+    public int InternetPriority { get; internal set; }
+    public bool MayBecomePrimary { get; internal set; }
+    public bool IgnoreDns { get; internal set; }
     private WireGuardImport(string name, bool enable) { Name = name; Enable = enable; }
 
     internal static WireGuardImport Parse(string text, string name, bool enable)
@@ -56,6 +60,11 @@ public sealed class WireGuardImport
             if (key.Length > 24 || !char.IsAsciiLetter(key[0]) || !key.All(char.IsAsciiLetterOrDigit))
                 throw new WireGuardFileException(number, WireGuardFileError.InvalidLine);
             var field = key.ToLowerInvariant();
+            if (section == 1 && WireGuardAsc.IsField(field))
+            {
+                (profile.Asc ??= new()).Add(key, value, number);
+                continue;
+            }
             if (section == 1 && field == "dns")
             {
                 foreach (var server in value.Split(',', StringSplitOptions.TrimEntries))
@@ -89,6 +98,7 @@ public sealed class WireGuardImport
             throw new WireGuardFileException(0, WireGuardFileError.Incomplete);
         if (profile.PeerKey == profile.fields["PrivateKey"] || profile.PeerKey == profile.fields.GetValueOrDefault("PresharedKey"))
             throw new WireGuardFileException(0, WireGuardFileError.Incomplete);
+        profile.Asc?.Validate();
         if (dnsServers.Count > 0) profile.Dns = string.Join(", ", dnsServers);
         return profile;
     }
@@ -154,6 +164,10 @@ public sealed class WireGuardImport
         yield return new("WgDown", $"{iface} down");
         yield return new("WgSecurity", $"{iface} security-level public");
         yield return new("WgAddress", $"{iface} ip address {WithMask(Address)}");
+        if (IgnoreDns) yield return new("WgIgnoreDns", $"{iface} no ip name-servers");
+        yield return new("WgInternet", $"{iface} ip global {InternetPriority}");
+        if (Asc != null)
+            yield return new("WgAsc", $"{iface} wireguard asc {Asc.Arguments(false)}", $"{iface} wireguard asc {Asc.Arguments(true)}");
         yield return new("WgPrivate", $"{iface} wireguard private-key {fields["PrivateKey"]}", $"{iface} wireguard private-key •••");
         if (fields.TryGetValue("ListenPort", out var port)) yield return new("WgListen", $"{iface} wireguard listen-port {port}");
         if (fields.TryGetValue("MTU", out var mtu)) yield return new("WgMtu", $"{iface} ip mtu {mtu}");
@@ -169,14 +183,15 @@ public sealed class WireGuardImport
 
     public IEnumerable<(string Purpose, string Command)> Preview => Steps().Select(s => (s.Purpose, s.Preview));
 
-    internal string? VerifyAndRemoveInterface(string configuration, bool justCreated = false)
+    internal string? VerifyAndRemoveInterface(string configuration, bool justCreated = false, bool beforeEnable = false)
     {
         string prefix = $"interface {Name}";
         string peerHeader = $"wireguard peer {PeerKey}";
         var expected = Steps().Where(s => s.Purpose is not ("WgCreate" or "WgPrivate" or "WgPsk" or "WgDown"))
             .Select(s => s.Command[(prefix.Length + 1)..]).ToHashSet(StringComparer.Ordinal);
         expected.Add(peerHeader);
-        if (!Enable) expected.Add("down");
+        if (beforeEnable) expected.Remove("up");
+        if (!Enable || beforeEnable) expected.Add("down");
         var other = new System.Text.StringBuilder();
         bool found = false, inside = false, peer = false;
         using var reader = new StringReader(configuration);

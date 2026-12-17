@@ -7,6 +7,7 @@ public sealed partial class RouteDraft
         public string? Description;
         public string? Alias;
         public bool Global;
+        public int? Priority;
         public bool Public;
         public bool Addressed;
         public string Label => RouterText.InterfaceLabel(name, string.IsNullOrWhiteSpace(Description) ? Alias : Description);
@@ -58,7 +59,11 @@ public sealed partial class RouteDraft
             else if (command.StartsWith("rename ", StringComparison.Ordinal))
                 current.Alias = command[7..].Trim().Trim('"');
             else if (command == "ip global" || command.StartsWith("ip global ", StringComparison.Ordinal))
+            {
                 current.Global = true;
+                if (command.Length > 10 && int.TryParse(command[10..], out int priority) && priority is > 0 and < 65535)
+                    current.Priority = priority;
+            }
             else if (command == "security-level public") current.Public = true;
             else if (command.StartsWith("ip address ", StringComparison.Ordinal)) current.Addressed = true;
         }

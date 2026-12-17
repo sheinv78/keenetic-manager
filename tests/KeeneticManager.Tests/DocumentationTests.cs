@@ -31,6 +31,9 @@ public class DocumentationTests
                 ip global 1000
             interface Wireguard0
                 description Amsterdam
+                ip global 900
+                no ip name-servers
+                up
             ip route default ISP
             """;
         var profiles = new List<ServiceProfile>();
@@ -83,6 +86,10 @@ public class DocumentationTests
             Assert.Equal("192.0.2.80/29", Assert.Single(google.Group.Routes).Network);
             Assert.Contains("Amsterdam (Wireguard0)", google.Current);
             Capture("routes");
+            Click("VpnPageButton");
+            await WaitFor(() => Find<Button>("VpnToggle").IsVisible);
+            Capture("vpn");
+            Click("RoutesPageButton");
             window.Height = 740;
             Click("ServicesPageButton");
             Click("RefreshCatalog");
