@@ -342,8 +342,11 @@ public class RouteApplyTests
         Assert.EndsWith(" !Keep", Assert.Single(draft.Changes).AddCommand);
     }
 
-    [AvaloniaFact]
-    public async Task Comment_suggestions_stage_one_or_all_eligible_rows_including_offscreen_rows()
+    [AvaloniaTheory]
+    [InlineData("ru", "Example (частично)", "Добавить выбранные в план")]
+    [InlineData("en", "Example (partial)", "Add selected to plan")]
+    public async Task Comment_suggestions_stage_one_or_all_eligible_rows_including_offscreen_rows(
+        string language, string partialLabel, string stageLabel)
     {
         const string network = "4.16.0.0/20";
         var networks = string.Join('\n', Enumerable.Range(0, 278).Select(i => $"10.{i / 256}.{i % 256}.0/24"));
@@ -358,7 +361,8 @@ public class RouteApplyTests
             ip route 203.0.113.0/24 Wireguard1
             ip route default Wireguard1
             """);
-        var catalog = new RockBlackCatalog("0123456789abcdef0123456789abcdef01234567", DateTimeOffset.UtcNow, [
+        var catalog = new RockBlackCatalog("0123456789abcdef0123456789abcdef01234567",
+            new DateTimeOffset(2026, 12, 17, 12, 0, 0, TimeSpan.Zero), [
             ServiceProfile.FromNetworks("Microsoft", network + "\n" + networks),
             ServiceProfile.FromNetworks("xbox", network + "\n" + networks),
             ServiceProfile.FromNetworks("Example", "192.0.2.0/25"),
@@ -367,7 +371,7 @@ public class RouteApplyTests
         ]);
         var directory = Directory.CreateTempSubdirectory();
         var path = Path.Combine(directory.FullName, "router.txt");
-        File.WriteAllText(path + ".language", "ru");
+        File.WriteAllText(path + ".language", language);
         var window = new MainWindow(path, address => new RouterClient(address, router),
             downloadCatalog: _ => Task.FromResult(catalog)) { Width = 1340, Height = 960 };
         window.Show();
@@ -389,20 +393,20 @@ public class RouteApplyTests
             MainWindow.AnalysisRow Row(int i) => Assert.IsType<MainWindow.AnalysisRow>(rows.Items[i]);
             Assert.Equal(283, rows.ItemCount);
             Assert.Equal("Microsoft + xbox", Row(0).Explanation);
-            Assert.Equal("Example (частично)", Row(279).Explanation);
+            Assert.Equal(partialLabel, Row(279).Explanation);
             Assert.True(Row(280).Explanation.Length > 96);
             Assert.True(Row(281).Unknown);
             Assert.All(rows.Items.Cast<MainWindow.AnalysisRow>().Skip(280), row => Assert.Null(row.CommentChoice));
             var stage = Find<Button>("StageComments");
             Assert.False(stage.IsEnabled);
             Click("SelectComments");
-            Assert.Equal("Добавить выбранные в план (280)", stage.Content);
+            Assert.Equal($"{stageLabel} (280)", stage.Content);
             Click("ClearComments");
             Assert.False(stage.IsEnabled);
             var check = Assert.Single(rows.GetVisualDescendants().OfType<CheckBox>(), box => box.DataContext == Row(1).CommentChoice);
             check.IsChecked = true;
             Assert.True(Row(1).CommentChoice!.IsMarked);
-            await DocumentationTests.CaptureAfterLayoutAsync(window, "comments-ru");
+            await DocumentationTests.CaptureAfterLayoutAsync(window, $"comments-{language}");
             Assert.Single(rows.GetVisualDescendants().OfType<Button>(), b => b is not CheckBox && b.DataContext == Row(0).CommentChoice).Press();
             var plan = Find<ItemsControl>("PlanList");
             Assert.Contains("ip route 4.16.0.0/20 Wireguard1 auto !Microsoft + xbox", Assert.Single(plan.Items.Cast<PlanRow>()).Commands);
@@ -410,10 +414,10 @@ public class RouteApplyTests
             Assert.Null(Row(0).CommentChoice);
             Assert.True(Row(1).CommentChoice!.IsMarked);
             Click("SelectComments");
-            Assert.Equal("Добавить выбранные в план (279)", stage.Content);
+            Assert.Equal($"{stageLabel} (279)", stage.Content);
             stage.Press();
             Assert.Equal(280, plan.ItemCount);
-            Assert.Contains(plan.Items.Cast<PlanRow>(), item => item.Commands.Contains("auto reject !Example (частично)"));
+            Assert.Contains(plan.Items.Cast<PlanRow>(), item => item.Commands.Contains("auto reject !" + partialLabel));
             Assert.Empty(router.Commands);
         }
         finally

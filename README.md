@@ -404,9 +404,17 @@ Separate adjacent route merges and nested route cleanups do not roll back automa
 
 ### Route comments
 
+Open **Routes → Optimize → Detailed checks** to label routes that have no comment. When viewing a configuration file, the report is read-only.
+
 1. Under **Detailed checks**, choose **Suggest comments from RockBlack**. The app uses the loaded catalog or fetches it from GitHub, then compares unlabeled routes locally. It shows coverage, address counts and matching prefixes for each service. A comment does not assign a service.
 
 2. When connected, choose **Add to plan** in a row to keep the full suggestion, including combined labels such as `Microsoft + xbox`. For multiple routes, check individual rows or choose **Select all**, then **Add selected to plan**. Only eligible suggestions have checkboxes. Choose **Edit comment…** to pick a single service or enter up to 96 characters.
+
+   ![Two exact matches for 4.16.0.0/20 and one of 280 eligible suggestions selected](assets/comments-en.png)
+
+   The second row is checked in the screenshot. **Add selected to plan (1)** at the top adds only that row. **Add to plan** in the first row adds only the first network. Use **Back** or **Esc** to return from the plan with the second row still checked.
+
+   **Select all** includes eligible rows outside the visible area. Partial matches keep the “partial” label. If a combined suggestion exceeds 96 characters, shorten it manually. The app never truncates suggestions automatically.
 
 3. If no service matches, select **Review comment**. For a public IPv4 range you can request RDAP and RIPEstat data explicitly. The button shows the first address of the range, which is sent to both sources. The report shows the lookup time, registered block, BGP prefix and originating autonomous systems. Complete results stay in memory for 30 minutes. Partial registration coverage leaves the suggestion blank.
 

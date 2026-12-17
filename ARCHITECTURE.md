@@ -11,13 +11,13 @@
 ```powershell
 $env:KEENETIC_SCREENSHOTS = Join-Path $PWD 'bin/screenshots'
 try {
-    dotnet test KeeneticManager.slnx -c Release --filter "FullyQualifiedName~DocumentationTests|FullyQualifiedName~Editor_keeps_raw_draft_separate_from_mask_and_comparison|FullyQualifiedName~Desktop_uses_router_status_and_offers_one_complete_transfer|FullyQualifiedName~Dns_card_fits_content_and_reflows_servers_when_resized"
+    dotnet test KeeneticManager.slnx -c Release --filter "FullyQualifiedName~DocumentationTests|FullyQualifiedName~Comment_suggestions_stage_one_or_all|FullyQualifiedName~Editor_keeps_raw_draft_separate_from_mask_and_comparison|FullyQualifiedName~Desktop_uses_router_status_and_offers_one_complete_transfer|FullyQualifiedName~Dns_card_fits_content_and_reflows_servers_when_resized"
 } finally {
     Remove-Item Env:KEENETIC_SCREENSHOTS
 }
 ```
 
-В `bin/screenshots` проверьте восемь пар PNG с суффиксами `-ru` и `-en`. На снимках `routes`, `services` и `plan` должны совпадать сети и команды для Google. На `vpn-cards`, `vpn-transfer` и `vpn-plan` проверьте направление London → Amsterdam и три маршрута. На `dns` должны быть видны строгий режим и два сервера DoH. На `editor-dark` проверьте подсветку конфигурации и выбор темы. Перенесите эти 16 файлов в `assets`. Остальные кадры нужны только для проверки вёрстки. Если добавляете новую иллюстрацию, включите её в `packaging/build-windows.ps1` и `packaging/build-linux.sh`. Обложка установщика хранится отдельно в `assets/keenetic-manager.jpg`.
+В `bin/screenshots` проверьте девять пар PNG с суффиксами `-ru` и `-en`. На снимках `routes`, `services` и `plan` должны совпадать сети и команды для Google. На `vpn-cards`, `vpn-transfer` и `vpn-plan` проверьте направление London → Amsterdam и три маршрута. На `dns` должны быть видны строгий режим и два сервера DoH. На `editor-dark` проверьте подсветку конфигурации и выбор темы. На `comments` проверьте, что отмечена вторая строка, а верхняя кнопка показывает один выбранный комментарий из 280 доступных. Перенесите эти 18 файлов в `assets`. Остальные кадры нужны только для проверки вёрстки. Если добавляете новую иллюстрацию, включите её в `packaging/build-windows.ps1` и `packaging/build-linux.sh`. Обложка установщика хранится отдельно в `assets/keenetic-manager.jpg`.
 
 ## Сценарии интерактивного макета
 
