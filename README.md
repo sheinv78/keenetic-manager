@@ -296,6 +296,10 @@ Tested on a simulator. Single-label support for `ru` needs device verification. 
 
 ## Move routes to another WireGuard tunnel
 
+In **VPN connections**, the top selector controls one tunnel. The **From** and **To** fields under **Transfer routes** do not change which tunnel you select for deletion.
+
+To remove a saved tunnel, select it in the top list and choose **Delete…**. Move or remove its routes, check other references and disable the tunnel before deleting it. Verify the name and interface ID in the plan. **Keep tunnel** discards the plan. **Delete tunnel** removes the selected tunnel settings and keys and saves the configuration. Restoring them requires the original file or a backup.
+
 In **VPN connections**, the main list and the source and destination fields show tunnel names. When names match, the lists include interface IDs. Select an unnamed interface and choose **Set name**, or choose **Rename** for an existing name. Enter a name, select **Add to plan** and confirm. The app changes only the interface description on the router. The tunnel stays in its current state and retains its routes.
 
 Import uses the file name without the extension. For example, “London 2.conf” becomes “London 2”. Check the name in the plan before saving. The app omits the folder and replaces unsupported characters with spaces. If the file name contains no letters or digits, you can name the tunnel after import.
@@ -319,7 +323,7 @@ The app checks both configurations again before applying the plan. Unrelated cha
 
 After saving, the app reads back the configuration. Once there are at least two tunnels you can transfer routes. The new tunnel appears in the **To** field. Enable it here before testing connectivity.
 
-Select the source tunnel under **From**. The app automatically selects the only other tunnel. If several destinations are available, select one under **To**. By default, the plan includes static IPv4 routes assigned to services. Select **Include manual routes on the current tunnel** to include manually configured routes through that interface. The default route keeps its existing destination. Select a service name to open its settings.
+Select the source tunnel under **From**. With two tunnels the app fills in the only possible destination. With three or more, choose one of the remaining tunnels under **To**. By default, the plan includes static IPv4 routes assigned to services. Select **Include manual routes on the current tunnel** to include manually configured routes through that interface. The default route keeps its existing destination. Select a service name to open its settings.
 
 The suggested ping target is Google’s 8.8.8.8. A check requires your action and a route through the new tunnel. ICMP may be blocked. You can enter another IPv4 address reachable through the new tunnel that answers ping, such as the remote peer's tunnel address. The most specific active route to that host must use the new interface. Choose **Test tunnel and prepare plan**. The router sends a ping through the selected interface. The app checks that the destination peer's AllowedIPs cover the networks to be moved and shows the commands. It repeats the connectivity check after approval, immediately before writing. If this preflight probe fails, you can retry the plan.
 

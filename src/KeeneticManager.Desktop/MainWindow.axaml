@@ -644,11 +644,15 @@
               <StackPanel Name="VpnManagement" Spacing="6" IsVisible="False">
                 <TextBlock Name="VpnSingle" TextWrapping="Wrap" IsVisible="False"/>
                 <ComboBox Name="VpnManaged" HorizontalAlignment="Stretch" MaxWidth="560"/>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                  <TextBlock Name="VpnState" FontWeight="SemiBold"/>
+                  <TextBlock Name="VpnInterfaceId" Grid.Column="1" Foreground="#52666B"/>
+                </Grid>
                 <TextBlock Name="VpnAccess" TextWrapping="Wrap" Foreground="#425E61"/>
                 <WrapPanel>
-                  <TextBlock Name="VpnState" VerticalAlignment="Center" Margin="0,0,14,0" FontWeight="SemiBold"/>
-                  <Button Name="VpnToggle" Click="ToggleTunnel"/>
-                  <Button Name="VpnRename" Margin="8,0,0,0"/>
+                  <Button Name="VpnToggle" Click="ToggleTunnel" Margin="0,4,8,0"/>
+                  <Button Name="VpnRename" Margin="0,4,8,0"/>
+                  <Button Name="VpnDelete" Click="DeleteTunnel" Margin="0,4,0,0" Foreground="#A12A22"/>
                 </WrapPanel>
                 <StackPanel Name="VpnNameEditor" Spacing="6" IsVisible="False">
                   <TextBlock Name="VpnNameLabel"/>

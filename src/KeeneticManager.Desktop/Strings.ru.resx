@@ -201,6 +201,14 @@
   <data name="VpnTitle"><value>Подключения VPN</value></data>
   <data name="VpnSetName"><value>Задать название</value></data>
   <data name="VpnRename"><value>Переименовать</value></data>
+  <data name="VpnDelete"><value>Удалить…</value></data>
+  <data name="VpnConfirmDelete"><value>Удалить туннель</value></data>
+  <data name="VpnDeleteWarning"><value>Удалить «{0}» и сохранить конфигурацию на роутере? Настройки и ключи этого туннеля будут удалены. Для восстановления потребуется исходный файл или резервная копия.</value></data>
+  <data name="VpnDeleteActive"><value>Сначала отключите выбранный туннель и подтвердите отключение в плане.</value></data>
+  <data name="VpnDeleteUnknown"><value>Не удалось однозначно определить интерфейс или его состояние. Обновите снимок роутера.</value></data>
+  <data name="VpnDeleteRoutes"><value>Маршрутов через выбранный туннель — {0}. Перед удалением туннеля перенесите их или удалите. Проверьте также маршрут по умолчанию.</value></data>
+  <data name="VpnDeleteReferences"><value>Других настроек со ссылкой на этот туннель — {0}. Сначала измените эти привязки на роутере и обновите снимок.</value></data>
+  <data name="VpnDeleted"><value>Туннель «{0}» удалён. Конфигурация сохранена и проверена.</value></data>
   <data name="WgDescription"><value>Название туннеля</value></data>
   <data name="VpnStageName"><value>Добавить в план</value></data>
   <data name="VpnNameError"><value>Нужна хотя бы одна буква или цифра. Также допустимы пробелы и символы - _ . + ( ) [ ] @</value></data>

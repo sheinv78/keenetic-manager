@@ -201,6 +201,14 @@
   <data name="VpnTitle"><value>VPN connections</value></data>
   <data name="VpnSetName"><value>Set name</value></data>
   <data name="VpnRename"><value>Rename</value></data>
+  <data name="VpnDelete"><value>Delete…</value></data>
+  <data name="VpnConfirmDelete"><value>Delete tunnel</value></data>
+  <data name="VpnDeleteWarning"><value>Delete “{0}” and save the router configuration? This removes the tunnel settings and keys. Restoring them requires the original file or a backup.</value></data>
+  <data name="VpnDeleteActive"><value>Disable the selected tunnel first and confirm the change in the plan.</value></data>
+  <data name="VpnDeleteUnknown"><value>Cannot identify the interface or its state unambiguously. Refresh the router snapshot.</value></data>
+  <data name="VpnDeleteRoutes"><value>Routes using the selected tunnel — {0}. Move or remove them before deleting the tunnel. Check the default route as well.</value></data>
+  <data name="VpnDeleteReferences"><value>Other settings referencing this tunnel — {0}. Update those settings on the router first and refresh the snapshot.</value></data>
+  <data name="VpnDeleted"><value>Tunnel “{0}” deleted. The router configuration was saved and verified.</value></data>
   <data name="WgDescription"><value>Tunnel name</value></data>
   <data name="VpnStageName"><value>Add to plan</value></data>
   <data name="VpnNameError"><value>Use at least one letter or digit. Spaces and these characters are also allowed - _ . + ( ) [ ] @</value></data>

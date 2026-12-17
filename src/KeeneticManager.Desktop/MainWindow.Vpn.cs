@@ -116,6 +116,17 @@ public partial class MainWindow
         }
     }
 
+    private void DeleteTunnel(object? sender, RoutedEventArgs args)
+    {
+        if (!VpnDelete.IsEnabled || currentPage != "vpn" || VpnManaged.SelectedItem is not WireGuardTunnel tunnel ||
+            draft is not { PlanCount: 0 } || !draft.Tunnels.Contains(tunnel)) return;
+        var result = draft.StageTunnelRemoval(tunnel.Name);
+        vpnMessage = result.Issue;
+        vpnDetail = result.Count.ToString(culture);
+        if (vpnMessage == null) OpenDraft();
+        else RenderVpn();
+    }
+
     private PlanRow FormatTunnelState(TunnelStateChange change) => new(0,
         $"{T(change.Enable ? "VpnEnable" : "VpnDisable")} · {change.Tunnel.Label}\n{T("VpnSwitchWarning")}",
         $"{change.Command}\n{T("WgSave")}\nsystem configuration save", T("Undo"));
@@ -173,12 +184,15 @@ public partial class MainWindow
         var online = connected && session != null && draft != null;
         var count = online ? draft!.Tunnels.Count : 0;
         VpnIntro.Text = T(!online ? "VpnOffline" : count switch { 0 => "VpnMissing", 1 => "VpnSingle", _ => "VpnIntro" });
+        if (count > 1) VpnIntro.Text += $" · {count}";
         VpnSingle.IsVisible = count == 1;
         VpnSingle.Text = count == 1 ? draft!.Tunnels[0].ChoiceLabel : "";
         ToolTip.SetTip(VpnSingle, count == 1 ? draft!.Tunnels[0].Label : null);
         VpnManagement.IsVisible = count > 0;
         VpnManaged.IsVisible = count > 1;
+        VpnManaged.IsEnabled = draft?.Removal == null;
         var managed = VpnManaged.SelectedItem as WireGuardTunnel;
+        VpnInterfaceId.Text = managed?.ChoiceLabel != managed?.Label ? managed?.Name : "";
         var enabled = managed?.Enabled;
         VpnAccess.Text = T(managed?.InternetAccess == true ? "VpnInternetOn" : "VpnInternetOff") +
             (managed?.IgnoresDns == true ? " · " + T("VpnDnsOff") : "");
@@ -214,6 +228,10 @@ public partial class MainWindow
         VpnRename.IsVisible = !VpnNameEditor.IsVisible;
         VpnRename.IsEnabled = editable && managed?.CanRename == true;
         VpnRename.Content = T(string.IsNullOrWhiteSpace(managed?.DisplayName) ? "VpnSetName" : "VpnRename");
+        VpnDelete.Content = T("VpnDelete");
+        VpnDelete.IsVisible = !VpnNameEditor.IsVisible;
+        VpnDelete.IsEnabled = editable && managed != null && !VpnNameEditor.IsVisible;
+        AutomationProperties.SetName(VpnDelete, $"{T("VpnConfirmDelete")} · {managed?.Label}");
         VpnNameLabel.Text = T("WgDescription");
         AutomationProperties.SetName(VpnName, VpnNameLabel.Text);
         VpnStageName.Content = T("VpnStageName");
@@ -252,6 +270,8 @@ public partial class MainWindow
         var status = state switch
         {
             "VpnRenamed" or "VpnSwitchedOn" or "VpnSwitchedOff" or "VpnSwitchConflict" => VpnManagementStatus,
+            "ServicePendingPlan" when draft?.Removal != null => VpnManagementStatus,
+            _ when state?.StartsWith("VpnDelete", StringComparison.Ordinal) == true => VpnManagementStatus,
             "JournalReadFailed" or "ServicePendingPlan" => VpnStatus,
             _ when state?.StartsWith("Wg", StringComparison.Ordinal) == true => VpnStatus,
             _ => VpnTransferStatus

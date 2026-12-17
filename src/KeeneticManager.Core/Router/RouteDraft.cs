@@ -93,10 +93,11 @@ public sealed partial class RouteDraft
     internal PendingTunnel? PendingImport => DiscardImport ?? Import?.Pending;
     public TunnelStateChange? TunnelState { get; private set; }
     public TunnelRename? Rename { get; private set; }
+    internal TunnelRemoval? Removal { get; private set; }
     public RouteMerge? Merge { get; private set; }
     public RouteCleanup? Cleanup { get; private set; }
     public bool IsTunnelTransfer => changes.Values.FirstOrDefault()?.ProbeHost != null;
-    private bool HasTunnelEdit => TunnelState != null || Rename != null || DiscardImport != null;
+    private bool HasTunnelEdit => TunnelState != null || Rename != null || Removal != null || DiscardImport != null;
     public bool HasExclusivePlan => Resolver != null || Zone != null || IsTunnelTransfer || Rebuild != null || Import != null || HasTunnelEdit || Merge != null || Cleanup != null;
     public int PlanCount => Rebuild != null ? 1 : changes.Count + (Resolver == null && Zone == null && Import == null && !HasTunnelEdit && Merge == null ? 0 : 1);
 
@@ -150,7 +151,7 @@ public sealed partial class RouteDraft
             if (line == 0) Rebuild = null;
             return;
         }
-        if (line == 0) { PreviousResolvers = []; DnsPlan = null; Zone = null; Import = null; DiscardImport = null; TunnelState = null; Rename = null; Merge = null; }
+        if (line == 0) { PreviousResolvers = []; DnsPlan = null; Zone = null; Import = null; DiscardImport = null; TunnelState = null; Rename = null; Removal = null; Merge = null; }
         else if (Cleanup != null && changes.ContainsKey(line))
         {
             var remaining = changes.Keys.Where(key => key != line).ToArray();
@@ -201,6 +202,14 @@ public sealed partial class RouteDraft
             title == tunnel.DisplayName) return false;
         Rename = new(tunnel, title);
         return true;
+    }
+
+    internal (string? Issue, int Count) StageTunnelRemoval(string name)
+    {
+        if (PlanCount != 0 || Address == null) return ("ServicePendingPlan", 0);
+        var result = TunnelRemoval.Inspect(Baseline, name, out var removal);
+        Removal = removal;
+        return result;
     }
 
     internal bool StageImportCancellation(PendingTunnel pending)

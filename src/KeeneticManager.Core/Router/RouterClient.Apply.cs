@@ -109,6 +109,16 @@ public sealed partial class RouterClient
                 await ExecuteAsync(rename.Command, deadline.Token);
             }
 
+            if (draft.Removal is { } removal)
+            {
+                // Действующая конфигурация может ссылаться на тот же интерфейс через псевдоним.
+                if (TunnelRemoval.Inspect(initialRunning, removal.Tunnel.Name, out _).Issue != null) throw Changed();
+                expected = removal.Expected;
+                deadline.Token.ThrowIfCancellationRequested();
+                executing?.Invoke(removal.Command);
+                await ExecuteAsync(removal.Command, deadline.Token);
+            }
+
             if (draft.Import is { Pending: null } import)
             {
                 if (import.Asc != null)
