@@ -775,7 +775,11 @@
   <data name="EdFind"><value>Поиск</value></data>
   <data name="EdCompare"><value>Сравнить</value></data>
   <data name="EdHide"><value>Скрыть секреты</value></data>
-  <data name="EdDark"><value>Тёмная тема</value></data>
+  <data name="ThemeDark"><value>Тёмная тема</value></data>
+  <data name="ThemeLight"><value>Светлая тема</value></data>
+  <data name="ThemeSystem"><value>Тема системы</value></data>
+  <data name="ThemeTitle"><value>Тема приложения и редактора</value></data>
+  <data name="ThemeError"><value>Не удалось сохранить тему. Выбор действует до закрытия приложения.</value></data>
   <data name="EdUnsaved"><value>В черновике есть несохранённые изменения. Закрыть редактор и потерять их?</value></data>
   <data name="EdDiscard"><value>Закрыть без сохранения</value></data>
   <data name="EdMaskHint"><value>Режим чтения. Известные поля паролей и ключей скрыты. При сохранении в файл попадёт полный текст.</value></data>

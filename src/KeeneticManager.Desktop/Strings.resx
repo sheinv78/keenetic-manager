@@ -775,7 +775,11 @@
   <data name="EdFind"><value>Find</value></data>
   <data name="EdCompare"><value>Compare</value></data>
   <data name="EdHide"><value>Mask secrets</value></data>
-  <data name="EdDark"><value>Dark theme</value></data>
+  <data name="ThemeDark"><value>Dark theme</value></data>
+  <data name="ThemeLight"><value>Light theme</value></data>
+  <data name="ThemeSystem"><value>System theme</value></data>
+  <data name="ThemeTitle"><value>App and editor theme</value></data>
+  <data name="ThemeError"><value>Could not save the theme. The selection applies to this session only.</value></data>
   <data name="EdUnsaved"><value>Close the editor and discard unsaved changes?</value></data>
   <data name="EdDiscard"><value>Discard changes</value></data>
   <data name="EdMaskHint"><value>Read only. Known password and key fields are hidden. Saved files contain the full text.</value></data>

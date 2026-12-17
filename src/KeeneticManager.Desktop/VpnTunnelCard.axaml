@@ -6,35 +6,35 @@
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
         <StackPanel Spacing="3">
           <TextBlock Name="TunnelTitle" Classes="vpnTitle"/>
-          <TextBlock Name="InterfaceId" Foreground="#52666B" FontSize="13"/>
+          <TextBlock Name="InterfaceId" Foreground="{DynamicResource KmMuted}" FontSize="13"/>
         </StackPanel>
         <Border Name="Badge" Grid.Column="1" Padding="10,4" CornerRadius="14" VerticalAlignment="Top">
           <StackPanel Orientation="Horizontal" Spacing="6">
-            <Ellipse Name="Dot" Width="8" Height="8"/>
+            <Ellipse Name="Dot" Width="8" Height="8" Fill="{Binding Foreground, ElementName=State}"/>
             <TextBlock Name="State" FontWeight="SemiBold" FontSize="13"/>
           </StackPanel>
         </Border>
       </Grid>
       <StackPanel Grid.Row="1" Spacing="3">
-        <TextBlock Name="Internet" TextWrapping="Wrap" Foreground="#425E61"/>
-        <TextBlock Name="Dns" TextWrapping="Wrap" Foreground="#425E61"/>
-        <TextBlock Name="Routes" TextWrapping="Wrap" Foreground="#425E61"/>
+        <TextBlock Name="Internet" TextWrapping="Wrap" Foreground="{DynamicResource KmSecondary}"/>
+        <TextBlock Name="Dns" TextWrapping="Wrap" Foreground="{DynamicResource KmSecondary}"/>
+        <TextBlock Name="Routes" TextWrapping="Wrap" Foreground="{DynamicResource KmSecondary}"/>
       </StackPanel>
       <WrapPanel Grid.Row="2" Name="Actions" Margin="0,-4,-8,0">
         <Button Name="Toggle" Padding="6,4" Margin="0,4,8,0"/>
         <Button Name="Rename" Padding="6,4" Margin="0,4,8,0"/>
-        <Button Name="Delete" Padding="6,4" Margin="0,4,8,0" Foreground="#A12A22"/>
+        <Button Name="Delete" Padding="6,4" Margin="0,4,8,0" Foreground="{DynamicResource KmError}"/>
       </WrapPanel>
       <StackPanel Grid.Row="2" Name="NameEditor" Spacing="6" IsVisible="False">
         <TextBlock Name="NameLabel"/>
         <TextBox Name="NewName"/>
-        <TextBlock Name="NameError" TextWrapping="Wrap" Foreground="#904100" IsVisible="False"/>
+        <TextBlock Name="NameError" TextWrapping="Wrap" Foreground="{DynamicResource KmWarning}" IsVisible="False"/>
         <StackPanel Orientation="Horizontal" Spacing="8">
           <Button Name="StageName" Classes="accent"/>
           <Button Name="CancelName"/>
         </StackPanel>
       </StackPanel>
-      <TextBlock Grid.Row="3" Name="Notice" IsVisible="False" TextWrapping="Wrap" Foreground="#904100"
+      <TextBlock Grid.Row="3" Name="Notice" IsVisible="False" TextWrapping="Wrap" Foreground="{DynamicResource KmWarning}"
                  AutomationProperties.LiveSetting="Polite"/>
     </Grid>
   </Border>

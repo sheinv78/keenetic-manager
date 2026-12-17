@@ -282,7 +282,7 @@ public partial class MainWindow
     private void RenderTunnelState(TextBlock label, bool? enabled)
     {
         label.Text = T(VpnTunnelCard.StateLabel(enabled));
-        label.Foreground = VpnTunnelCard.StateBrush(enabled);
+        VpnTunnelCard.SetStateColor(label, enabled);
     }
 
     private void RenderVpn()

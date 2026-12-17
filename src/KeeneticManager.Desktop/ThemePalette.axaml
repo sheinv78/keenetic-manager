@@ -1,0 +1,157 @@
+<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Styles.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="KmPage" Color="#F1F5F4"/>
+          <SolidColorBrush x:Key="KmCard" Color="#FFFFFF"/>
+          <SolidColorBrush x:Key="KmDivider" Color="#CFDBD9"/>
+          <SolidColorBrush x:Key="KmSubtle" Color="#E0E8E7"/>
+          <SolidColorBrush x:Key="KmPanel" Color="#EDF5F3"/>
+          <SolidColorBrush x:Key="KmGroup" Color="#E7F0ED"/>
+          <SolidColorBrush x:Key="KmTableHeader" Color="#F8FAFA"/>
+          <SolidColorBrush x:Key="KmHover" Color="#F1F8F6"/>
+          <SolidColorBrush x:Key="KmHeading" Color="#172E32"/>
+          <SolidColorBrush x:Key="KmSecondary" Color="#425E61"/>
+          <SolidColorBrush x:Key="KmMuted" Color="#52666B"/>
+          <SolidColorBrush x:Key="KmLink" Color="#23554E"/>
+          <SolidColorBrush x:Key="KmWarning" Color="#8A5317"/>
+          <SolidColorBrush x:Key="KmError" Color="#A12A22"/>
+          <SolidColorBrush x:Key="KmSuccess" Color="#00664C"/>
+          <SolidColorBrush x:Key="KmInfo" Color="#285C9A"/>
+          <SolidColorBrush x:Key="KmSuccessBadge" Color="#E4F5EF"/>
+          <SolidColorBrush x:Key="KmErrorBadge" Color="#FCECEB"/>
+          <SolidColorBrush x:Key="KmNeutralBadge" Color="#EDF2F3"/>
+          <SolidColorBrush x:Key="KmSelectedCard" Color="#F5FAFF"/>
+          <SolidColorBrush x:Key="KmActiveCard" Color="#F2FCF8"/>
+          <SolidColorBrush x:Key="KmSelectedBorder" Color="#3485BF"/>
+          <SolidColorBrush x:Key="KmActiveBorder" Color="#23907D"/>
+          <SolidColorBrush x:Key="KmTileFocus" Color="#124F52"/>
+          <SolidColorBrush x:Key="KmTileHover" Color="#72928F"/>
+          <SolidColorBrush x:Key="KmTunnelTile" Color="#CBECE4"/>
+          <SolidColorBrush x:Key="KmDirectTile" Color="#DFEDFC"/>
+          <SolidColorBrush x:Key="KmMixedTile" Color="#FFE9CE"/>
+          <SolidColorBrush x:Key="KmEditorPage" Color="#F7FAFA"/>
+          <SolidColorBrush x:Key="KmCodeSurface" Color="#FFFFFF"/>
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="KmPage" Color="#12202A"/>
+          <SolidColorBrush x:Key="KmCard" Color="#1C2D39"/>
+          <SolidColorBrush x:Key="KmDivider" Color="#40545F"/>
+          <SolidColorBrush x:Key="KmSubtle" Color="#334956"/>
+          <SolidColorBrush x:Key="KmPanel" Color="#253D49"/>
+          <SolidColorBrush x:Key="KmGroup" Color="#294351"/>
+          <SolidColorBrush x:Key="KmTableHeader" Color="#213541"/>
+          <SolidColorBrush x:Key="KmHover" Color="#2E4857"/>
+          <SolidColorBrush x:Key="KmHeading" Color="#E2F1F1"/>
+          <SolidColorBrush x:Key="KmSecondary" Color="#C1D4DB"/>
+          <SolidColorBrush x:Key="KmMuted" Color="#ADC4CE"/>
+          <SolidColorBrush x:Key="KmLink" Color="#94D9CD"/>
+          <SolidColorBrush x:Key="KmWarning" Color="#FFCA83"/>
+          <SolidColorBrush x:Key="KmError" Color="#FFA59D"/>
+          <SolidColorBrush x:Key="KmSuccess" Color="#72DEC3"/>
+          <SolidColorBrush x:Key="KmInfo" Color="#A6D1FF"/>
+          <SolidColorBrush x:Key="KmSuccessBadge" Color="#163F39"/>
+          <SolidColorBrush x:Key="KmErrorBadge" Color="#50323C"/>
+          <SolidColorBrush x:Key="KmNeutralBadge" Color="#30444F"/>
+          <SolidColorBrush x:Key="KmSelectedCard" Color="#233C54"/>
+          <SolidColorBrush x:Key="KmActiveCard" Color="#183B37"/>
+          <SolidColorBrush x:Key="KmSelectedBorder" Color="#79BCFA"/>
+          <SolidColorBrush x:Key="KmActiveBorder" Color="#58C7AE"/>
+          <SolidColorBrush x:Key="KmTileFocus" Color="#96F0DA"/>
+          <SolidColorBrush x:Key="KmTileHover" Color="#74A6AB"/>
+          <SolidColorBrush x:Key="KmTunnelTile" Color="#15453E"/>
+          <SolidColorBrush x:Key="KmDirectTile" Color="#213F5C"/>
+          <SolidColorBrush x:Key="KmMixedTile" Color="#4D3927"/>
+          <SolidColorBrush x:Key="KmEditorPage" Color="#1D2D3B"/>
+          <SolidColorBrush x:Key="KmCodeSurface" Color="#15222E"/>
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+    </ResourceDictionary>
+  </Styles.Resources>
+
+  <Style Selector="Button.primary">
+    <Setter Property="Background" Value="#126C60"/>
+    <Setter Property="Foreground" Value="White"/>
+  </Style>
+  <Style Selector="Button.primary:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#17806F"/>
+    <Setter Property="Foreground" Value="White"/>
+  </Style>
+  <Style Selector="Button.primary:pressed /template/ ContentPresenter">
+    <Setter Property="Background" Value="#09564D"/>
+    <Setter Property="Foreground" Value="White"/>
+  </Style>
+  <Style Selector="Button.saveCopy:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#B4E7DD"/>
+    <Setter Property="Foreground" Value="#103C37"/>
+  </Style>
+  <Style Selector="Button.saveCopy:pressed /template/ ContentPresenter">
+    <Setter Property="Background" Value="#8CD6C7"/>
+    <Setter Property="Foreground" Value="#0C322E"/>
+  </Style>
+  <Style Selector="Button.danger:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#B33232"/>
+    <Setter Property="Foreground" Value="White"/>
+  </Style>
+  <Style Selector="Button.danger:pressed /template/ ContentPresenter">
+    <Setter Property="Background" Value="#872020"/>
+    <Setter Property="Foreground" Value="White"/>
+  </Style>
+
+  <Style Selector="TextBlock.positive">
+    <Setter Property="Foreground" Value="{DynamicResource KmSuccess}"/>
+  </Style>
+  <Style Selector="TextBlock.negative">
+    <Setter Property="Foreground" Value="{DynamicResource KmError}"/>
+  </Style>
+  <Style Selector="TextBlock.warning">
+    <Setter Property="Foreground" Value="{DynamicResource KmWarning}"/>
+  </Style>
+  <Style Selector="TextBlock.neutral">
+    <Setter Property="Foreground" Value="{DynamicResource KmMuted}"/>
+  </Style>
+  <Style Selector="Border.positive">
+    <Setter Property="Background" Value="{DynamicResource KmSuccessBadge}"/>
+  </Style>
+  <Style Selector="Border.negative">
+    <Setter Property="Background" Value="{DynamicResource KmErrorBadge}"/>
+  </Style>
+  <Style Selector="Border.neutral">
+    <Setter Property="Background" Value="{DynamicResource KmNeutralBadge}"/>
+  </Style>
+  <Style Selector="Ellipse.positive">
+    <Setter Property="Fill" Value="{DynamicResource KmSuccess}"/>
+  </Style>
+  <Style Selector="Ellipse.negative">
+    <Setter Property="Fill" Value="{DynamicResource KmError}"/>
+  </Style>
+  <Style Selector="Ellipse.neutral">
+    <Setter Property="Fill" Value="{DynamicResource KmMuted}"/>
+  </Style>
+
+  <Style Selector="Border.serviceTile">
+    <Setter Property="Background" Value="{DynamicResource KmPage}"/>
+  </Style>
+  <Style Selector="TextBlock.serviceState">
+    <Setter Property="Foreground" Value="{DynamicResource KmMuted}"/>
+  </Style>
+  <Style Selector="Border.serviceTile.tunnel">
+    <Setter Property="Background" Value="{DynamicResource KmTunnelTile}"/>
+  </Style>
+  <Style Selector="Border.serviceTile.tunnel TextBlock.serviceState">
+    <Setter Property="Foreground" Value="{DynamicResource KmSuccess}"/>
+  </Style>
+  <Style Selector="Border.serviceTile.direct">
+    <Setter Property="Background" Value="{DynamicResource KmDirectTile}"/>
+  </Style>
+  <Style Selector="Border.serviceTile.direct TextBlock.serviceState">
+    <Setter Property="Foreground" Value="{DynamicResource KmInfo}"/>
+  </Style>
+  <Style Selector="Border.serviceTile.mixed">
+    <Setter Property="Background" Value="{DynamicResource KmMixedTile}"/>
+  </Style>
+  <Style Selector="Border.serviceTile.mixed TextBlock.serviceState">
+    <Setter Property="Foreground" Value="{DynamicResource KmWarning}"/>
+  </Style>
+</Styles>

@@ -1,11 +1,16 @@
 using System.Globalization;
 using System.Resources;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Styling;
+using Avalonia.VisualTree;
 using AvaloniaEdit;
 using KeeneticManager.Core.Router;
 using KeeneticManager.Desktop;
@@ -115,6 +120,7 @@ public class ConfigurationEditorTests
         {
             window.UpdateLayout();
             Assert.True(code.ShowLineNumbers);
+            Find<ComboBox>("ThemePicker").SelectedIndex = 1;
             Assert.NotEmpty(Find<TreeView>("Outline").Items);
             await DocumentationTests.CaptureAfterLayoutAsync(window, $"editor-{culture}");
             code.CaretOffset = code.Text.Length;
@@ -132,7 +138,7 @@ public class ConfigurationEditorTests
             Assert.Contains("+ ip route 203.0.113.0/24 ISP", preview.Text);
             Assert.Equal(code.Text, System.Text.Encoding.UTF8.GetString(copy.ToArray()));
             await Toggle("Compare");
-            await Toggle("Dark");
+            Find<ComboBox>("ThemePicker").SelectedIndex = 2;
             await DocumentationTests.CaptureAfterLayoutAsync(window, $"editor-dark-{culture}");
             Assert.True(code.IsVisible);
             Assert.True(code.CanUndo);
@@ -145,6 +151,100 @@ public class ConfigurationEditorTests
         finally
         {
             Find<Button>("Discard").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        }
+    }
+
+    private static Color ColorOf(IBrush? brush) => Assert.IsAssignableFrom<ISolidColorBrush>(brush).Color;
+
+    [AvaloniaTheory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task Save_copy_keeps_contrast_on_hover_and_press(int theme)
+    {
+        var window = new ConfigurationEditor(Source, Address, key => MainWindow.Strings.GetString(key,
+            CultureInfo.GetCultureInfo("ru"))!);
+        window.Show();
+        try
+        {
+            window.FindControl<ComboBox>("ThemePicker")!.SelectedIndex = theme;
+            window.UpdateLayout();
+            var save = window.FindControl<Button>("SaveCopy")!;
+            var face = save.GetVisualDescendants().OfType<ContentPresenter>().First();
+            var point = save.TranslatePoint(new Point(20, 12), window)!.Value;
+            window.MouseMove(point);
+            Assert.True(save.IsPointerOver);
+            Assert.Equal(Color.Parse("#B4E7DD"), ColorOf(face.Background));
+            Assert.Equal(Color.Parse("#103C37"), ColorOf(face.Foreground));
+            await DocumentationTests.CaptureAfterLayoutAsync(window, $"editor-hover-{theme}");
+            window.MouseDown(point, MouseButton.Left);
+            Assert.Equal(Color.Parse("#8CD6C7"), ColorOf(face.Background));
+            Assert.Equal(Color.Parse("#0C322E"), ColorOf(face.Foreground));
+            window.MouseMove(new Point(1, 1));
+            window.MouseUp(new Point(1, 1), MouseButton.Left);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task System_theme_tracks_changes_and_editor_override_is_shared_and_persisted()
+    {
+        var app = Application.Current!;
+        var previous = app.RequestedThemeVariant;
+        var directory = Directory.CreateTempSubdirectory();
+        string file = Path.Combine(directory.FullName, "router.txt");
+        File.WriteAllText(file + ".language", "ru");
+        app.RequestedThemeVariant = ThemeVariant.Dark;
+        var main = new MainWindow(file);
+        main.Show();
+        try
+        {
+            var picker = main.FindControl<ComboBox>("ThemePicker")!;
+            Assert.Equal(0, picker.SelectedIndex);
+            Assert.Equal(ThemeVariant.Dark, main.ActualThemeVariant);
+            Assert.Equal(Color.Parse("#12202A"), ColorOf(main.Background));
+            await DocumentationTests.CaptureAfterLayoutAsync(main, "app-dark");
+            using var config = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(Source));
+            await main.ReadConfigurationAsync("example.txt", config);
+            void Click(string name) => main.FindControl<Button>(name)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await DocumentationTests.CaptureAfterLayoutAsync(main, "routes-dark");
+            Click("ConfigurationPageButton");
+            await DocumentationTests.CaptureAfterLayoutAsync(main, "configuration-dark");
+            Click("EditConfiguration");
+            var editor = Assert.IsType<ConfigurationEditor>(Assert.Single(main.OwnedWindows));
+            var code = editor.FindControl<TextEditor>("Code")!;
+            var choice = editor.FindControl<ComboBox>("ThemePicker")!;
+            Assert.Equal(ThemeVariant.Dark, editor.ActualThemeVariant);
+            Assert.Equal(Color.Parse("#15222E"), ColorOf(code.Background));
+            app.RequestedThemeVariant = ThemeVariant.Light;
+            Assert.Equal(ThemeVariant.Light, editor.ActualThemeVariant);
+            Assert.Equal(Colors.White, ColorOf(code.Background));
+            Assert.Equal(Colors.White, ColorOf(main.FindControl<TextEditor>("ConfigurationText")!.Background));
+            choice.SelectedIndex = 2;
+            Assert.Equal(2, picker.SelectedIndex);
+            Assert.Equal(ThemeVariant.Dark, main.ActualThemeVariant);
+            editor.Close();
+            main.FindControl<ComboBox>("Language")!.SelectedIndex = 1;
+            Assert.Equal("Dark theme", picker.SelectedItem);
+            main.Close();
+            var reopened = new MainWindow(file);
+            reopened.Show();
+            try
+            {
+                Assert.Equal(ThemeVariant.Dark, reopened.ActualThemeVariant);
+                var theme = reopened.FindControl<ComboBox>("ThemePicker")!;
+                theme.SelectedIndex = 1;
+                app.RequestedThemeVariant = ThemeVariant.Dark;
+                Assert.Equal(ThemeVariant.Light, reopened.ActualThemeVariant);
+                theme.SelectedIndex = 0;
+                Assert.Equal(ThemeVariant.Dark, reopened.ActualThemeVariant);
+            }
+            finally { reopened.Close(); }
+        }
+        finally
+        {
+            if (main.IsVisible) main.Close();
+            app.RequestedThemeVariant = previous;
+            directory.Delete(true);
         }
     }
 

@@ -1,19 +1,18 @@
 using System.Globalization;
 using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia.Media;
 using KeeneticManager.Core.Router;
 
 namespace KeeneticManager.Desktop;
 
 public partial class VpnTunnelCard : UserControl
 {
-    private static readonly IBrush OnBrush = Brush.Parse("#08743F");
-    private static readonly IBrush OffBrush = Brush.Parse("#B42318");
-    private static readonly IBrush UnknownBrush = Brush.Parse("#52666B");
-
-    internal static IBrush StateBrush(bool? enabled) =>
-        enabled switch { true => OnBrush, false => OffBrush, null => UnknownBrush };
+    internal static void SetStateColor(Control control, bool? enabled)
+    {
+        control.Classes.Set("positive", enabled == true);
+        control.Classes.Set("negative", enabled == false);
+        control.Classes.Set("neutral", enabled == null);
+    }
 
     internal static string StateLabel(bool? enabled) =>
         enabled switch { true => "VpnEnabled", false => "VpnDisabled", null => "VpnUnknownState" };
@@ -45,8 +44,8 @@ public partial class VpnTunnelCard : UserControl
         InterfaceId.Text = tunnel.Name;
         InterfaceId.IsVisible = TunnelTitle.Text != tunnel.Name;
         State.Text = text(StateLabel(tunnel.Enabled));
-        State.Foreground = Dot.Fill = StateBrush(tunnel.Enabled);
-        Badge.Background ??= Brush.Parse(tunnel.Enabled switch { true => "#E4F5EF", false => "#FCECEB", null => "#EDF2F3" });
+        SetStateColor(State, tunnel.Enabled);
+        SetStateColor(Badge, tunnel.Enabled);
         Internet.Text = text(tunnel.InternetAccess ? "VpnInternetOn" : "VpnInternetOff");
         Dns.IsVisible = tunnel.IgnoresDns;
         Dns.Text = text("VpnDnsOff");

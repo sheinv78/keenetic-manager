@@ -6,6 +6,8 @@
 
 Keenetic Manager работает в Windows и Linux и помогает управлять маршрутами IPv4 на роутерах Keenetic и Netcraze. Можно проверить, какие сети сервиса идут через VPN, выбрать прямой выход или перенести маршруты на другой туннель. Перед применением маршрутов вы увидите план с командами. В правом верхнем углу окна можно переключить язык интерфейса между русским и английским.
 
+По умолчанию приложение и редактор конфигурации следуют теме системы. Чтобы выбрать светлую или тёмную тему вручную, откройте список внизу бокового меню или на панели редактора. Настройка общая для обоих окон и сохраняется после перезапуска. Пункт **«Тема системы»** возвращает автоматическое переключение.
+
 **[Предварительный выпуск 0.2.0](https://github.com/sheinv78/keenetic-manager/releases/tag/v0.2.0)**
 
 [Установщик Windows x64](https://github.com/sheinv78/keenetic-manager/releases/download/v0.2.0/KeeneticManager-0.2.0-win-x64-setup.exe) · [ZIP для Windows x64](https://github.com/sheinv78/keenetic-manager/releases/download/v0.2.0/KeeneticManager-0.2.0-win-x64.zip) · [DEB для Debian и Ubuntu x64](https://github.com/sheinv78/keenetic-manager/releases/download/v0.2.0/keenetic-manager_0.2.0_amd64.deb)

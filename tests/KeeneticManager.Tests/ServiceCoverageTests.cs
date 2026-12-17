@@ -302,6 +302,12 @@ public class ServiceCoverageTests
             Assert.Equal(Color.Parse("#CBECE4"), Fill(Frame("Work")));
             Assert.Equal(Color.Parse("#DFEDFC"), Fill(Frame("YouTube")));
             Assert.Equal(Color.Parse("#FFE9CE"), Fill(Frame("Google")));
+            var theme = window.FindControl<ComboBox>("ThemePicker")!;
+            theme.SelectedIndex = 2;
+            Assert.Equal(Color.Parse("#15453E"), Fill(Frame("Work")));
+            Assert.Equal(Color.Parse("#213F5C"), Fill(Frame("YouTube")));
+            Assert.Equal(Color.Parse("#4D3927"), Fill(Frame("Google")));
+            theme.SelectedIndex = 1;
             Assert.NotNull(Frame("Google").BorderBrush);
             tiles.SelectedItem = "Work";
             window.UpdateLayout();

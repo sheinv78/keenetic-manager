@@ -1,5 +1,4 @@
 using Avalonia.Controls;
-using Avalonia.Media;
 using KeeneticManager.Core;
 using KeeneticManager.Core.Router;
 
@@ -154,13 +153,9 @@ public partial class MainWindow
             string.Format(culture, T("DnsProbeAnswer"), answer.Answer, answer.Milliseconds) + "\n" + T("DnsProbeScope");
         DnsHeading.Text = T(dnsInspection != null ? "DnsReading" : dnsReadIssue != null ?
             "DnsSettingsReadFailed" : "Dns" + (status?.Mode ?? DnsMode.Unknown));
-        DnsHeading.Foreground = status?.Mode switch
-        {
-            DnsMode.Strict => Brushes.DarkGreen,
-            DnsMode.Mixed => Brushes.DarkGoldenrod,
-            DnsMode.Unprotected => Brushes.Firebrick,
-            _ => Brushes.DarkSlateGray
-        };
+        DnsHeading.Classes.Set("positive", status?.Mode == DnsMode.Strict);
+        DnsHeading.Classes.Set("warning", status?.Mode == DnsMode.Mixed);
+        DnsHeading.Classes.Set("negative", status?.Mode == DnsMode.Unprotected);
         DnsRecommendation.IsVisible = status?.CanSwitch == true;
         DnsEnable.IsEnabled = DnsRecommendation.IsVisible && DnsRefresh.IsEnabled && CanPlanDns;
         DnsServersHeading.Text = T("DnsServers");

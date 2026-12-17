@@ -35,9 +35,10 @@ public class DocumentationTests
     }
 
     [AvaloniaTheory]
-    [InlineData("ru")]
-    [InlineData("en")]
-    public async Task Configured_routes_service_paths_and_preview_agree(string language)
+    [InlineData("ru", false)]
+    [InlineData("en", false)]
+    [InlineData("ru", true)]
+    public async Task Configured_routes_service_paths_and_preview_agree(string language, bool dark)
     {
         // Во всех трёх разделах один набор демонстрационных адресов. Обработчик допускает только чтение.
         string[] names = ["Apple", "Cloudflare", "Discord", "Dropbox", "GitHub", "Google",
@@ -85,10 +86,11 @@ public class DocumentationTests
             Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
         }
-        Task CaptureAsync(string page) => CaptureAfterLayoutAsync(window, $"{page}-{language}");
+        Task CaptureAsync(string page) => CaptureAfterLayoutAsync(window, dark ? $"{page}-dark-{language}" : $"{page}-{language}");
         window.Show();
         try
         {
+            Find<ComboBox>("ThemePicker").SelectedIndex = dark ? 2 : 1;
             Find<TextBox>("Address").Text = "http://192.0.2.1";
             Find<TextBox>("Password").Text = "example";
             Click("ConnectButton");

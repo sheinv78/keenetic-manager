@@ -5,11 +5,11 @@
         x:Class="KeeneticManager.Desktop.MainWindow"
         Icon="{OnPlatform /Assets/keenetic-manager.png, Windows=/Assets/keenetic-manager.ico}"
         Title="Keenetic Manager" Width="1100" Height="700" MinWidth="720" MinHeight="440"
-        Background="#F1F5F4" RequestedThemeVariant="Light">
+        Background="{DynamicResource KmPage}">
   <Window.Styles>
     <Style Selector="Border.settingsCard">
-      <Setter Property="Background" Value="White"/>
-      <Setter Property="BorderBrush" Value="#CFDBD9"/>
+      <Setter Property="Background" Value="{DynamicResource KmCard}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource KmDivider}"/>
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="CornerRadius" Value="10"/>
       <Setter Property="Padding" Value="20"/>
@@ -35,50 +35,53 @@
         <Button Name="PlanPageButton" HorizontalAlignment="Stretch"/>
         <Button Name="UpdatesPageButton" HorizontalAlignment="Stretch"/>
         <TextBlock Name="RecoveryWarning" TextWrapping="Wrap" Foreground="#FFD393" IsVisible="False"/>
+        <Separator Margin="0,4"/>
+        <ComboBox Name="ThemePicker" HorizontalAlignment="Stretch"/>
+        <TextBlock Name="ThemeWarning" TextWrapping="Wrap" Foreground="#FFD393" IsVisible="False"/>
       </StackPanel></ScrollViewer>
     </Border>
     </ThemeVariantScope>
     <Grid Grid.Column="1" Margin="28" RowDefinitions="Auto,*,Auto">
       <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto" Margin="0,0,0,20">
-        <TextBlock Name="Heading" FontSize="28" FontWeight="SemiBold" Foreground="#172E32"/>
+        <TextBlock Name="Heading" FontSize="28" FontWeight="SemiBold" Foreground="{DynamicResource KmHeading}"/>
         <Button Grid.Column="1" Name="AddRouter" Margin="8,0,12,0" IsVisible="False"/>
         <ComboBox Grid.Column="2" Name="Language" MinWidth="125"/>
         <Button Name="VpnBack" Grid.Row="1" Grid.ColumnSpan="3" Margin="0,12,0,0" IsVisible="False"/>
       </Grid>
       <ScrollViewer Grid.Row="1" Name="RouterPage" IsVisible="False" HorizontalScrollBarVisibility="Disabled">
         <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" VerticalAlignment="Top">
-        <Border Name="ConnectionPane" Background="White" BorderBrush="#CFDBD9" BorderThickness="1" CornerRadius="10"
+        <Border Name="ConnectionPane" Background="{DynamicResource KmCard}" BorderBrush="{DynamicResource KmDivider}" BorderThickness="1" CornerRadius="10"
                 Padding="24" HorizontalAlignment="Left" VerticalAlignment="Top">
           <StackPanel Spacing="12">
             <StackPanel Name="RouterSummary" Spacing="14" IsVisible="False">
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                <Border Background="#E4F5EF" CornerRadius="12" Padding="10,4" VerticalAlignment="Center" HorizontalAlignment="Left">
+                <Border Background="{DynamicResource KmSuccessBadge}" CornerRadius="12" Padding="10,4" VerticalAlignment="Center" HorizontalAlignment="Left">
                   <StackPanel Orientation="Horizontal" Spacing="7">
                     <Ellipse Width="8" Height="8" Fill="#168463"/>
-                    <TextBlock Name="SessionState" Foreground="#00664C" FontWeight="SemiBold"/>
+                    <TextBlock Name="SessionState" Foreground="{DynamicResource KmSuccess}" FontWeight="SemiBold"/>
                   </StackPanel>
                 </Border>
                 <Button Grid.Column="1" Name="SwitchRouter"/>
               </Grid>
               <StackPanel Spacing="4">
-                <TextBlock Name="SessionTitle" FontSize="21" FontWeight="SemiBold" Foreground="#172E32" TextTrimming="CharacterEllipsis"
+                <TextBlock Name="SessionTitle" FontSize="21" FontWeight="SemiBold" Foreground="{DynamicResource KmHeading}" TextTrimming="CharacterEllipsis"
                            ToolTip.Tip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-                <TextBlock Name="SessionAddress" Foreground="#52666B" TextWrapping="Wrap"/>
+                <TextBlock Name="SessionAddress" Foreground="{DynamicResource KmMuted}" TextWrapping="Wrap"/>
               </StackPanel>
-              <Border Background="#E0E8E7" Height="1"/>
+              <Border Background="{DynamicResource KmSubtle}" Height="1"/>
               <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="32" RowSpacing="10">
-                <TextBlock Name="SessionUserLabel" Foreground="#52666B"/>
+                <TextBlock Name="SessionUserLabel" Foreground="{DynamicResource KmMuted}"/>
                 <TextBlock Name="SessionUser" Grid.Column="1" TextWrapping="Wrap"/>
-                <TextBlock Name="SessionTimeLabel" Grid.Row="1" Foreground="#52666B"/>
+                <TextBlock Name="SessionTimeLabel" Grid.Row="1" Foreground="{DynamicResource KmMuted}"/>
                 <TextBlock Name="SessionTime" Grid.Row="1" Grid.Column="1" TextWrapping="Wrap"/>
-                <TextBlock Name="SessionCountLabel" Grid.Row="2" Foreground="#52666B"/>
+                <TextBlock Name="SessionCountLabel" Grid.Row="2" Foreground="{DynamicResource KmMuted}"/>
                 <TextBlock Name="SessionCount" Grid.Row="2" Grid.Column="1"/>
               </Grid>
               <WrapPanel Name="SessionActions" Margin="0,4,0,0">
                 <Button Name="RefreshRouter" Classes="accent" FontWeight="SemiBold" Padding="16,8" Margin="0,0,8,4"/>
                 <Button Name="DisconnectButton" Padding="12,8" Margin="0,0,0,4"/>
               </WrapPanel>
-              <TextBlock Name="SessionPlanHint" TextWrapping="Wrap" Foreground="#8A5317" IsVisible="False"/>
+              <TextBlock Name="SessionPlanHint" TextWrapping="Wrap" Foreground="{DynamicResource KmWarning}" IsVisible="False"/>
             </StackPanel>
             <StackPanel Name="RouterLoginForm" Spacing="10">
               <Button Name="BackToSession" IsVisible="False"/>
@@ -104,8 +107,8 @@
                 <Button Name="FindButton" Grid.Column="1"/>
                 <Button Name="CancelSearchButton" Grid.Column="1" IsVisible="False"/>
               </Grid>
-              <TextBlock Name="TransportHint" Foreground="#8A5317" FontSize="13" TextWrapping="Wrap" IsVisible="False"/>
-              <TextBlock Name="CandidatesLabel" IsVisible="False" TextWrapping="Wrap" Foreground="#52666B"/>
+              <TextBlock Name="TransportHint" Foreground="{DynamicResource KmWarning}" FontSize="13" TextWrapping="Wrap" IsVisible="False"/>
+              <TextBlock Name="CandidatesLabel" IsVisible="False" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}"/>
               <ListBox Name="Candidates" IsVisible="False" MaxHeight="130">
                 <ListBox.ItemTemplate><DataTemplate><StackPanel>
                   <TextBlock Text="{Binding Address}"/>
@@ -119,7 +122,7 @@
                 <TextBox Name="Password" PasswordChar="●"/>
                 <Button Grid.Column="1" Name="PasswordVisibilityButton"/>
               </Grid>
-              <TextBlock Name="RouterDescription" TextWrapping="Wrap" Foreground="#52666B" FontSize="13"/>
+              <TextBlock Name="RouterDescription" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}" FontSize="13"/>
               <WrapPanel Name="LoginActions" Margin="0,4,0,0">
                 <Button Name="ConnectButton" Classes="accent" IsDefault="{Binding IsFocused, ElementName=Password}"
                         Padding="18,8" FontWeight="SemiBold" Margin="0,0,8,4"/>
@@ -127,11 +130,11 @@
               </WrapPanel>
             </StackPanel>
             <Button Name="CancelButton" IsVisible="False"/>
-            <TextBlock Name="RouterStatus" TextWrapping="Wrap" Foreground="#52666B" AutomationProperties.LiveSetting="Polite"/>
+            <TextBlock Name="RouterStatus" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}" AutomationProperties.LiveSetting="Polite"/>
             <StackPanel Name="RouterEditor" Spacing="8" IsVisible="False">
               <CheckBox Name="RememberRouter"/>
               <CheckBox Name="PrimaryRouter"/>
-              <TextBlock Name="ProfileHint" TextWrapping="Wrap" Foreground="#52666B"/>
+              <TextBlock Name="ProfileHint" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}"/>
               <WrapPanel Margin="0,6,0,0">
                 <Button Name="SaveRouter" Classes="accent" FontWeight="SemiBold" Padding="16,8" Margin="0,0,8,4"/>
                 <Button Name="CancelRouterEdit" Padding="12,8" Margin="0,0,0,4"/>
@@ -140,25 +143,25 @@
           </StackPanel>
         </Border>
         <Grid Name="RouterPicker" Grid.Column="1" RowDefinitions="Auto,Auto" VerticalAlignment="Top">
-          <TextBlock Name="SavedRoutersHeading" FontSize="18" FontWeight="SemiBold" Foreground="#172E32" Margin="4,0,0,8"/>
+          <TextBlock Name="SavedRoutersHeading" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource KmHeading}" Margin="4,0,0,8"/>
           <ItemsControl Name="RouterProfiles" Grid.Row="1" Margin="-5,0">
             <ItemsControl.Styles>
               <Style Selector="Border.routerTile">
-                <Setter Property="Background" Value="White"/>
-                <Setter Property="BorderBrush" Value="#CFDBD9"/>
+                <Setter Property="Background" Value="{DynamicResource KmCard}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource KmDivider}"/>
               </Style>
               <Style Selector="Border.routerTile.selected">
-                <Setter Property="BorderBrush" Value="#3485BF"/>
-                <Setter Property="Background" Value="#F5FAFF"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource KmSelectedBorder}"/>
+                <Setter Property="Background" Value="{DynamicResource KmSelectedCard}"/>
               </Style>
               <Style Selector="Border.routerTile.active">
-                <Setter Property="BorderBrush" Value="#23907D"/>
-                <Setter Property="Background" Value="#F2FCF8"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource KmActiveBorder}"/>
+                <Setter Property="Background" Value="{DynamicResource KmActiveCard}"/>
               </Style>
               <Style Selector="Button.tileAction">
                 <Setter Property="Background" Value="Transparent"/>
                 <Setter Property="Padding" Value="8,4"/>
-                <Setter Property="Foreground" Value="#23554E"/>
+                <Setter Property="Foreground" Value="{DynamicResource KmLink}"/>
               </Style>
               <Style Selector="Button:disabled /template/ ContentPresenter">
                 <Setter Property="Background" Value="Transparent"/>
@@ -175,16 +178,16 @@
                     <Button Name="ChooseRouter" Click="ChooseRouterTile" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                             Padding="0" Background="Transparent" BorderThickness="0">
                       <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
-                        <Border Background="#E4F5EF" CornerRadius="8" Width="38" Height="38" VerticalAlignment="Center">
-                          <PathIcon Width="22" Height="22" Foreground="#167863"
+                        <Border Background="{DynamicResource KmSuccessBadge}" CornerRadius="8" Width="38" Height="38" VerticalAlignment="Center">
+                          <PathIcon Width="22" Height="22" Foreground="{DynamicResource KmSuccess}"
                                     Data="M3,3 H5 V12 H19 V3 H21 V12 Q23,12 23,14 V19 Q23,21 21,21 H3 Q1,21 1,19 V14 Q1,12 3,12 Z M3,14 V19 H21 V14 Z M5,16 H7 V18 H5 Z M9,16 H11 V18 H9 Z M15,16 H19 V18 H15 Z"/>
                         </Border>
                         <StackPanel Grid.Column="1" Spacing="2">
                           <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
                                      ToolTip.Tip="{Binding Title}"/>
-                          <TextBlock Text="{Binding Profile.Address}" Foreground="#52666B" TextTrimming="CharacterEllipsis"
+                          <TextBlock Text="{Binding Profile.Address}" Foreground="{DynamicResource KmMuted}" TextTrimming="CharacterEllipsis"
                                      ToolTip.Tip="{Binding Profile.Address}"/>
-                          <TextBlock Text="{Binding Details}" FontSize="12" Foreground="#52666B" TextTrimming="CharacterEllipsis"
+                          <TextBlock Text="{Binding Details}" FontSize="12" Foreground="{DynamicResource KmMuted}" TextTrimming="CharacterEllipsis"
                                      ToolTip.Tip="{Binding Details}"/>
                         </StackPanel>
                       </Grid>
@@ -192,17 +195,17 @@
                     <Grid ColumnDefinitions="*,Auto,Auto" IsVisible="{Binding !Confirming}">
                       <Button Name="SelectRouterTile" Click="ChooseRouterTile" Content="{Binding SelectLabel}" Classes="tileAction"
                               IsVisible="{Binding CanSelect}" FontWeight="SemiBold"/>
-                      <TextBlock Text="{Binding SelectLabel}" IsVisible="{Binding !CanSelect}" Foreground="#00664C"
+                      <TextBlock Text="{Binding SelectLabel}" IsVisible="{Binding !CanSelect}" Foreground="{DynamicResource KmSuccess}"
                                  FontWeight="SemiBold" VerticalAlignment="Center"/>
                       <Button Name="EditRouter" Grid.Column="1" Content="{Binding EditLabel}" Click="EditRouterTile" Classes="tileAction"/>
                       <Button Name="DeleteRouter" Grid.Column="2" Content="{Binding DeleteLabel}" Click="DeleteRouterTile"
-                              Classes="tileAction" Foreground="#AC3636"/>
+                              Classes="tileAction" Foreground="{DynamicResource KmError}"/>
                     </Grid>
                     <StackPanel IsVisible="{Binding Confirming}" Spacing="5">
-                      <TextBlock Text="{Binding Question}" Foreground="#8B3030" TextWrapping="Wrap"/>
+                      <TextBlock Text="{Binding Question}" Foreground="{DynamicResource KmError}" TextWrapping="Wrap"/>
                       <WrapPanel>
                         <Button Name="ConfirmDeleteRouter" Content="{Binding DeleteLabel}" Click="ConfirmRouterDeletion"
-                                Background="#A63131" Foreground="White" Margin="0,0,8,0"/>
+                                Classes="danger" Background="#A63131" Foreground="White" Margin="0,0,8,0"/>
                         <Button Name="CancelDeleteRouter" Content="{Binding CancelLabel}" Click="CancelRouterDeletion"/>
                       </WrapPanel>
                     </StackPanel>
@@ -217,7 +220,7 @@
       <ScrollViewer Grid.Row="1" Name="ServicesPage" IsVisible="False" HorizontalScrollBarVisibility="Disabled">
         <Grid VerticalAlignment="Top">
           <Grid Name="ServiceBrowser" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
-            <Border Name="CatalogPane" Background="White" BorderBrush="#CFDBD9" BorderThickness="1"
+            <Border Name="CatalogPane" Background="{DynamicResource KmCard}" BorderBrush="{DynamicResource KmDivider}" BorderThickness="1"
                     CornerRadius="10" Padding="18" VerticalAlignment="Top">
               <StackPanel>
                 <StackPanel Name="CatalogHeader" Spacing="10" Margin="0,0,0,10">
@@ -225,7 +228,7 @@
                     <Button Name="RefreshCatalog" Classes="accent" Margin="0,0,8,4"/>
                     <Button Name="CreateService" Margin="0,0,8,4"/>
                   </WrapPanel>
-                  <TextBlock Name="CatalogDetails" Foreground="#52666B" TextWrapping="Wrap"/>
+                  <TextBlock Name="CatalogDetails" Foreground="{DynamicResource KmMuted}" TextWrapping="Wrap"/>
                   <Grid ColumnDefinitions="*,Auto">
                     <TextBox Name="CatalogSearch" IsVisible="False"/>
                     <ComboBox Name="CoverageFilter" Grid.Column="1" Margin="8,0,0,0" MinWidth="160"
@@ -256,16 +259,16 @@
                       <Setter Property="Background" Value="Transparent"/>
                     </Style>
                     <Style Selector="ListBoxItem:pointerover Border.serviceTile">
-                      <Setter Property="BorderBrush" Value="#72928F"/>
+                      <Setter Property="BorderBrush" Value="{DynamicResource KmTileHover}"/>
                     </Style>
                     <Style Selector="ListBoxItem:selected Border.serviceTile">
-                      <Setter Property="BorderBrush" Value="#124F52"/>
+                      <Setter Property="BorderBrush" Value="{DynamicResource KmTileFocus}"/>
                     </Style>
                   </ListBox.Styles>
                 </ListBox>
               </StackPanel>
             </Border>
-            <Border Name="ServicePane" Grid.Row="1" Background="White" BorderBrush="#CFDBD9" BorderThickness="1"
+            <Border Name="ServicePane" Grid.Row="1" Background="{DynamicResource KmCard}" BorderBrush="{DynamicResource KmDivider}" BorderThickness="1"
                     CornerRadius="10" Padding="18" VerticalAlignment="Top">
               <ScrollViewer Name="ServiceDetailsScroll" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Name="ServiceDetailsContent" Spacing="10">
@@ -277,7 +280,7 @@
                       <Border Grid.Column="1" Background="#4D78BA"/>
                       <Border Grid.Column="2" Background="#B7C7CA"/>
                     </Grid>
-                    <TextBlock Name="ServiceSetting" TextWrapping="Wrap" Foreground="#52666B"/>
+                    <TextBlock Name="ServiceSetting" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}"/>
                   </StackPanel>
                   <Grid Name="ServiceActions" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" RowSpacing="10" ColumnSpacing="10">
                     <Button Name="RouteViaTunnel" Classes="accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
@@ -289,7 +292,7 @@
                   </Grid>
                   <Button Name="RouteAutomatic" IsVisible="False" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
                   <TextBlock Name="ServiceStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-                  <Border Name="ServiceNetworks" BorderBrush="#CFDBD9" BorderThickness="0,1,0,0" Padding="0,10,0,0">
+                  <Border Name="ServiceNetworks" BorderBrush="{DynamicResource KmDivider}" BorderThickness="0,1,0,0" Padding="0,10,0,0">
                     <StackPanel Spacing="8">
                       <StackPanel Name="ServiceNetworkLists" Spacing="6" IsVisible="False">
                         <StackPanel.DataTemplates>
@@ -297,7 +300,7 @@
                             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
                               <SelectableTextBlock Text="{Binding Network}"/>
                               <TextBlock Grid.Column="1" Text="{Binding Exit}" ToolTip.Tip="{Binding Exit}"
-                                         TextTrimming="CharacterEllipsis" TextAlignment="Right" Foreground="#52666B"/>
+                                         TextTrimming="CharacterEllipsis" TextAlignment="Right" Foreground="{DynamicResource KmMuted}"/>
                             </Grid>
                           </DataTemplate>
                         </StackPanel.DataTemplates>
@@ -308,21 +311,21 @@
                             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
                           </Style>
                         </StackPanel.Styles>
-                        <TextBlock Name="TunnelNetworksTitle" FontWeight="SemiBold" Foreground="#00664C"/>
+                        <TextBlock Name="TunnelNetworksTitle" FontWeight="SemiBold" Foreground="{DynamicResource KmSuccess}"/>
                         <ListBox Name="TunnelNetworks" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
-                        <TextBlock Name="TunnelNetworksEmpty" Foreground="#52666B"/>
-                        <TextBlock Name="DirectNetworksTitle" FontWeight="SemiBold" Foreground="#285C9A"/>
+                        <TextBlock Name="TunnelNetworksEmpty" Foreground="{DynamicResource KmMuted}"/>
+                        <TextBlock Name="DirectNetworksTitle" FontWeight="SemiBold" Foreground="{DynamicResource KmInfo}"/>
                         <ListBox Name="DirectNetworks" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
-                        <TextBlock Name="DirectNetworksEmpty" Foreground="#52666B"/>
+                        <TextBlock Name="DirectNetworksEmpty" Foreground="{DynamicResource KmMuted}"/>
                       </StackPanel>
-                      <TextBlock Name="ServiceNetworksStatus" TextWrapping="Wrap" Foreground="#52666B"/>
+                      <TextBlock Name="ServiceNetworksStatus" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}"/>
                     </StackPanel>
                   </Border>
                   <Expander Name="CustomServiceDetails" HorizontalAlignment="Stretch" IsVisible="{Binding IsVisible, ElementName=LoadService}">
                     <StackPanel Spacing="8">
                       <Button Name="LoadService"/>
                       <ScrollViewer MaxHeight="150" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding IsVisible, ElementName=SavedDomains}">
-                        <TextBlock Name="SavedDomains" TextWrapping="Wrap" Foreground="#52666B"/>
+                        <TextBlock Name="SavedDomains" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}"/>
                       </ScrollViewer>
                       <WrapPanel IsVisible="{Binding IsVisible, ElementName=CopyServiceInputs}">
                         <Button Name="CopyServiceInputs" IsVisible="False" Margin="0,0,8,4"/>
@@ -347,7 +350,7 @@
               </ScrollViewer>
             </Border>
           </Grid>
-          <Border Background="White" BorderBrush="#CFDBD9" BorderThickness="1" CornerRadius="10"
+          <Border Background="{DynamicResource KmCard}" BorderBrush="{DynamicResource KmDivider}" BorderThickness="1" CornerRadius="10"
                   Padding="18" MaxWidth="840" HorizontalAlignment="Left" VerticalAlignment="Top"
                   IsVisible="{Binding IsVisible, ElementName=CustomServiceEditor}">
             <StackPanel Name="CustomServiceEditor" IsVisible="False" Spacing="10">
@@ -355,7 +358,7 @@
                 <TextBlock Name="BuilderTitle" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap"/>
                 <Button Name="BackToServices" Grid.Column="1"/>
               </Grid>
-              <TextBlock Name="CustomServiceHint" TextWrapping="Wrap" Foreground="#52666B"/>
+              <TextBlock Name="CustomServiceHint" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}"/>
               <TextBox Name="CustomName" MaxLength="48"/>
               <TextBlock Name="CustomDomainsLabel"/>
               <TextBox Name="CustomDomains" AcceptsReturn="True" MinHeight="66" MaxHeight="150" Watermark="example.org"/>
@@ -371,7 +374,7 @@
                   <Expander Name="DnsLogEditor" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                     <StackPanel Spacing="6">
                       <StackPanel Name="DnsSources" Spacing="6">
-                      <TextBlock Name="ObservationHint" TextWrapping="Wrap" Foreground="#8A5317"/>
+                      <TextBlock Name="ObservationHint" TextWrapping="Wrap" Foreground="{DynamicResource KmWarning}"/>
                       <WrapPanel>
                         <Button Name="LoadHosts" Margin="0,0,8,4"/>
                         <ComboBox Name="ObservationHost" MinWidth="190" MaxWidth="350" Margin="0,0,8,4"/>
@@ -383,12 +386,12 @@
                         <Button Name="RetryRestore" IsVisible="False"/>
                       </WrapPanel>
                       <TextBlock Name="ObservationStatus" TextWrapping="Wrap" FontWeight="SemiBold"/>
-                      <TextBlock Name="RouterDnsHint" TextWrapping="Wrap" Foreground="#52666B"/>
+                      <TextBlock Name="RouterDnsHint" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}"/>
                       <WrapPanel>
                         <Button Name="ReadRouterDns" Margin="0,0,8,4"/>
                         <Button Name="CompareRouterDns" Margin="0,0,8,4"/>
                       </WrapPanel>
-                      <TextBlock Name="DnsLogHint" TextWrapping="Wrap" Foreground="#52666B"/>
+                      <TextBlock Name="DnsLogHint" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}"/>
                       <WrapPanel>
                         <Button Name="OpenDnsLog" Margin="0,0,8,4"/>
                         <Button Name="OpenDnsBackground" Margin="0,0,8,4"/>
@@ -413,7 +416,7 @@
                   </Expander>
                 </StackPanel>
               </Expander>
-              <TextBlock Name="ResolutionHint" TextWrapping="Wrap" Foreground="#52666B"/>
+              <TextBlock Name="ResolutionHint" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}"/>
               <WrapPanel>
                 <Button Name="PreviewService" Classes="accent" Margin="0,0,8,0"/>
                 <Button Name="CancelPreview" IsVisible="False"/>
@@ -430,9 +433,9 @@
       </ScrollViewer>
       <ScrollViewer Grid.Row="1" Name="UpdatesPage" IsVisible="False" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Spacing="14" MaxWidth="780" HorizontalAlignment="Stretch">
-          <Border Background="White" BorderBrush="#CFDBD9" BorderThickness="1" CornerRadius="10" Padding="20">
+          <Border Background="{DynamicResource KmCard}" BorderBrush="{DynamicResource KmDivider}" BorderThickness="1" CornerRadius="10" Padding="20">
             <StackPanel Spacing="10">
-              <TextBlock Name="UpdatesIntro" Foreground="#52666B" TextWrapping="Wrap"/>
+              <TextBlock Name="UpdatesIntro" Foreground="{DynamicResource KmMuted}" TextWrapping="Wrap"/>
               <CheckBox Name="BackgroundMode"><TextBlock Name="BackgroundLabel" TextWrapping="Wrap"/></CheckBox>
               <CheckBox Name="StartAtLogin" IsVisible="False"/>
               <WrapPanel>
@@ -445,11 +448,11 @@
                 <Button Name="CancelUpdates" IsVisible="False"/>
               </WrapPanel>
               <TextBlock Name="UpdateStatus" TextWrapping="Wrap" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
-              <TextBlock Name="UpdateTiming" TextWrapping="Wrap" Foreground="#52666B"/>
-              <TextBlock Name="UpdateWarning" TextWrapping="Wrap" Foreground="#A13A26"/>
+              <TextBlock Name="UpdateTiming" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}"/>
+              <TextBlock Name="UpdateWarning" TextWrapping="Wrap" Foreground="{DynamicResource KmError}"/>
             </StackPanel>
           </Border>
-          <Border Background="White" BorderBrush="#CFDBD9" BorderThickness="1" CornerRadius="10" Padding="20">
+          <Border Background="{DynamicResource KmCard}" BorderBrush="{DynamicResource KmDivider}" BorderThickness="1" CornerRadius="10" Padding="20">
             <StackPanel Spacing="10">
               <TextBlock Name="UpdateVersions" TextWrapping="Wrap"/>
               <ComboBox Name="ChangedServices" HorizontalAlignment="Stretch"/>
@@ -469,7 +472,7 @@
             <StackPanel Spacing="6">
               <ComboBox Name="ComparisonService" HorizontalAlignment="Stretch"/>
               <TextBlock Name="CoverageDetails" TextWrapping="Wrap" IsVisible="False"/>
-              <TextBlock Name="CatalogSummary" TextWrapping="Wrap" Foreground="#52666B" FontSize="12"/>
+              <TextBlock Name="CatalogSummary" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}" FontSize="12"/>
               <Button Name="CompareCoverage" IsVisible="False"/>
               <StackPanel Name="CoveragePanel" Spacing="6" IsVisible="False">
                 <StackPanel.DataTemplates>
@@ -545,30 +548,30 @@
               <Grid Name="DnsFacts" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="16">
                 <StackPanel Name="DnsStatusBlock" Spacing="12">
                   <TextBlock Name="DnsSummary" TextWrapping="Wrap" LineHeight="22"/>
-                  <TextBlock Name="DnsRollback" TextWrapping="Wrap" Foreground="#92400E" IsVisible="False"
+                  <TextBlock Name="DnsRollback" TextWrapping="Wrap" Foreground="{DynamicResource KmWarning}" IsVisible="False"
                              AutomationProperties.LiveSetting="Polite"/>
                   <Button Name="DnsProbe"/>
                 </StackPanel>
-                <Border Name="DnsServersPanel" Grid.Column="1" Background="#EDF5F3" CornerRadius="8" Padding="16,12" VerticalAlignment="Top">
+                <Border Name="DnsServersPanel" Grid.Column="1" Background="{DynamicResource KmPanel}" CornerRadius="8" Padding="16,12" VerticalAlignment="Top">
                   <StackPanel Spacing="6">
-                    <TextBlock Name="DnsServersHeading" Foreground="#153539" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                    <TextBlock Name="DnsServersHeading" Foreground="{DynamicResource KmHeading}" FontWeight="SemiBold" TextWrapping="Wrap"/>
                     <TextBlock Name="DnsServers" TextWrapping="Wrap" LineHeight="22"/>
                   </StackPanel>
                 </Border>
               </Grid>
               <TextBlock Name="DnsProbeResult" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-              <Border Name="DnsRecommendation" Background="#F0F6F5" CornerRadius="8" Padding="16">
+              <Border Name="DnsRecommendation" Background="{DynamicResource KmPanel}" CornerRadius="8" Padding="16">
                 <StackPanel Spacing="8">
                   <TextBlock Name="DnsAdvice" FontWeight="SemiBold" TextWrapping="Wrap"/>
                   <TextBlock Name="DnsPreview" TextWrapping="Wrap"/>
-                  <TextBlock Name="DnsNotice" Foreground="#52666B" TextWrapping="Wrap"/>
+                  <TextBlock Name="DnsNotice" Foreground="{DynamicResource KmMuted}" TextWrapping="Wrap"/>
                   <Button Name="DnsEnable" Classes="accent"/>
                 </StackPanel>
               </Border>
             </StackPanel>
             <Expander Name="DnsAdvanced" IsVisible="False" IsExpanded="False" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
               <StackPanel Spacing="10">
-                <TextBlock Name="DnsReturnWarning" TextWrapping="Wrap" Foreground="#92400E"/>
+                <TextBlock Name="DnsReturnWarning" TextWrapping="Wrap" Foreground="{DynamicResource KmWarning}"/>
                 <Button Name="DnsRestore"/>
                 <TextBlock Name="DnsRestoreHint" TextWrapping="Wrap"/>
                 <StackPanel Name="DnsProviderPanel" Spacing="8">
@@ -600,7 +603,7 @@
               <TextBox Name="ResolverName" Watermark="dns.example" MaxLength="253"/>
             </StackPanel>
             <CheckBox Name="ResolverOnly"><TextBlock Name="ResolverOnlyLabel" TextWrapping="Wrap"/></CheckBox>
-            <TextBlock Name="ResolverWarning" TextWrapping="Wrap" Foreground="#52666B"/>
+            <TextBlock Name="ResolverWarning" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}"/>
             <Button Name="ResolverTest"/>
             <TextBlock Name="ResolverStatus" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
             <Button Name="ResolverProbe" IsVisible="False"/>
@@ -616,7 +619,7 @@
       <ScrollViewer Grid.Row="1" Name="ZonesPage" IsVisible="False" HorizontalScrollBarVisibility="Disabled">
         <Border Classes="settingsCard">
           <StackPanel Spacing="10">
-            <TextBlock Name="ZoneIntro" TextWrapping="Wrap" Foreground="#52666B"/>
+            <TextBlock Name="ZoneIntro" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}"/>
             <Button Name="ZoneRefresh" IsVisible="False"/>
             <StackPanel Name="ZoneForm" Spacing="10">
               <TextBlock Name="ZoneSuffixLabel"/>
@@ -645,8 +648,8 @@
       <ScrollViewer Grid.Row="1" Name="VpnPage" IsVisible="False" HorizontalScrollBarVisibility="Disabled">
         <ScrollViewer.Styles>
           <Style Selector="Border.vpnCard">
-            <Setter Property="Background" Value="White"/>
-            <Setter Property="BorderBrush" Value="#CFDBD9"/>
+            <Setter Property="Background" Value="{DynamicResource KmCard}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource KmDivider}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="10"/>
             <Setter Property="Padding" Value="20"/>
@@ -654,7 +657,7 @@
           <Style Selector="TextBlock.vpnTitle">
             <Setter Property="FontSize" Value="16"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Foreground" Value="#172E32"/>
+            <Setter Property="Foreground" Value="{DynamicResource KmHeading}"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
           </Style>
         </ScrollViewer.Styles>
@@ -673,8 +676,8 @@
               <StackPanel Name="VpnImport" Spacing="9" IsVisible="False">
                 <TextBlock Name="VpnImportTitle" Classes="vpnTitle"/>
                 <StackPanel Name="VpnPendingDetails" Spacing="6" IsVisible="False">
-                  <TextBlock Name="VpnPendingName" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="#8A5317"/>
-                  <TextBlock Name="VpnPendingHint" TextWrapping="Wrap" Foreground="#425E61"/>
+                  <TextBlock Name="VpnPendingName" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource KmWarning}"/>
+                  <TextBlock Name="VpnPendingHint" TextWrapping="Wrap" Foreground="{DynamicResource KmSecondary}"/>
                 </StackPanel>
                 <StackPanel Name="VpnInternetOption" Orientation="Horizontal" Spacing="8">
                   <CheckBox Name="InternetImported" IsChecked="True" IsEnabled="False" MinWidth="20" Padding="0"/>
@@ -695,11 +698,11 @@
             <StackPanel Name="VpnTransfer" Spacing="14" IsVisible="False">
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                 <TextBlock Name="VpnTransferTitle" Classes="vpnTitle"/>
-                <TextBlock Name="VpnTransferStep" Grid.Column="1" Foreground="#52666B" VerticalAlignment="Center"/>
+                <TextBlock Name="VpnTransferStep" Grid.Column="1" Foreground="{DynamicResource KmMuted}" VerticalAlignment="Center"/>
               </Grid>
               <Grid Name="VpnSelectors" ColumnDefinitions="*,Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="6">
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                  <TextBlock Name="VpnFromLabel" Foreground="#425E61"/>
+                  <TextBlock Name="VpnFromLabel" Foreground="{DynamicResource KmSecondary}"/>
                   <TextBlock Name="VpnFromState" FontWeight="SemiBold"/>
                 </StackPanel>
                 <ComboBox Name="VpnFrom" Grid.Row="1" HorizontalAlignment="Stretch"/>
@@ -708,15 +711,15 @@
                   <PathIcon Name="VpnSwapIcon" Width="18" Height="16" Data="M1,4 H14 V0 L20,5 L14,10 V6 H1 Z M19,12 H6 V8 L0,13 L6,18 V14 H19 Z"/>
                 </Button>
                 <StackPanel Name="VpnToHeader" Grid.Column="2" Orientation="Horizontal" Spacing="8">
-                  <TextBlock Name="VpnToLabel" Foreground="#425E61"/>
+                  <TextBlock Name="VpnToLabel" Foreground="{DynamicResource KmSecondary}"/>
                   <TextBlock Name="VpnToState" FontWeight="SemiBold"/>
                 </StackPanel>
                 <ComboBox Name="VpnTo" Grid.Row="1" Grid.Column="2" HorizontalAlignment="Stretch"/>
               </Grid>
-              <Border Background="#EDF5F3" CornerRadius="6" Padding="14,12">
+              <Border Background="{DynamicResource KmPanel}" CornerRadius="6" Padding="14,12">
                 <StackPanel Spacing="5" AutomationProperties.LiveSetting="Polite">
-                  <TextBlock Name="VpnDirection" FontWeight="SemiBold" Foreground="#153539" TextWrapping="Wrap"/>
-                  <TextBlock Name="VpnCounts" TextWrapping="Wrap" Foreground="#425E61"/>
+                  <TextBlock Name="VpnDirection" FontWeight="SemiBold" Foreground="{DynamicResource KmHeading}" TextWrapping="Wrap"/>
+                  <TextBlock Name="VpnCounts" TextWrapping="Wrap" Foreground="{DynamicResource KmSecondary}"/>
                 </StackPanel>
               </Border>
               <TextBlock Name="VpnHostLabel" TextWrapping="Wrap"/>
@@ -745,15 +748,15 @@
                   <TextBox Name="GroupSearch"/>
                   <Button Name="ShowRouteTable" Grid.Column="1"/>
                 </Grid>
-                <TextBlock Name="GroupStatus" Grid.Row="1" TextWrapping="Wrap" Foreground="#52666B"
+                <TextBlock Name="GroupStatus" Grid.Row="1" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}"
                            Margin="2,0,2,12" AutomationProperties.LiveSetting="Polite" IsVisible="False"/>
                 <ScrollViewer Name="GroupScroll" Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
                   <ItemsControl Name="RouteGroupList">
                     <ItemsControl.Styles>
                       <Style Selector="Button">
-                        <Setter Property="Background" Value="#EFF6F5"/>
-                        <Setter Property="Foreground" Value="#184D4C"/>
-                        <Setter Property="BorderBrush" Value="#C6DCDA"/>
+                        <Setter Property="Background" Value="{DynamicResource KmPanel}"/>
+                        <Setter Property="Foreground" Value="{DynamicResource KmLink}"/>
+                        <Setter Property="BorderBrush" Value="{DynamicResource KmDivider}"/>
                         <Setter Property="CornerRadius" Value="6"/>
                         <Setter Property="HorizontalContentAlignment" Value="Center"/>
                         <Setter Property="VerticalAlignment" Value="Center"/>
@@ -766,13 +769,13 @@
                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                       <DataTemplate DataType="{x:Type desktop:RouteGroupRow}">
-                        <Border Padding="12,12" Margin="0,0,0,8" Background="White" CornerRadius="9"
-                                BorderBrush="#D6E2E0" BorderThickness="1">
+                        <Border Padding="12,12" Margin="0,0,0,8" Background="{DynamicResource KmCard}" CornerRadius="9"
+                                BorderBrush="{DynamicResource KmDivider}" BorderThickness="1">
                           <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                              <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="16" Foreground="#172E32"
+                              <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="16" Foreground="{DynamicResource KmHeading}"
                                          TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}"/>
-                              <TextBlock Text="{Binding Current}" Foreground="#52666B" FontSize="13"
+                              <TextBlock Text="{Binding Current}" Foreground="{DynamicResource KmMuted}" FontSize="13"
                                          TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Current}"/>
                             </StackPanel>
                             <Button Name="GroupDirect" Grid.Column="1" Click="ChooseGroupProvider" IsVisible="{Binding ShowDirect}"
@@ -790,8 +793,8 @@
               <DockPanel Margin="0,0,0,10">
                 <Button DockPanel.Dock="Right" Name="BackToGroups" IsVisible="False" VerticalAlignment="Top" Margin="10,0,0,0"/>
                 <StackPanel>
-                  <TextBlock Name="SnapshotLabel" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="#52666B"/>
-                  <TextBlock Name="ServiceGroupingHint" TextWrapping="Wrap" IsVisible="False" Foreground="#52666B"/>
+                  <TextBlock Name="SnapshotLabel" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}"/>
+                  <TextBlock Name="ServiceGroupingHint" TextWrapping="Wrap" IsVisible="False" Foreground="{DynamicResource KmMuted}"/>
                 </StackPanel>
               </DockPanel>
               <WrapPanel Grid.Row="1" Margin="0,0,0,8">
@@ -803,7 +806,7 @@
                 <TextBox Name="Search"/>
                 <CheckBox Name="Duplicates" Grid.Column="1" VerticalAlignment="Center"/>
               </Grid>
-              <Border Grid.Row="3" Background="White" BorderBrush="#CFDBD9" BorderThickness="1" CornerRadius="8" ClipToBounds="True">
+              <Border Grid.Row="3" Background="{DynamicResource KmCard}" BorderBrush="{DynamicResource KmDivider}" BorderThickness="1" CornerRadius="8" ClipToBounds="True">
                 <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                   <Grid RowDefinitions="Auto,*" MinWidth="680">
                     <Grid ColumnDefinitions="Auto,54,125,1.3*,1*,1.5*,112" Margin="14,12,14,8">
@@ -828,7 +831,7 @@
                         </ItemsControl.Resources>
                         <ItemsControl.DataTemplates>
                           <DataTemplate DataType="{x:Type desktop:RouteGroupHeading}">
-                            <Grid Background="#E7F0ED" ColumnDefinitions="*,Auto" Margin="0,3" MinHeight="30">
+                            <Grid Background="{DynamicResource KmGroup}" ColumnDefinitions="*,Auto" Margin="0,3" MinHeight="30">
                               <TextBlock Text="{Binding Title}" Margin="14,4" FontWeight="SemiBold" VerticalAlignment="Center"/>
                               <Button Grid.Column="1" Margin="0,2,14,2" IsVisible="{Binding CanSelect}" Content="{Binding SelectLabel}" Click="MarkRouteGroup"/>
                             </Grid>
@@ -866,7 +869,7 @@
           <TabItem Name="ActiveTab">
             <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="0,10,0,0">
               <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-                <TextBlock Name="ActiveSource" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="#52666B"/>
+                <TextBlock Name="ActiveSource" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}"/>
                 <Button Name="LoadActiveCatalog" Grid.Column="1" IsVisible="False"/>
                 <Button Name="RefreshActive" Grid.Column="2"/>
               </Grid>
@@ -878,10 +881,10 @@
                 </WrapPanel>
                 <TextBox Name="ActiveSearch"/>
               </StackPanel>
-              <Border Grid.Row="2" Background="White" BorderBrush="#CFDBD9" BorderThickness="1" CornerRadius="8" ClipToBounds="True">
+              <Border Grid.Row="2" Background="{DynamicResource KmCard}" BorderBrush="{DynamicResource KmDivider}" BorderThickness="1" CornerRadius="8" ClipToBounds="True">
                 <ScrollViewer Name="ActiveTable" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                 <Grid RowDefinitions="Auto,*" Width="{Binding Bounds.Width, ElementName=ActiveTable}" MinWidth="660">
-                  <Border Background="#F8FAFA" Padding="14,10" BorderThickness="0,0,0,1" BorderBrush="#E0E8E7">
+                  <Border Background="{DynamicResource KmTableHeader}" Padding="14,10" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource KmSubtle}">
                     <Grid ColumnDefinitions="146,1.3*,122,72,1.2*" ColumnSpacing="10">
                       <TextBlock Name="ActiveNetworkTitle" FontWeight="SemiBold"/>
                       <TextBlock Name="ActiveExitTitle" Grid.Column="1"/>
@@ -898,12 +901,12 @@
                           <Setter Property="IsVisible" Value="False"/>
                         </Style>
                         <Style Selector="Grid.activeRow:pointerover">
-                          <Setter Property="Background" Value="#F1F8F6"/>
+                          <Setter Property="Background" Value="{DynamicResource KmHover}"/>
                         </Style>
                       </ItemsControl.Styles>
                       <ItemsControl.DataTemplates>
                         <DataTemplate DataType="{x:Type desktop:RouteGroupHeading}">
-                          <Border Background="#E7F0ED" MinHeight="32">
+                          <Border Background="{DynamicResource KmGroup}" MinHeight="32">
                             <TextBlock Text="{Binding Title}" Margin="14,4" FontWeight="SemiBold" VerticalAlignment="Center"
                                        TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}"/>
                           </Border>
@@ -919,7 +922,7 @@
                             <TextBlock Grid.Column="4" Classes="purpose" Classes.shared="{Binding Shared}" Text="{Binding Purpose}"
                                        VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Hint}"/>
                             <Button Grid.Column="4" Name="ActiveMatches" IsVisible="{Binding Shared}" Click="ShowActiveMatches"
-                                    Padding="8,3" MinHeight="26" Background="#E7F4F0" Foreground="#115B50" CornerRadius="6">
+                                    Padding="8,3" MinHeight="26" Background="{DynamicResource KmSuccessBadge}" Foreground="{DynamicResource KmLink}" CornerRadius="6">
                               <StackPanel Orientation="Horizontal" Spacing="6">
                                 <TextBlock Text="{Binding ServiceSummary}" FontSize="13" FontWeight="SemiBold"/>
                                 <PathIcon Width="9" Height="5" Data="M0,0 L5,5 L10,0 L9,0 L5,4 L1,0 Z"/>
@@ -943,23 +946,23 @@
           <TabItem Name="AnalysisTab">
             <Grid RowDefinitions="*,Auto" Margin="0,12,0,0">
               <ScrollViewer Name="OptimizationView" HorizontalScrollBarVisibility="Disabled">
-                <Border Background="White" BorderBrush="#CFDBD9" BorderThickness="1" CornerRadius="10"
+                <Border Background="{DynamicResource KmCard}" BorderBrush="{DynamicResource KmDivider}" BorderThickness="1" CornerRadius="10"
                         VerticalAlignment="Top" Padding="22,20">
                   <StackPanel Spacing="12">
-                    <TextBlock Name="OptimizationTitle" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="#172E32"/>
+                    <TextBlock Name="OptimizationTitle" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource KmHeading}"/>
                     <ProgressBar Name="OptimizationProgress" Height="4" IsIndeterminate="True" IsVisible="False"/>
-                    <TextBlock Name="OptimizationHint" Foreground="#52666B" TextWrapping="Wrap"/>
+                    <TextBlock Name="OptimizationHint" Foreground="{DynamicResource KmMuted}" TextWrapping="Wrap"/>
                     <ItemsControl Name="OptimizationExits">
                       <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                          <Border BorderBrush="#E0E8E7" BorderThickness="0,1,0,0" Padding="0,10">
+                          <Border BorderBrush="{DynamicResource KmSubtle}" BorderThickness="0,1,0,0" Padding="0,10">
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                               <StackPanel>
                                 <TextBlock Text="{Binding Interface}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Interface}"/>
                                 <TextBlock Text="{Binding Reduction}" IsVisible="{Binding Reduction, Converter={x:Static ObjectConverters.IsNotNull}}"
-                                           TextWrapping="Wrap" Foreground="#52666B"/>
+                                           TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}"/>
                               </StackPanel>
-                              <TextBlock Grid.Column="1" Text="{Binding Counts}" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="#00664C"/>
+                              <TextBlock Grid.Column="1" Text="{Binding Counts}" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{DynamicResource KmSuccess}"/>
                             </Grid>
                           </Border>
                         </DataTemplate>
@@ -968,12 +971,12 @@
                     <WrapPanel>
                       <Button Name="StageOptimization" Classes="accent" FontWeight="SemiBold" Padding="16,8" Margin="0,0,10,4" IsVisible="False"/>
                       <Button Name="RetryOptimization" Margin="0,0,10,4"/>
-                      <Button Name="ToggleDiagnostics" Background="Transparent" Foreground="#23554E" Margin="0,0,0,4"/>
+                      <Button Name="ToggleDiagnostics" Background="Transparent" Foreground="{DynamicResource KmLink}" Margin="0,0,0,4"/>
                     </WrapPanel>
                   </StackPanel>
                 </Border>
               </ScrollViewer>
-              <Button Grid.Row="1" Name="BackToOptimization" Background="Transparent" Foreground="#23554E" Margin="0,8,0,0"
+              <Button Grid.Row="1" Name="BackToOptimization" Background="Transparent" Foreground="{DynamicResource KmLink}" Margin="0,8,0,0"
                       IsVisible="{Binding IsVisible, ElementName=RouteDiagnostics}"/>
               <Grid Name="RouteDiagnostics" IsVisible="False" RowDefinitions="Auto,Auto,*,Auto">
               <StackPanel Spacing="6">
@@ -983,9 +986,9 @@
                   <Button Name="CheckNested" Margin="0,0,10,0"/>
                   <CheckBox Name="OnlyCandidates" Margin="0,0,10,0" IsVisible="False"/>
                   <Button Name="SuggestComments" Margin="0,0,10,0"/>
-                  <TextBlock Name="AnalysisStatus" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="#52666B"/>
+                  <TextBlock Name="AnalysisStatus" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}"/>
                 </WrapPanel>
-                <TextBlock Name="CatalogStatus" TextWrapping="Wrap" Foreground="#52666B"/>
+                <TextBlock Name="CatalogStatus" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}"/>
                 <WrapPanel Name="CleanupActions" IsVisible="False">
                   <CheckBox Name="ReviewLabels" Margin="0,0,10,4"/>
                   <Button Name="SelectCleanup" Margin="0,0,8,4"/>
@@ -1001,12 +1004,12 @@
                 <TextBlock Name="AnalysisMetric" Grid.Column="4" TextWrapping="Wrap"/>
                 <TextBlock Name="AnalysisReason" Grid.Column="5" TextWrapping="Wrap"/>
               </Grid>
-              <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled" Background="White">
+              <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled" Background="{DynamicResource KmCard}">
                 <ItemsControl Name="AnalysisRows">
                   <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                   <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                      <Border Padding="10,8" BorderBrush="#E7F0ED" BorderThickness="0,0,0,1">
+                      <Border Padding="10,8" BorderBrush="{DynamicResource KmGroup}" BorderThickness="0,0,0,1">
                         <Grid ColumnDefinitions="52,136,1*,1*,78,2*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="6">
                           <TextBlock Grid.Column="0" Text="{Binding Route.Line}" TextWrapping="Wrap"/>
                           <TextBlock Grid.Column="1" Text="{Binding DisplayNetwork}" TextWrapping="Wrap"/>
@@ -1014,7 +1017,7 @@
                           <TextBlock Grid.Column="3" Text="{Binding DisplayExit}" TextWrapping="Wrap"/>
                           <TextBlock Grid.Column="4" Text="{Binding Metric}" TextWrapping="Wrap"/>
                           <SelectableTextBlock Grid.Column="5" Text="{Binding Explanation}" TextWrapping="Wrap" FontWeight="SemiBold"/>
-                          <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="5" Text="{Binding DisplaySource}" ToolTip.Tip="{Binding Source}" TextWrapping="Wrap" Foreground="#52666B"/>
+                          <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="5" Text="{Binding DisplaySource}" ToolTip.Tip="{Binding Source}" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}"/>
                           <Button Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="5" Margin="0,5,0,0" Content="{Binding EditLabel}" IsVisible="{Binding CanInspect}" Click="InspectAnalysisRow"/>
                           <ContentControl Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="5" IsVisible="{Binding CanSelectCleanup}"
                                           Content="{Binding CleanupChoice}">
@@ -1032,7 +1035,7 @@
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
               </ScrollViewer>
-              <Border Name="CommentEditor" Grid.Row="3" IsVisible="False" Background="#E7F0ED" Padding="12" Margin="0,6,0,0">
+              <Border Name="CommentEditor" Grid.Row="3" IsVisible="False" Background="{DynamicResource KmGroup}" Padding="12" Margin="0,6,0,0">
                 <ScrollViewer MaxHeight="240">
                   <StackPanel Spacing="6">
                     <Grid ColumnDefinitions="*,Auto">
@@ -1059,7 +1062,7 @@
                 <TextBlock Name="AnalysisDescription" TextWrapping="Wrap"/>
                 <Button Name="MatchRoutes"/>
               </StackPanel>
-              <Border Grid.Row="1" Background="White" BorderBrush="#CFDBD9" BorderThickness="1" CornerRadius="8" ClipToBounds="True">
+              <Border Grid.Row="1" Background="{DynamicResource KmCard}" BorderBrush="{DynamicResource KmDivider}" BorderThickness="1" CornerRadius="8" ClipToBounds="True">
                 <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                   <Grid RowDefinitions="Auto,*" MinWidth="1300">
                     <Grid ColumnDefinitions="70,150,140,130,75,150,110,*,200" Margin="14,12,14,8">
@@ -1112,13 +1115,13 @@
         <StackPanel Spacing="8" Margin="0,0,0,12">
           <WrapPanel>
             <Button Name="OpenFile" Margin="0,0,8,0"/>
-            <Button Name="EditConfiguration" Margin="0,0,8,0" Background="#126C60" Foreground="White"/>
+            <Button Name="EditConfiguration" Margin="0,0,8,0" Classes="primary"/>
             <Button Name="ExportConfiguration"/>
           </WrapPanel>
-          <TextBlock Name="ConfigurationHint" TextWrapping="Wrap" Foreground="#52666B"/>
+          <TextBlock Name="ConfigurationHint" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}"/>
         </StackPanel>
-        <Border Grid.Row="1" Background="White" IsVisible="{Binding IsVisible, ElementName=ConfigurationText}"
-                BorderBrush="#CFDBD9" BorderThickness="1" CornerRadius="8" Padding="8">
+        <Border Grid.Row="1" Background="{DynamicResource KmCodeSurface}" IsVisible="{Binding IsVisible, ElementName=ConfigurationText}"
+                BorderBrush="{DynamicResource KmDivider}" BorderThickness="1" CornerRadius="8" Padding="8">
           <edit:TextEditor Name="ConfigurationText" IsReadOnly="True" ShowLineNumbers="True"
                            FontSize="14" FontFamily="Cascadia Mono,Consolas,monospace"/>
         </Border>
@@ -1145,15 +1148,15 @@
       </Grid>
       <StackPanel Grid.Row="2" Margin="0,12,0,0" Spacing="6">
         <Grid Name="CatalogNotice" ColumnDefinitions="*,Auto" ColumnSpacing="10" IsVisible="False">
-          <TextBlock Name="CatalogNoticeText" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="#8A5317"
+          <TextBlock Name="CatalogNoticeText" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource KmWarning}"
                      AutomationProperties.LiveSetting="Polite"/>
           <Button Name="RetryCatalog" Grid.Column="1"/>
         </Grid>
-        <TextBlock Name="JournalNotice" Foreground="#8A5317" TextWrapping="Wrap" IsVisible="False" AutomationProperties.LiveSetting="Polite"/>
+        <TextBlock Name="JournalNotice" Foreground="{DynamicResource KmWarning}" TextWrapping="Wrap" IsVisible="False" AutomationProperties.LiveSetting="Polite"/>
         <Button Name="JournalOpen" IsVisible="False"/>
-        <TextBlock Name="RouteCacheWarning" IsVisible="False" TextWrapping="Wrap" Foreground="#8A5317"/>
-        <Button Name="UpdateNotice" IsVisible="False" Background="#DBF1EB" AutomationProperties.LiveSetting="Polite"/>
-        <TextBlock Name="Footer" TextWrapping="Wrap" Foreground="#52666B"/>
+        <TextBlock Name="RouteCacheWarning" IsVisible="False" TextWrapping="Wrap" Foreground="{DynamicResource KmWarning}"/>
+        <Button Name="UpdateNotice" IsVisible="False" Background="{DynamicResource KmSuccessBadge}" AutomationProperties.LiveSetting="Polite"/>
+        <TextBlock Name="Footer" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}"/>
         <ProgressBar Name="ReadProgress" Height="6" IsVisible="False"
                      AutomationProperties.Name="{Binding Text, ElementName=Footer}"/>
       </StackPanel>

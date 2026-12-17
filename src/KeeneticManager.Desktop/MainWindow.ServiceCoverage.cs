@@ -215,26 +215,19 @@ public partial class MainWindow
             tile.Children.Add(new TextBlock { Text = caption, FontWeight = FontWeight.SemiBold,
                 TextTrimming = TextTrimming.CharacterEllipsis });
             var label = new TextBlock { FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis,
-                Foreground = Brush.Parse("#52666B"), Text = source };
-            var background = "#F1F5F4";
+                Classes = { "serviceState" }, Text = source };
+            var state = RoutingMode.Unknown;
             var tip = $"{title} · {source}";
             if (routingIndex != null)
             {
-                var state = ReadingPaths ? RoutingMode.Unknown : PathFor(name).Mode;
+                state = ReadingPaths ? RoutingMode.Unknown : PathFor(name).Mode;
                 label.Text = ReadingPaths ? T("ServiceLoading") : "● " + PathLabel(state);
-                (background, label.Foreground) = state switch
-                {
-                    RoutingMode.Tunnel => ("#CBECE4", Brush.Parse("#00664C")),
-                    RoutingMode.Direct => ("#DFEDFC", Brush.Parse("#285C9A")),
-                    RoutingMode.Mixed => ("#FFE9CE", Brush.Parse("#924300")),
-                    _ => (background, label.Foreground)
-                };
                 tip += "\n" + DestinationLabel(name) + "\n" + CoverageSummary(name);
             }
             tile.Children.Add(label);
             var frame = new Border
             {
-                Classes = { "serviceTile" }, Background = Brush.Parse(background),
+                Classes = { "serviceTile", state.ToString().ToLowerInvariant() },
                 CornerRadius = new(8), BorderThickness = new(2), Padding = new(12, 4), Child = tile
             };
             ToolTip.SetTip(frame, tip);

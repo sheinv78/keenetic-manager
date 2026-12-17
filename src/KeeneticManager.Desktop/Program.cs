@@ -33,6 +33,8 @@ public sealed class App : Application
         Styles.Add(new FluentTheme());
         var theme = new Uri("avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml");
         Styles.Add(new Avalonia.Markup.Xaml.Styling.StyleInclude(theme) { Source = theme });
+        var palette = new Uri("avares://KeeneticManager.Desktop/ThemePalette.axaml");
+        Styles.Add(new Avalonia.Markup.Xaml.Styling.StyleInclude(palette) { Source = palette });
     }
 
     public override void OnFrameworkInitializationCompleted()

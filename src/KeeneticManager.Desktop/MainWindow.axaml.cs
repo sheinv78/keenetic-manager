@@ -3,6 +3,7 @@ using System.Resources;
 using System.Text;
 using Avalonia.Controls;
 using Avalonia.Platform.Storage;
+using Avalonia.Styling;
 using KeeneticManager.Core;
 using KeeneticManager.Core.Discovery;
 using KeeneticManager.Core.Router;
@@ -17,6 +18,7 @@ public partial class MainWindow : Window
     private static readonly string AddressFile = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KeeneticManager", "router-address.txt");
     private readonly string addressFile;
+    private readonly ThemePreference themePreference;
     private readonly Func<Uri, RouterClient> createClient;
     private readonly Func<CancellationToken, Task<RockBlackCatalog>> downloadCatalog;
     private readonly IReconnectStore? reconnectStore;
@@ -70,6 +72,9 @@ public partial class MainWindow : Window
         Language.ItemsSource = new[] { T("SystemLanguage"), "English", "Русский" };
         Language.SelectedIndex = selectedLanguage;
         Language.SelectionChanged += LanguageSelectionChanged;
+        themePreference = new ThemePreference(addressFile == AddressFile
+            ? Path.Combine(Path.GetDirectoryName(addressFile)!, "theme.txt") : addressFile + ".theme");
+        themePreference.Attach(this, ThemePicker, T, failed => ThemeWarning.IsVisible = failed);
         OpenFile.Click += async (_, _) => await LoadFileAsync();
         RouterPageButton.Click += (_, _) => ShowPage("router");
         RoutesPageButton.Click += (_, _) => ShowPage("routes");
@@ -96,7 +101,8 @@ public partial class MainWindow : Window
         InitializeVpn();
         ExportConfiguration.Click += async (_, _) => await ExportConfigurationAsync();
         EditConfiguration.Click += async (_, _) => await EditConfigurationAsync();
-        ConfigColorizer.Install(ConfigurationText, false);
+        var syntax = ConfigColorizer.Install(ConfigurationText, ActualThemeVariant == ThemeVariant.Dark);
+        ActualThemeVariantChanged += (_, _) => syntax.Theme(ConfigurationText, ActualThemeVariant == ThemeVariant.Dark);
         ConnectButton.Click += async (_, _) => await ConnectAsync();
         RefreshRouter.Click += async (_, _) => await RefreshRouterAsync();
         SwitchRouter.Click += (_, _) => ShowConnectionForm(true);
@@ -242,12 +248,14 @@ public partial class MainWindow : Window
         Language.ItemsSource = new[] { T("SystemLanguage"), "English", "Русский" };
         Language.SelectedIndex = index;
         Language.SelectionChanged += LanguageSelectionChanged;
+        themePreference.Localize(ThemePicker, T);
         RefreshTileTemplate();
         Translate();
     }
 
     private void Translate()
     {
+        ThemeWarning.Text = T("ThemeError");
         Heading.Text = PageTitle(currentPage);
         RouterPageButton.Content = T("Router");
         RoutesPageButton.Content = T("Heading");
@@ -747,7 +755,7 @@ public partial class MainWindow : Window
         if (configurationText is not { } original) return;
         var snapshot = draft;
         bool Current() => snapshot == draft && ReferenceEquals(configurationText, original) && CanStartRoutePlan;
-        var editor = new ConfigurationEditor(original, Current() ? snapshot?.Address : null, T, Current);
+        var editor = new ConfigurationEditor(original, Current() ? snapshot?.Address : null, T, Current, themePreference);
         var plan = await editor.ShowDialog<RouteDraft?>(this);
         if (plan == null) return;
         if (!Current())

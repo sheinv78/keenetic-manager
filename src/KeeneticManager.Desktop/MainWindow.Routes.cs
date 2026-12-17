@@ -89,8 +89,9 @@ public partial class MainWindow
                 var name = InterfaceItem(tunnel.Name, tunnel.ChoiceLabel);
                 var dot = new Avalonia.Controls.Shapes.Ellipse
                 {
-                    Width = 9, Height = 9, Fill = VpnTunnelCard.StateBrush(tunnel.Enabled), Margin = new(0, 0, 8, 0)
+                    Width = 9, Height = 9, Margin = new(0, 0, 8, 0)
                 };
+                VpnTunnelCard.SetStateColor(dot, tunnel.Enabled);
                 Grid.SetColumn(name, 1);
                 return new Grid { ColumnDefinitions = new("Auto,*"), Children = { dot, name } };
             });

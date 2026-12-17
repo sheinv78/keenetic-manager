@@ -34,7 +34,8 @@ public partial class ConfigurationEditor : Window
 
     public ConfigurationEditor() : this("", null, key => MainWindow.Strings.GetString(key) ?? key) { }
 
-    internal ConfigurationEditor(string text, Uri? address, Func<string, string> translate, Func<bool>? canStage = null)
+    internal ConfigurationEditor(string text, Uri? address, Func<string, string> translate, Func<bool>? canStage = null,
+        ThemePreference? preference = null)
     {
         InitializeComponent();
         original = savedText = text;
@@ -50,7 +51,11 @@ public partial class ConfigurationEditor : Window
         FindLabel.Text = t("EdFind");
         CompareLabel.Text = t("EdCompare");
         MaskLabel.Text = t("EdHide");
-        DarkLabel.Text = t("EdDark");
+        (preference ?? new ThemePreference()).Attach(this, ThemePicker, t, failed =>
+        {
+            if (failed) Status.Text = t("ThemeError");
+            else UpdateState();
+        });
         ConfirmText.Text = t("EdUnsaved");
         KeepEditing.Content = t("Cancel");
         Discard.Content = t("EdDiscard");
@@ -62,8 +67,8 @@ public partial class ConfigurationEditor : Window
         Code.Text = text;
         Code.Options.ConvertTabsToSpaces = true;
         Code.Options.HighlightCurrentLine = true;
-        syntax = ConfigColorizer.Install(Code, false);
-        previewSyntax = ConfigColorizer.Install(Preview, false);
+        syntax = ConfigColorizer.Install(Code, ActualThemeVariant == ThemeVariant.Dark);
+        previewSyntax = ConfigColorizer.Install(Preview, ActualThemeVariant == ThemeVariant.Dark);
         folds = FoldingManager.Install(Code.TextArea);
         language = new(text, t);
         Analyze(language);
@@ -117,11 +122,9 @@ public partial class ConfigurationEditor : Window
         Compare.IsCheckedChanged += async (_, _) => await SwitchViewAsync();
         MaskSecrets.IsCheckedChanged += async (_, _) => await SwitchViewAsync();
         OutlineToggle.IsCheckedChanged += (_, _) => OutlinePane.IsVisible = OutlineToggle.IsChecked == true;
-        Dark.IsCheckedChanged += (_, _) =>
+        ActualThemeVariantChanged += (_, _) =>
         {
-            bool dark = Dark.IsChecked == true;
-            RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
-            Background = Brush.Parse(dark ? "#1D2D3B" : "#F7FAFA");
+            bool dark = ActualThemeVariant == ThemeVariant.Dark;
             syntax.Theme(Code, dark);
             previewSyntax.Theme(Preview, dark);
         };
