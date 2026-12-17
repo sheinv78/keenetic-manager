@@ -3,7 +3,7 @@
         xmlns:core="using:KeeneticManager.Core" xmlns:desktop="using:KeeneticManager.Desktop"
         xmlns:router="using:KeeneticManager.Core.Router"
         x:Class="KeeneticManager.Desktop.MainWindow"
-        Icon="/Assets/keenetic-manager.png"
+        Icon="{OnPlatform /Assets/keenetic-manager.png, Windows=/Assets/keenetic-manager.ico}"
         Title="Keenetic Manager" Width="1100" Height="700" MinWidth="720" MinHeight="440"
         Background="#F1F5F4" RequestedThemeVariant="Light">
   <Grid ColumnDefinitions="210,*">

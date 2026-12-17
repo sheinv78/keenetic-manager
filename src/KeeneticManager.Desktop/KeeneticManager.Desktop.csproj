@@ -11,6 +11,7 @@
   </PropertyGroup>
   <ItemGroup>
     <AvaloniaResource Include="Assets/keenetic-manager.png" />
+    <AvaloniaResource Include="Assets/keenetic-manager.ico" />
     <InternalsVisibleTo Include="KeeneticManager.Tests" />
     <ProjectReference Include="../KeeneticManager.Core/KeeneticManager.Core.csproj" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.1" />
