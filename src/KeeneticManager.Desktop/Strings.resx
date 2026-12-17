@@ -731,6 +731,7 @@
   <data name="DnsUnknown"><value>DNS mode unknown</value></data>
   <data name="DnsComplete"><value>No further changes are needed.</value></data>
   <data name="DnsStrict"><value>Strict mode</value></data>
+  <data name="DnsServers"><value>Encrypted DNS servers</value></data>
   <data name="DnsMixed"><value>Mixed mode</value></data>
   <data name="DnsUnprotected"><value>Unprotected</value></data>
   <data name="DnsUnavailable"><value>Cannot verify a safe change. Check DNS settings and refresh.</value></data>

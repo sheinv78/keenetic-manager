@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
@@ -611,6 +612,87 @@ public class ResolverPlanTests
         Assert.Equal(0, device.Checks);
     }
 
+    private static async Task CaptureDnsAsync(Window window, string name)
+    {
+        if (!DocumentationTests.CaptureEnabled) return;
+        // Снимаем кадр после анимации раскрытия и прокрутки.
+        await Task.Delay(300);
+        DocumentationTests.CaptureWindow(window, name);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("ru")]
+    [InlineData("en")]
+    public async Task Dns_card_fits_content_and_reflows_servers_when_resized(string language)
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        var path = Path.Combine(folder.FullName, "router.txt");
+        File.WriteAllText(path + ".language", language);
+        var device = new Device(First, existing: true, second: Second, protectedTunnel: true);
+        var window = new MainWindow(path, device.Client);
+        T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+        void Layout() { Avalonia.Threading.Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); }
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        window.Show();
+        try
+        {
+            Find<TextBox>("Address").Text = Address.ToString();
+            Find<TextBox>("Password").Text = "example";
+            Find<Button>("ConnectButton").Press();
+            while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, timeout.Token);
+            Find<Button>("ResolverPageButton").Press();
+            while (!Find<Button>("DnsRefresh").IsEnabled) await Task.Delay(10, timeout.Token);
+            Layout();
+            var page = Find<ScrollViewer>("ResolverPage");
+            var card = Assert.IsType<Border>(page.Content);
+            var status = Find<StackPanel>("DnsStatusBlock");
+            var servers = Find<Border>("DnsServersPanel");
+            var advanced = Find<Expander>("DnsAdvanced");
+            var manual = Find<Expander>("ResolverManual");
+            Assert.True(servers.IsEffectivelyVisible);
+            Assert.Contains("192.0.2.8", Find<TextBlock>("DnsServers").Text);
+            Assert.Contains("192.0.2.9", Find<TextBlock>("DnsServers").Text);
+            Assert.True(status.Bounds.Right < servers.Bounds.Left);
+            Assert.Equal(page.Viewport.Width, card.Bounds.Width);
+            Assert.True(card.Bounds.Height < page.Viewport.Height);
+            Assert.False(Find<TextBlock>("ResolverDetails").IsVisible);
+            Assert.True(advanced.IsVisible && manual.IsVisible);
+            Assert.Equal(advanced.Bounds.Width, manual.Bounds.Width);
+            await CaptureDnsAsync(window, $"dns-{language}");
+
+            window.Width = window.MinWidth;
+            Layout();
+            Assert.True(status.Bounds.Bottom < servers.Bounds.Top);
+            Assert.Equal(status.Bounds.Width, servers.Bounds.Width);
+            Assert.Equal(page.Viewport.Width, card.Bounds.Width);
+            await CaptureDnsAsync(window, $"dns-narrow-{language}");
+            var collapsedHeight = card.Bounds.Height;
+            advanced.IsExpanded = manual.IsExpanded = true;
+            Layout();
+            Assert.True(card.Bounds.Height > collapsedHeight);
+            Assert.True(page.Extent.Height > page.Viewport.Height);
+            Assert.Equal(page.Viewport.Width, card.Bounds.Width);
+            page.ScrollToEnd();
+            Layout();
+            Assert.True(page.Offset.Y > 0);
+            var test = Find<Button>("ResolverTest");
+            var corner = test.TranslatePoint(new Point(test.Bounds.Width, test.Bounds.Height), page)!.Value;
+            Assert.InRange(corner.Y, test.Bounds.Height, page.Viewport.Height);
+            Assert.InRange(corner.X, test.Bounds.Width, page.Viewport.Width);
+            await CaptureDnsAsync(window, $"dns-expanded-{language}");
+
+            window.Width = 1500;
+            Layout();
+            Assert.True(status.Bounds.Right < servers.Bounds.Left);
+            Assert.Equal(1120, card.Bounds.Width);
+            page.ScrollToHome();
+            Layout();
+            await CaptureDnsAsync(window, $"dns-wide-{language}");
+            Assert.Empty(device.Commands);
+        }
+        finally { window.Close(); folder.Delete(true); }
+    }
+
     [AvaloniaTheory]
     [InlineData("")]
     [InlineData("unsupported")]
@@ -922,6 +1004,11 @@ public class ResolverPlanTests
             var preview = window.FindControl<TextBlock>("DnsPreview")!.Text!;
             Assert.Contains("PPPoE0", preview);
             Assert.Equal(!mixed, preview.Contains(fallback.Url!.AbsoluteUri));
+            window.UpdateLayout();
+            Assert.Equal(mixed, window.FindControl<Border>("DnsServersPanel")!.IsVisible);
+            if (!mixed)
+                Assert.Equal(window.FindControl<Grid>("DnsFacts")!.Bounds.Width, window.FindControl<StackPanel>("DnsStatusBlock")!.Bounds.Width);
+            await CaptureDnsAsync(window, mixed ? "dns-mixed" : "dns-unprotected");
             Click("DnsEnable");
             Click("DnsEnable");
             while (!device.Commands.Contains(Save) || !window.FindControl<ScrollViewer>("ResolverPage")!.IsVisible ||

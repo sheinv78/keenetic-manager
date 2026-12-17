@@ -188,6 +188,12 @@ public class DomainZoneTests
             Assert.Contains("ISP", window.FindControl<TextBlock>("ZoneIntro")!.Text);
             Assert.False(window.FindControl<StackPanel>("ZoneForm")!.IsVisible);
             Assert.False(window.FindControl<Button>("ZoneStage")!.IsEnabled);
+            window.UpdateLayout();
+            var page = window.FindControl<ScrollViewer>("ZonesPage")!;
+            var card = Assert.IsType<Border>(page.Content);
+            Assert.Equal(page.Viewport.Width, card.Bounds.Width);
+            Assert.True(card.Bounds.Height < page.Viewport.Height);
+            DocumentationTests.CaptureWindow(window, "zones-provider");
             Assert.Empty(device.Commands);
         }
         finally { window.Close(); File.Delete(path); }

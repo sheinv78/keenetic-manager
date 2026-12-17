@@ -25,6 +25,7 @@ public partial class MainWindow
     private void InitializeResolver()
     {
         ResolverPageButton.Click += (_, _) => ShowPage("resolver");
+        DnsFacts.SizeChanged += (_, _) => ArrangeDnsFacts();
         DnsProbe.Click += async (_, _) => await ProbeRouterDnsAsync();
         ResolverProbe.Click += async (_, _) => await ProbeRouterDnsAsync();
         DnsRefresh.Click += async (_, _) => await RefreshDnsAsync();
@@ -126,6 +127,17 @@ public partial class MainWindow
         DnsRollback.IsVisible = message == "ResolverRestored";
         DnsRollback.Text = DnsRollback.IsVisible ? DnsRollbackMessage() : "";
         ResolverDetails.Text = message == null || DnsRollback.IsVisible ? "" : T(message);
+        ResolverDetails.IsVisible = !string.IsNullOrEmpty(ResolverDetails.Text);
+    }
+
+    private void ArrangeDnsFacts()
+    {
+        bool stacked = DnsFacts.Bounds.Width < 660;
+        Grid.SetColumnSpan(DnsStatusBlock, stacked || !DnsServersPanel.IsVisible ? 2 : 1);
+        Grid.SetColumn(DnsServersPanel, stacked ? 0 : 1);
+        Grid.SetColumnSpan(DnsServersPanel, stacked ? 2 : 1);
+        Grid.SetRow(DnsServersPanel, stacked ? 1 : 0);
+        DnsServersPanel.Margin = stacked ? new(0, 12, 0, 0) : default;
     }
 
     private void RenderDnsOverview()
@@ -151,11 +163,21 @@ public partial class MainWindow
         };
         DnsRecommendation.IsVisible = status?.CanSwitch == true;
         DnsEnable.IsEnabled = DnsRecommendation.IsVisible && DnsRefresh.IsEnabled && CanPlanDns;
-        DnsSummary.Text = dnsInspection != null ? "" : T(dnsReadIssue ?? "DnsUnavailable");
-        if (status == null) return;
-        var summary = status.Servers.ToList();
-        summary.Add(string.Format(culture, T("DnsPlainCount"), status.PlainCount) + "\n" +
-            T(status.Intercept ? "DnsInterceptOn" : "DnsInterceptOff"));
+        DnsServersHeading.Text = T("DnsServers");
+        DnsServers.Text = status == null ? "" : string.Join("\n", status.Servers);
+        DnsServersPanel.IsVisible = !string.IsNullOrEmpty(DnsServers.Text);
+        ArrangeDnsFacts();
+        DnsSummary.IsVisible = status != null || dnsInspection == null;
+        if (status == null)
+        {
+            DnsSummary.Text = dnsInspection != null ? "" : T(dnsReadIssue ?? "DnsUnavailable");
+            return;
+        }
+        var summary = new List<string>
+        {
+            string.Format(culture, T("DnsPlainCount"), status.PlainCount),
+            T(status.Intercept ? "DnsInterceptOn" : "DnsInterceptOff")
+        };
         if (!status.MatchesSnapshot) summary.Add(T("DnsStale"));
         else if (status.StrictSettingsComplete) summary.Add(T("DnsComplete"));
         else if (!status.CanSwitch) summary.Add(T("DnsUnavailable"));

@@ -731,6 +731,7 @@
   <data name="DnsUnknown"><value>Режим DNS не определён</value></data>
   <data name="DnsComplete"><value>Дополнительных изменений не требуется.</value></data>
   <data name="DnsStrict"><value>Строгий режим</value></data>
+  <data name="DnsServers"><value>Защищённые DNS-серверы</value></data>
   <data name="DnsMixed"><value>Смешанный режим</value></data>
   <data name="DnsUnprotected"><value>Без защиты</value></data>
   <data name="DnsUnavailable"><value>Не удалось подтвердить безопасный переход. Проверьте настройки DNS и обновите данные.</value></data>

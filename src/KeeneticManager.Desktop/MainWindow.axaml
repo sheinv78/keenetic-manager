@@ -6,6 +6,17 @@
         Icon="{OnPlatform /Assets/keenetic-manager.png, Windows=/Assets/keenetic-manager.ico}"
         Title="Keenetic Manager" Width="1100" Height="700" MinWidth="720" MinHeight="440"
         Background="#F1F5F4" RequestedThemeVariant="Light">
+  <Window.Styles>
+    <Style Selector="Border.settingsCard">
+      <Setter Property="Background" Value="White"/>
+      <Setter Property="BorderBrush" Value="#CFDBD9"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="10"/>
+      <Setter Property="Padding" Value="20"/>
+      <Setter Property="MaxWidth" Value="1120"/>
+      <Setter Property="VerticalAlignment" Value="Top"/>
+    </Style>
+  </Window.Styles>
   <Grid ColumnDefinitions="210,*">
     <ThemeVariantScope RequestedThemeVariant="Dark">
     <Border Background="#153539" Padding="18,26">
@@ -524,17 +535,27 @@
         </StackPanel>
       </ScrollViewer>
       <ScrollViewer Grid.Row="1" Name="ResolverPage" IsVisible="False" HorizontalScrollBarVisibility="Disabled">
-        <Border Background="White" BorderBrush="#CFDBD9" BorderThickness="1" CornerRadius="10" Padding="24" MaxWidth="700" HorizontalAlignment="Left">
-          <StackPanel Spacing="10">
-            <StackPanel Name="DnsOverview" Spacing="10">
+        <Border Classes="settingsCard">
+          <StackPanel Spacing="12">
+            <StackPanel Name="DnsOverview" Spacing="14">
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                 <TextBlock Name="DnsHeading" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
                 <Button Grid.Column="1" Name="DnsRefresh"/>
               </Grid>
-              <TextBlock Name="DnsSummary" TextWrapping="Wrap"/>
-              <TextBlock Name="DnsRollback" TextWrapping="Wrap" Foreground="#92400E" IsVisible="False"
-                         AutomationProperties.LiveSetting="Polite"/>
-              <Button Name="DnsProbe"/>
+              <Grid Name="DnsFacts" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="16">
+                <StackPanel Name="DnsStatusBlock" Spacing="12">
+                  <TextBlock Name="DnsSummary" TextWrapping="Wrap" LineHeight="22"/>
+                  <TextBlock Name="DnsRollback" TextWrapping="Wrap" Foreground="#92400E" IsVisible="False"
+                             AutomationProperties.LiveSetting="Polite"/>
+                  <Button Name="DnsProbe"/>
+                </StackPanel>
+                <Border Name="DnsServersPanel" Grid.Column="1" Background="#EDF5F3" CornerRadius="8" Padding="16,12" VerticalAlignment="Top">
+                  <StackPanel Spacing="6">
+                    <TextBlock Name="DnsServersHeading" Foreground="#153539" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                    <TextBlock Name="DnsServers" TextWrapping="Wrap" LineHeight="22"/>
+                  </StackPanel>
+                </Border>
+              </Grid>
               <TextBlock Name="DnsProbeResult" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
               <Border Name="DnsRecommendation" Background="#F0F6F5" CornerRadius="8" Padding="16">
                 <StackPanel Spacing="8">
@@ -593,7 +614,7 @@
         </Border>
       </ScrollViewer>
       <ScrollViewer Grid.Row="1" Name="ZonesPage" IsVisible="False" HorizontalScrollBarVisibility="Disabled">
-        <Border Background="White" BorderBrush="#CFDBD9" BorderThickness="1" CornerRadius="10" Padding="24" MaxWidth="700" HorizontalAlignment="Left">
+        <Border Classes="settingsCard">
           <StackPanel Spacing="10">
             <TextBlock Name="ZoneIntro" TextWrapping="Wrap" Foreground="#52666B"/>
             <Button Name="ZoneRefresh" IsVisible="False"/>
