@@ -38,7 +38,7 @@ In this example, one of three equally sized networks uses the tunnel. The other 
 
 ### 3. Review the plan before applying it
 
-Choose **Via tunnel** to send all three networks through Amsterdam. In **Change plan**, expand **View changes**. Two new routes will change the exit for 16 addresses. The existing rule for `192.0.2.80/29` stays in place.
+Choose **Via tunnel** to send all three networks through Amsterdam. **Change plan** immediately shows the commands to add two routes for 16 addresses. The existing rule for `192.0.2.80/29` stays in place.
 
 ![Change plan with two commands to add routes for Google through Wireguard0](assets/plan-en.png)
 
@@ -164,7 +164,7 @@ Choose **Via tunnel** or **Direct**. Direct uses the provider connection even wh
 
 Choose **Add another service** to adjust several services in one plan. The app rebuilds the plan from the saved snapshot, combines compatible networks and preserves each service’s ranges. If two services require different exits for a shared range, the app shows the network and both assignments and leaves your previous plan intact.
 
-Review the number of IPv4 addresses that would change exit and the other RockBlack profiles sharing them. The app compares the active IPv4 table with the proposed routes. Expand **View changes** to see the commands. The app writes to the router only after you confirm.
+Review the number of IPv4 addresses that would change exit and the other RockBlack profiles sharing them. The app compares the active IPv4 table with the proposed routes. The commands appear directly below the plan description. The app writes to the router only after you confirm.
 
 Find route comments under **Routes → Configured → All routes**. A plain comment such as `!ChatGPT` does not create a service profile. The app checks coverage against the catalog networks.
 

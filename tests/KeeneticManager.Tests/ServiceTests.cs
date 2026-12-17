@@ -244,7 +244,9 @@ public class ServiceTests
             Assert.True(window.FindControl<Grid>("PlanPage")!.IsVisible);
             var plans = window.FindControl<ListBox>("PlanList")!;
             var preview = Assert.Single(plans.Items.Cast<PlanRow>());
-            Assert.True(preview.HasDetails);
+            window.UpdateLayout();
+            Assert.Contains(plans.GetVisualDescendants().OfType<TextBlock>(),
+                text => text.IsEffectivelyVisible && text.Text == preview.Commands);
             Assert.Contains("Google → Wireguard0", preview.Description);
             Assert.Equal(2, preview.Commands.Split("Wireguard0 !KM:Google").Length - 1);
         }
@@ -684,7 +686,9 @@ public class ServiceTests
             while (plans.ItemCount == 0) await Task.Delay(10, timeout.Token);
             var row = Assert.Single(plans.Items.Cast<PlanRow>());
             Assert.Contains("Work → PPPoE0", row.Description);
-            Assert.Equal("Что изменится", row.DetailsLabel);
+            window.UpdateLayout();
+            Assert.Contains(plans.GetVisualDescendants().OfType<TextBlock>(),
+                text => text.IsEffectivelyVisible && text.Text == row.Commands);
             Assert.Empty(device.Commands);
             Click("ApplyPlanButton");
             while (plans.ItemCount > 0) await Task.Delay(10, timeout.Token);

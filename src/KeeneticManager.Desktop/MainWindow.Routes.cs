@@ -12,12 +12,7 @@ public sealed record RouteGroupHeading(string Title, IReadOnlyList<SelectableRou
 {
     public bool CanSelect => Choices.Count > 0;
 }
-public sealed record PlanRow(int Line, string Description, string Commands, string UndoLabel, bool IsDuplicatePreview = false,
-    string? DetailsLabel = null)
-{
-    public bool HasDetails => DetailsLabel != null;
-    public bool ShowCommands => !HasDetails;
-}
+public sealed record PlanRow(int Line, string Description, string Commands, string UndoLabel, bool IsDuplicatePreview = false);
 
 public partial class MainWindow
 {
@@ -381,7 +376,7 @@ public partial class MainWindow
             lines.AddRange(ServiceOwnership.Read(result).Select(part =>
                 $"    {ServiceProfile.DisplayLabel(part.Owner)} · {part.Network}"));
         }
-        return new PlanRow(0, title, string.Join('\n', lines), T("Undo"), DetailsLabel: T("ServicePlanDetails"));
+        return new PlanRow(0, title, string.Join('\n', lines), T("Undo"));
     }
 
     private PlanRow FormatCleanupRow(CleanupItem item)

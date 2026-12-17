@@ -112,12 +112,9 @@ public class DocumentationTests
             Assert.Contains("ip route 198.51.100.0/29 Wireguard0 !KM:Google", row.Commands);
             Assert.Contains("ip route 203.0.113.0/29 Wireguard0 !KM:Google", row.Commands);
             window.Height = 640;
-            var details = plan.GetVisualDescendants().OfType<Expander>().Single();
-            details.ContentTransition = null;
-            details.IsExpanded = true;
-            await WaitFor(() => details.GetVisualDescendants().OfType<TextBlock>()
-                .Any(text => text.IsVisible && text.Text == row.Commands && text.Bounds.Height > 0));
-            if (CaptureEnabled) await Task.Delay(400, timeout.Token);
+            await WaitFor(() => window.Bounds.Height == 640 && plan.GetVisualDescendants().OfType<TextBlock>()
+                .Any(text => text.IsEffectivelyVisible && text.Text == row.Commands && text.Bounds.Height > 0));
+            Assert.Empty(plan.GetVisualDescendants().OfType<Expander>());
             Capture("plan");
         }
         finally

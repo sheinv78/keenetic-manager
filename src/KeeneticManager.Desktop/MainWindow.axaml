@@ -1122,14 +1122,11 @@
         <TextBox Grid.Row="1" Name="JournalCommands" IsVisible="False" IsReadOnly="True" AcceptsReturn="True"
                  FontFamily="monospace" TextWrapping="Wrap" ScrollViewer.VerticalScrollBarVisibility="Auto"/>
         <ListBox Grid.Row="1" Name="PlanList"><ListBox.ItemTemplate><DataTemplate>
-          <StackPanel Margin="4" Spacing="4">
-            <TextBlock Text="{Binding Description}" FontWeight="SemiBold" TextWrapping="Wrap"/>
-            <TextBlock Text="{Binding Commands}" IsVisible="{Binding ShowCommands}" FontFamily="monospace" TextWrapping="Wrap"/>
-            <Expander Header="{Binding DetailsLabel}" IsVisible="{Binding HasDetails}" HorizontalAlignment="Stretch">
-              <TextBlock Text="{Binding Commands}" FontFamily="monospace" TextWrapping="Wrap"/>
-            </Expander>
-            <Button Content="{Binding UndoLabel}" Click="UndoPlanRow"/>
-          </StackPanel>
+          <Grid Margin="4" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" RowSpacing="6" ColumnSpacing="12">
+            <TextBlock Text="{Binding Description}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"/>
+            <Button Grid.Column="1" Content="{Binding UndoLabel}" Click="UndoPlanRow" VerticalAlignment="Top"/>
+            <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding Commands}" FontFamily="monospace" TextWrapping="Wrap"/>
+          </Grid>
         </DataTemplate></ListBox.ItemTemplate></ListBox>
         <TextBlock Grid.Row="2" Name="PlanSummary" Margin="0,10" TextWrapping="Wrap"/>
         <WrapPanel Grid.Row="3">

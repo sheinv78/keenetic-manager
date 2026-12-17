@@ -236,7 +236,26 @@ public class AdjacentRouteTests
             Assert.Equal($"{expected} · {saved + 1} → 1", title.Text);
             Assert.True(title.Bounds.Width <= Find<ScrollViewer>("OptimizationView").Viewport.Width);
             Find<Button>("StageOptimization").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Assert.Equal(title.Text, Assert.IsType<PlanRow>(Assert.Single(Find<ItemsControl>("PlanList").Items)).Description);
+            var plan = Find<ListBox>("PlanList");
+            var row = Assert.Single(plan.Items.Cast<PlanRow>());
+            Assert.Equal(title.Text, row.Description);
+            window.UpdateLayout();
+            Assert.Empty(plan.GetVisualDescendants().OfType<Expander>());
+            var commands = Assert.Single(plan.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == row.Commands);
+            Assert.True(commands.IsEffectivelyVisible && commands.Bounds.Height > 0);
+            if (saved == 153)
+            {
+                var scroll = plan.GetVisualDescendants().OfType<ScrollViewer>().First();
+                var undo = Assert.Single(plan.GetVisualDescendants().OfType<Button>(), b => Equals(b.Content, row.UndoLabel));
+                Assert.True(undo.Bounds.Bottom <= commands.Bounds.Top);
+                Assert.Equal(0, scroll.Offset.Y);
+                Assert.True(scroll.Extent.Height > scroll.Viewport.Height);
+                DocumentationTests.CaptureWindow(window, "optimization-plan-ru");
+                scroll.ScrollToEnd();
+                window.UpdateLayout();
+                Assert.True(scroll.Offset.Y > 0);
+                Assert.True(Find<Button>("ApplyPlanButton").IsEffectivelyVisible);
+            }
             Assert.Empty(device.Commands);
         }
         finally
