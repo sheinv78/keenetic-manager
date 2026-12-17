@@ -321,9 +321,11 @@ You can cancel before applying the plan without changing the router. If import s
 
 The app checks both configurations again before applying the plan. Unrelated changes block the operation. After cancellation the app verifies that the original settings are back.
 
-After saving, the app reads back the configuration. Once there are at least two tunnels you can transfer routes. The new tunnel appears in the **To** field. Enable it here before testing connectivity.
+After saving, the app reads back the configuration. The **Transfer routes** card appears once there are at least two tunnels. The new tunnel appears in the **To** field. Enable it on the tunnel management card before testing connectivity.
 
-Select the source tunnel under **From**. With two tunnels the app fills in the only possible destination. With three or more, choose one of the remaining tunnels under **To**. By default, the plan includes static IPv4 routes assigned to services. Select **Include manual routes on the current tunnel** to include manually configured routes through that interface. The default route keeps its existing destination. Select a service name to open its settings.
+Choose the tunnel that currently carries the routes under **From** and their destination under **To**. Both lists contain all tunnels. With two tunnels, the app fills in both fields. To reverse the direction, use the arrows between the lists or select the tunnel shown in the other field.
+
+By default, the plan includes static IPv4 routes assigned to services. Select **Include manual routes on the current tunnel** to include manually configured routes through that interface. Check the **Selected for transfer** count. Changing either tunnel clears the checkbox. The default route keeps its existing destination. Select a service name to open its settings.
 
 The suggested ping target is Google’s 8.8.8.8. A check requires your action and a route through the new tunnel. ICMP may be blocked. You can enter another IPv4 address reachable through the new tunnel that answers ping, such as the remote peer's tunnel address. The most specific active route to that host must use the new interface. Choose **Test tunnel and prepare plan**. The router sends a ping through the selected interface. The app checks that the destination peer's AllowedIPs cover the networks to be moved and shows the commands. It repeats the connectivity check after approval, immediately before writing. If this preflight probe fails, you can retry the plan.
 

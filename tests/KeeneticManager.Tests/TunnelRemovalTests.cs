@@ -162,10 +162,12 @@ public class TunnelRemovalTests
                 var source = Find<ComboBox>("VpnFrom");
                 var target = Find<ComboBox>("VpnTo");
                 source.SelectedIndex = 0;
-                Assert.Equal(count - 1, target.ItemCount);
-                Assert.DoesNotContain(source.SelectedItem, target.Items);
+                Assert.Equal(count, target.ItemCount);
                 Assert.Null(target.SelectedItem);
                 target.SelectedIndex = target.ItemCount - 1;
+                Click("VpnSwap");
+                Assert.Equal(0, target.SelectedIndex);
+                Assert.Equal(count - 1, source.SelectedIndex);
                 Assert.NotSame(target.SelectedItem, managed.SelectedItem);
                 Assert.Equal("Amsterdam (Wireguard1)", Assert.IsType<WireGuardTunnel>(managed.SelectedItem).ChoiceLabel);
                 Layout();

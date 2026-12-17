@@ -357,7 +357,7 @@ public class WireGuardImportTests
             while (Find<Grid>("PlanPage").IsVisible) await Task.Delay(10, timeout.Token);
             Assert.Equal(["interface Wireguard0 description \"Юг 1\"", "system configuration save"], router.Commands);
             Assert.Equal("Юг 1", Assert.IsType<WireGuardTunnel>(managed.SelectedItem).ChoiceLabel);
-            Assert.Equal("Юг 1", Find<TextBlock>("VpnOnlyTarget").Text);
+            Assert.Equal("Юг 1", Assert.IsType<WireGuardTunnel>(Find<ComboBox>("VpnTo").SelectedItem).ChoiceLabel);
             Assert.Equal("Wireguard1", Assert.IsType<WireGuardTunnel>(Find<ComboBox>("VpnFrom").SelectedItem).Name);
             Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
@@ -693,7 +693,7 @@ public class WireGuardImportTests
             Click("ApplyPlanButton");
             while (window.FindControl<Grid>("PlanPage")!.IsVisible) await Task.Delay(10, timeout.Token);
             Assert.True(window.FindControl<StackPanel>("VpnTransfer")!.IsVisible);
-            Assert.Equal("Лондон 2", window.FindControl<TextBlock>("VpnOnlyTarget")!.Text);
+            Assert.Equal("Лондон 2", Assert.IsType<WireGuardTunnel>(window.FindControl<ComboBox>("VpnTo")!.SelectedItem).ChoiceLabel);
             Assert.Equal("Wireguard0", Assert.IsType<WireGuardTunnel>(window.FindControl<ComboBox>("VpnFrom")!.SelectedItem).Name);
             Assert.Equal("Wireguard1", Assert.IsType<WireGuardTunnel>(window.FindControl<ComboBox>("VpnTo")!.SelectedItem).Name);
         }

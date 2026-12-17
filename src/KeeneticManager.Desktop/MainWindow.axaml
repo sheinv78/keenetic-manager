@@ -691,15 +691,18 @@
                   IsVisible="{Binding IsVisible, ElementName=VpnTransfer}">
             <StackPanel Name="VpnTransfer" Spacing="9" IsVisible="False">
               <TextBlock Name="VpnTransferTitle" Classes="vpnTitle"/>
-              <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="16" RowSpacing="6">
+              <Grid ColumnDefinitions="*,Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="6">
                 <TextBlock Name="VpnFromLabel" Foreground="#425E61"/>
                 <ComboBox Name="VpnFrom" Grid.Row="1" HorizontalAlignment="Stretch"/>
-                <TextBlock Name="VpnToLabel" Grid.Column="1" Foreground="#425E61"/>
-                <ComboBox Name="VpnTo" Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch"/>
-                <TextBlock Name="VpnOnlyTarget" Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" TextWrapping="Wrap" IsVisible="False"/>
+                <Button Name="VpnSwap" Grid.Row="1" Grid.Column="1" Width="36" Height="32" Padding="0"
+                        HorizontalContentAlignment="Center" VerticalContentAlignment="Center">
+                  <PathIcon Width="18" Height="16" Data="M1,4 H14 V0 L20,5 L14,10 V6 H1 Z M19,12 H6 V8 L0,13 L6,18 V14 H19 Z"/>
+                </Button>
+                <TextBlock Name="VpnToLabel" Grid.Column="2" Foreground="#425E61"/>
+                <ComboBox Name="VpnTo" Grid.Row="1" Grid.Column="2" HorizontalAlignment="Stretch"/>
               </Grid>
               <CheckBox Name="VpnManual"/>
-              <TextBlock Name="VpnCounts" TextWrapping="Wrap"/>
+              <TextBlock Name="VpnCounts" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
               <ItemsControl Name="VpnServices">
                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate><DataTemplate>

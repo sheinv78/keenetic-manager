@@ -220,9 +220,10 @@
   <data name="VpnFrom"><value>From</value></data>
   <data name="VpnTo"><value>To</value></data>
   <data name="VpnManual"><value>Include manual routes on the current tunnel</value></data>
-  <data name="VpnHost"><value>Address to ping through the new tunnel. Defaults to Google (8.8.8.8).</value></data>
+  <data name="VpnSwap"><value>Swap tunnels</value></data>
+  <data name="VpnHost"><value>Address to ping through “{0}”</value></data>
   <data name="VpnStage"><value>Test tunnel and prepare plan</value></data>
-  <data name="VpnCounts"><value>Service routes: {0}. Manual routes: {1}.</value></data>
+  <data name="VpnCounts"><value>Service routes — {0}. Manual routes — {1}. Selected for transfer — {2}.</value></data>
   <data name="VpnOffline"><value>Connect to a router to manage WireGuard tunnels.</value></data>
   <data name="VpnMissing"><value>No WireGuard tunnels yet</value></data>
   <data name="VpnProbing"><value>The router is probing the address with the selected source interface…</value></data>

@@ -219,10 +219,11 @@
   <data name="VpnChoose"><value>Выберите туннель</value></data>
   <data name="VpnFrom"><value>Откуда</value></data>
   <data name="VpnTo"><value>Куда</value></data>
-  <data name="VpnManual"><value>Включить также ручные маршруты старого туннеля</value></data>
-  <data name="VpnHost"><value>Адрес для ping через новый туннель. По умолчанию Google (8.8.8.8).</value></data>
+  <data name="VpnSwap"><value>Поменять туннели местами</value></data>
+  <data name="VpnManual"><value>Включить также ручные маршруты исходного туннеля</value></data>
+  <data name="VpnHost"><value>Адрес для проверки связи через «{0}» (ping)</value></data>
   <data name="VpnStage"><value>Проверить туннель и подготовить план</value></data>
-  <data name="VpnCounts"><value>Маршруты сервисов: {0}. Ручные маршруты: {1}.</value></data>
+  <data name="VpnCounts"><value>Маршруты сервисов — {0}. Ручные — {1}. К переносу — {2}.</value></data>
   <data name="VpnOffline"><value>Подключитесь к роутеру, чтобы управлять туннелями WireGuard.</value></data>
   <data name="VpnMissing"><value>Туннелей WireGuard пока нет</value></data>
   <data name="VpnProbing"><value>Роутер проверяет контрольный адрес через выбранный интерфейс…</value></data>
