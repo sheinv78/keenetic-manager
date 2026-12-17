@@ -247,7 +247,10 @@
   <data name="WgReadFailed"><value>Could not read the file as UTF-8 text.</value></data>
   <data name="WgTooLarge"><value>The file exceeds 256 KiB.</value></data>
   <data name="WgIncomplete"><value>Check the required PrivateKey, Address, PublicKey, Endpoint and AllowedIPs fields.</value></data>
-  <data name="WgInvalidLine"><value>Line {0} contains an unsupported field, duplicate or invalid value.</value></data>
+  <data name="WgInvalidLine"><value>Line {0} must use “Name = value” in [Interface] or [Peer]. Only one peer is supported.</value></data>
+  <data name="WgUnsupportedField"><value>Line {0}. This field is not supported in the current section.</value></data>
+  <data name="WgDuplicateField"><value>Line {0} repeats a field that was already set.</value></data>
+  <data name="WgInvalidValue"><value>Line {0}. Check the field value.</value></data>
   <data name="WgCreate"><value>Create WireGuard interface</value></data>
   <data name="WgDown"><value>Disable during configuration</value></data>
   <data name="WgSecurity"><value>Set public security level</value></data>

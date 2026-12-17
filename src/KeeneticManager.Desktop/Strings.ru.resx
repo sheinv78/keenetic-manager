@@ -247,7 +247,10 @@
   <data name="WgReadFailed"><value>Не удалось прочитать файл как текст UTF-8.</value></data>
   <data name="WgTooLarge"><value>Размер файла превышает 256 КиБ.</value></data>
   <data name="WgIncomplete"><value>Проверьте обязательные поля PrivateKey, Address, PublicKey, Endpoint и AllowedIPs.</value></data>
-  <data name="WgInvalidLine"><value>Строка {0} содержит неподдерживаемый параметр, повтор или некорректное значение.</value></data>
+  <data name="WgInvalidLine"><value>Строка {0}. Ожидается параметр вида «Имя = значение» в разделе [Interface] или [Peer]. Поддерживается один пир.</value></data>
+  <data name="WgUnsupportedField"><value>Строка {0}. Импорт этого параметра в текущем разделе не поддерживается.</value></data>
+  <data name="WgDuplicateField"><value>Строка {0} повторяет уже заданный параметр.</value></data>
+  <data name="WgInvalidValue"><value>Строка {0}. Проверьте значение параметра.</value></data>
   <data name="WgCreate"><value>Создать интерфейс WireGuard</value></data>
   <data name="WgDown"><value>Отключить на время настройки</value></data>
   <data name="WgSecurity"><value>Назначить внешний уровень доступа</value></data>

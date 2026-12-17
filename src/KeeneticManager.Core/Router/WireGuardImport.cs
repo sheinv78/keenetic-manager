@@ -5,9 +5,14 @@ using System.Net.Sockets;
 
 namespace KeeneticManager.Core.Router;
 
-public sealed class WireGuardFileException(int line) : FormatException("Invalid or unsupported WireGuard client profile.")
+public enum WireGuardFileError { Incomplete, InvalidLine, UnsupportedField, DuplicateField, InvalidValue, TooLarge }
+
+public sealed class WireGuardFileException(int line, WireGuardFileError kind, string? field = null)
+    : FormatException("Invalid or unsupported WireGuard client profile.")
 {
     public int Line { get; } = line;
+    public WireGuardFileError Kind { get; } = kind;
+    public string? Field { get; } = field;
 }
 
 public sealed class WireGuardImport
@@ -25,15 +30,16 @@ public sealed class WireGuardImport
     public bool Enable { get; }
     public string Address => fields["Address"];
     public string Endpoint => fields["Endpoint"];
-    public string? Dns => fields.GetValueOrDefault("DNS");
+    public string? Dns { get; private set; }
     public IReadOnlyList<string> AllowedNetworks { get; private set; } = [];
     internal string PeerKey => fields["PublicKey"];
     private WireGuardImport(string name, bool enable) { Name = name; Enable = enable; }
 
     internal static WireGuardImport Parse(string text, string name, bool enable)
     {
-        if (text.Length > MaxFileBytes) throw new WireGuardFileException(0);
+        if (text.Length > MaxFileBytes) throw new WireGuardFileException(0, WireGuardFileError.TooLarge);
         var profile = new WireGuardImport(name, enable);
+        var dnsServers = new List<string>();
         using var reader = new StringReader(text);
         int section = 0, number = 0;
         while (reader.ReadLine() is { } raw)
@@ -44,27 +50,46 @@ public sealed class WireGuardImport
             if (section == 0 && line.Equals("[Interface]", StringComparison.OrdinalIgnoreCase)) { section = 1; continue; }
             if (section == 1 && line.Equals("[Peer]", StringComparison.OrdinalIgnoreCase)) { section = 2; continue; }
             int equals = line.IndexOf('=');
-            if (equals <= 0) throw new WireGuardFileException(number);
+            if (equals <= 0) throw new WireGuardFileException(number, WireGuardFileError.InvalidLine);
             string key = line[..equals].Trim(), value = line[(equals + 1)..].Trim();
-            bool valid = (section, key.ToLowerInvariant()) switch
+            // У ключа Base64 без имени поля тоже есть знак «=». Не показываем такие строки в сообщениях.
+            if (key.Length > 24 || !char.IsAsciiLetter(key[0]) || !key.All(char.IsAsciiLetterOrDigit))
+                throw new WireGuardFileException(number, WireGuardFileError.InvalidLine);
+            var field = key.ToLowerInvariant();
+            if (section == 1 && field == "dns")
+            {
+                foreach (var server in value.Split(',', StringSplitOptions.TrimEntries))
+                {
+                    if (!IPAddress.TryParse(server, out var ip) || ip.ToString() != server)
+                        throw new WireGuardFileException(number, WireGuardFileError.InvalidValue, key);
+                    dnsServers.Add(server);
+                }
+                continue;
+            }
+            if (profile.fields.ContainsKey(key))
+                throw new WireGuardFileException(number, WireGuardFileError.DuplicateField, key);
+            if (field == "address" && !value.Contains('/')) value += "/32";
+            if (field == "persistentkeepalive" && value.Equals("off", StringComparison.OrdinalIgnoreCase)) value = "0";
+            bool valid = (section, field) switch
             {
                 (1, "privatekey") or (2, "publickey" or "presharedkey") => IsKey(value),
                 (1, "listenport") => Integer(value, 1, 65535),
                 (1, "mtu") => Integer(value, 576, 65535),
                 (1, "address") => TryCidr(value, out var address, out int prefix) && prefix > 0 &&
                     !IPAddress.IsLoopback(address) && address.GetAddressBytes()[0] is > 0 and < 224,
-                (1, "dns") => value.Split(',').All(s => IPAddress.TryParse(s.Trim(), out var ip) && ip.ToString() == s.Trim()),
                 (2, "persistentkeepalive") => value == "0" || Integer(value, 3, 3600),
                 (2, "endpoint") => IsEndpoint(value),
                 (2, "allowedips") => profile.ReadNetworks(value),
-                _ => false
+                _ => throw new WireGuardFileException(number, WireGuardFileError.UnsupportedField, key)
             };
-            if (!valid || !profile.fields.TryAdd(key, value)) throw new WireGuardFileException(number);
+            if (!valid) throw new WireGuardFileException(number, WireGuardFileError.InvalidValue, key);
+            profile.fields.Add(key, value);
         }
         if (!new[] { "PrivateKey", "Address", "PublicKey", "AllowedIPs", "Endpoint" }.All(profile.fields.ContainsKey))
-            throw new WireGuardFileException(0);
+            throw new WireGuardFileException(0, WireGuardFileError.Incomplete);
         if (profile.PeerKey == profile.fields["PrivateKey"] || profile.PeerKey == profile.fields.GetValueOrDefault("PresharedKey"))
-            throw new WireGuardFileException(0);
+            throw new WireGuardFileException(0, WireGuardFileError.Incomplete);
+        if (dnsServers.Count > 0) profile.Dns = string.Join(", ", dnsServers);
         return profile;
     }
 

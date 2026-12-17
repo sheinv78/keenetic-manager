@@ -179,8 +179,8 @@ public partial class MainWindow
         }
         catch (WireGuardFileException ex)
         {
-            vpnMessage = ex.Line == 0 ? "WgIncomplete" : "WgInvalidLine";
-            vpnDetail = ex.Line.ToString(culture);
+            vpnMessage = $"Wg{ex.Kind}";
+            vpnDetail = ex.Field == null ? ex.Line.ToString(culture) : $"{ex.Line} ({ex.Field})";
         }
         finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(buffer); RenderVpn(); }
     }

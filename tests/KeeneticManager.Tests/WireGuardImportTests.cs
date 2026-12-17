@@ -30,6 +30,43 @@ public class WireGuardImportTests
         PersistentKeepalive = 25
         """;
 
+    [Fact]
+    public void Repeated_dns_lines_are_combined_for_preview_only()
+    {
+        var draft = new RouteDraft(Router, Original);
+        var text = Profile.Replace("MTU = 1380", "Dns = 192.0.2.54, 192.0.2.55 # дополнительные серверы");
+        Assert.Null(draft.StageWireGuardFile(text, false));
+        Assert.Equal("192.0.2.53, 192.0.2.54, 192.0.2.55", draft.Import!.Dns);
+        Assert.DoesNotContain(draft.Import.Preview, step => step.Command.Contains("192.0.2."));
+    }
+
+    [Fact]
+    public void Bare_ipv4_address_and_disabled_keepalive_use_the_same_commands_as_explicit_defaults()
+    {
+        var draft = new RouteDraft(Router, Original);
+        var text = Profile.Replace("10.77.0.9/24", "10.77.0.9").Replace("PersistentKeepalive = 25", "PersistentKeepalive = off");
+        Assert.Null(draft.StageWireGuardFile(text, true));
+        Assert.Equal("10.77.0.9/32", draft.Import!.Address);
+        Assert.Contains(draft.Import.Preview, step => step.Command.EndsWith("ip address 10.77.0.9 255.255.255.255"));
+        Assert.DoesNotContain(draft.Import.Preview, step => step.Purpose == "WgKeepalive");
+        var conflict = new RouteDraft(Router, Original);
+        Assert.Equal("WgAddressConflict", conflict.StageWireGuardFile(text.Replace("10.77.0.9", "192.0.2.1"), true));
+    }
+
+    [Theory]
+    [InlineData("DNS = 192.0.2.54, ")]
+    [InlineData("DNS = 192.0.2.54; reboot")]
+    [InlineData("Address = 10.77.0.10")]
+    [InlineData("MTU = 0")]
+    public void Invalid_interface_field_keeps_its_line_number_and_leaves_the_plan_empty(string line)
+    {
+        var draft = new RouteDraft(Router, Original);
+        var error = Assert.Throws<WireGuardFileException>(() => draft.StageWireGuardFile(Profile.Replace("MTU = 1380", line), false));
+        Assert.Equal(5, error.Line);
+        Assert.Equal(line.Split(' ')[0], error.Field);
+        Assert.Null(draft.Import);
+    }
+
     [Theory]
     [InlineData("PreUp = echo test")]
     [InlineData("AllowedIPs = 192.0.2.1/32")]
@@ -96,6 +133,52 @@ public class WireGuardImportTests
         if (failure == "stale") Assert.Empty(router.Commands);
         if (failure == "collision") Assert.Equal("interface Wireguard1", Assert.Single(router.Commands));
         if (failure == "rejected") Assert.EndsWith("private-key •••", progress[^1]);
+    }
+
+    [AvaloniaFact]
+    public async Task Invalid_line_explains_the_reason_without_exposing_keys_or_staging_a_plan()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt");
+        var router = new ImportRouter();
+        var window = new MainWindow(path, address => new RouterClient(address, router));
+        window.Show();
+        try
+        {
+            void Click(string name) => window.FindControl<Button>(name)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            window.FindControl<TextBox>("Address")!.Text = Router.ToString();
+            window.FindControl<TextBox>("Password")!.Text = "example";
+            Click("ConnectButton");
+            while (!window.FindControl<Grid>("RoutesPage")!.IsVisible) await Task.Delay(10, timeout.Token);
+            Click("VpnPageButton");
+            var language = window.FindControl<ComboBox>("Language")!;
+            var status = window.FindControl<TextBlock>("VpnStatus")!;
+            async Task Reject(string line)
+            {
+                using var stream = new MemoryStream(Encoding.UTF8.GetBytes(Profile.Replace("MTU = 1380", line)));
+                await window.StageWireGuardStreamAsync(stream, false);
+                Assert.True(status.IsVisible);
+                Assert.Contains("5", status.Text);
+                Assert.DoesNotContain(Key(1), status.Text);
+                Assert.DoesNotContain(Key(3), status.Text);
+                Assert.True(window.FindControl<Button>("ImportWireGuard")!.IsEnabled);
+                Assert.Empty(router.Commands);
+            }
+
+            language.SelectedIndex = 2;
+            await Reject("PrivateKey = " + Key(3));
+            Assert.Contains("повтор", status.Text);
+            Assert.Contains("PrivateKey", status.Text);
+            language.SelectedIndex = 1;
+            Assert.Contains("PrivateKey", status.Text);
+            await Reject("MTU = " + Key(3));
+            Assert.Contains("MTU", status.Text);
+            await Reject("PreUp = " + Key(3));
+            Assert.Contains("PreUp", status.Text);
+            await Reject(Key(3));
+            Assert.DoesNotContain(Key(3).TrimEnd('='), status.Text);
+        }
+        finally { window.Close(); File.Delete(path); File.Delete(path + ".language"); }
     }
 
     [AvaloniaFact]
