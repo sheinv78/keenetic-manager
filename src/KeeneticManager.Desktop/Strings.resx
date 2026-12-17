@@ -214,6 +214,11 @@
   <data name="VpnRenamed"><value>The router saved the name “{0}”.</value></data>
   <data name="VpnIntro"><value>WireGuard tunnels</value></data>
   <data name="VpnSingle"><value>WireGuard tunnel</value></data>
+  <data name="VpnStartTransfer"><value>Transfer routes…</value></data>
+  <data name="VpnRouteCount"><value>Routes — {0:N0}</value></data>
+  <data name="VpnAddTunnel"><value>+ Add tunnel</value></data>
+  <data name="VpnBack"><value>Back to tunnels</value></data>
+  <data name="VpnTransferStep"><value>Step 1 of 2</value></data>
   <data name="VpnTransferTitle"><value>Transfer routes</value></data>
   <data name="VpnChoose"><value>Select a tunnel</value></data>
   <data name="VpnFrom"><value>From</value></data>
@@ -223,12 +228,12 @@
   <data name="VpnStage"><value>Prepare transfer plan</value></data>
   <data name="VpnCancelTransfer"><value>Cancel transfer</value></data>
   <data name="VpnStageProbe"><value>Test connection and prepare plan</value></data>
-  <data name="VpnTransferPlan"><value>Transfer routes · {0} → {1} · Total — {2}</value></data>
+  <data name="VpnTransferPlan"><value>Transfer routes · Step 2 of 2 · {0} → {1} · Total — {2}</value></data>
   <data name="VpnStatusUnknown"><value>The router did not report the connection status. Enter an address that responds to ping through the tunnel.</value></data>
   <data name="VpnDisconnected"><value>“{0}” is offline. Wait for the tunnel to connect and try again.</value></data>
   <data name="VpnStatusError"><value>Could not read the tunnel status from the router. Try again.</value></data>
   <data name="VpnEndpointConflict"><value>Network {0} includes the destination VPN server. The router did not confirm an independent path to it. The entire transfer is blocked.</value></data>
-  <data name="VpnEnableTarget"><value>Enable “{0}” on the tunnel management card first.</value></data>
+  <data name="VpnEnableTarget"><value>Go back to the tunnels and enable “{0}” before transferring routes to it.</value></data>
   <data name="VpnTemporaryLabel"><value>Route all traffic to this IP through the selected tunnel during each ping</value></data>
   <data name="VpnStageTemporary"><value>Prepare plan with a temporary route</value></data>
   <data name="VpnOfferTemporary"><value>The current path uses another interface or is ambiguous. Enable a temporary route for the ping or choose another address.</value></data>

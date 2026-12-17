@@ -82,14 +82,14 @@ public partial class MainWindow
         ServiceTunnel.ItemTemplate = ServiceProvider.ItemTemplate =
             TargetExit.ItemTemplate = ServiceExit.ItemTemplate = ZoneVpn.ItemTemplate = ZoneDirect.ItemTemplate =
             DnsProvider.ItemTemplate = new FuncDataTemplate<string>((name, _) => name == null ? null : InterfaceItem(name));
-        VpnManaged.ItemTemplate = VpnFrom.ItemTemplate = VpnTo.ItemTemplate =
+        VpnFrom.ItemTemplate = VpnTo.ItemTemplate =
             new FuncDataTemplate<WireGuardTunnel>((tunnel, _) =>
             {
                 if (tunnel == null) return null;
                 var name = InterfaceItem(tunnel.Name, tunnel.ChoiceLabel);
                 var dot = new Avalonia.Controls.Shapes.Ellipse
                 {
-                    Width = 9, Height = 9, Fill = TunnelStateBrush(tunnel.Enabled), Margin = new(0, 0, 8, 0)
+                    Width = 9, Height = 9, Fill = VpnTunnelCard.StateBrush(tunnel.Enabled), Margin = new(0, 0, 8, 0)
                 };
                 Grid.SetColumn(name, 1);
                 return new Grid { ColumnDefinitions = new("Auto,*"), Children = { dot, name } };
@@ -298,7 +298,8 @@ public partial class MainWindow
         if (applyCancellation == null && sender is Button { DataContext: PlanRow row })
         {
             bool returnToVpn = !row.IsDuplicatePreview && row.Line == 0 &&
-                (draft?.Import != null || draft?.DiscardImport != null || draft?.Removal != null);
+                (draft?.Import != null || draft?.DiscardImport != null || draft?.Removal != null ||
+                 draft?.TunnelState != null || draft?.Rename != null);
             comparisonLanguage = null;
             if (row.IsDuplicatePreview) duplicatePreviews.Remove(row.Line);
             else VisiblePlan?.Undo(row.Line);
@@ -586,20 +587,12 @@ public partial class MainWindow
             if (approved.Rename is { } rename)
             {
                 ShowPage("vpn");
-                VpnManaged.SelectedItem = newDraft.Tunnels.Single(t => t.Name == rename.Tunnel.Name);
                 vpnMessage = "VpnRenamed";
                 vpnDetail = rename.Title;
             }
             if (approved.Import is { } created)
             {
                 ShowPage("vpn");
-                VpnManaged.SelectedItem = newDraft.Tunnels.Single(t => t.Name == created.Name);
-                if (newDraft.Tunnels.Count >= 2)
-                {
-                    var imported = newDraft.Tunnels.Single(t => t.Name == created.Name);
-                    if (VpnFrom.SelectedItem == imported) VpnFrom.SelectedItem = newDraft.Tunnels.First(t => t != imported);
-                    VpnTo.SelectedItem = imported;
-                }
                 vpnMessage = created.Enable ? "WgCreated" : "WgCreatedDown";
                 vpnDetail = created.Label;
             }

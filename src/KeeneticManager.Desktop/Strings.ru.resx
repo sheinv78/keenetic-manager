@@ -214,6 +214,11 @@
   <data name="VpnRenamed"><value>На роутере сохранено название «{0}».</value></data>
   <data name="VpnIntro"><value>Туннели WireGuard</value></data>
   <data name="VpnSingle"><value>Туннель WireGuard</value></data>
+  <data name="VpnStartTransfer"><value>Перенести маршруты…</value></data>
+  <data name="VpnRouteCount"><value>Маршрутов — {0:N0}</value></data>
+  <data name="VpnAddTunnel"><value>+ Добавить туннель</value></data>
+  <data name="VpnBack"><value>Назад к туннелям</value></data>
+  <data name="VpnTransferStep"><value>Шаг 1 из 2</value></data>
   <data name="VpnTransferTitle"><value>Перенос маршрутов</value></data>
   <data name="VpnChoose"><value>Выберите туннель</value></data>
   <data name="VpnFrom"><value>Откуда</value></data>
@@ -223,12 +228,12 @@
   <data name="VpnStage"><value>Подготовить план переноса</value></data>
   <data name="VpnCancelTransfer"><value>Отменить перенос</value></data>
   <data name="VpnStageProbe"><value>Проверить связь и подготовить план</value></data>
-  <data name="VpnTransferPlan"><value>Перенос маршрутов · {0} → {1} · Всего — {2}</value></data>
+  <data name="VpnTransferPlan"><value>Перенос маршрутов · Шаг 2 из 2 · {0} → {1} · Всего — {2}</value></data>
   <data name="VpnStatusUnknown"><value>Роутер не сообщил статус связи. Для проверки укажите адрес, который отвечает на ping через туннель.</value></data>
   <data name="VpnDisconnected"><value>Нет связи через «{0}». Дождитесь подключения и повторите попытку.</value></data>
   <data name="VpnStatusError"><value>Не удалось получить состояние туннеля от роутера. Повторите попытку.</value></data>
   <data name="VpnEndpointConflict"><value>Сеть {0} включает адрес нового VPN-сервера. Роутер не подтвердил отдельный путь к серверу. Перенос целиком невозможен.</value></data>
-  <data name="VpnEnableTarget"><value>Сначала включите «{0}» в плитке управления туннелями.</value></data>
+  <data name="VpnEnableTarget"><value>Вернитесь к туннелям и включите «{0}», чтобы перенести на него маршруты.</value></data>
   <data name="VpnTemporaryLabel"><value>Временный маршрут для ping. На время проверки весь трафик к этому IP пойдёт через выбранный туннель.</value></data>
   <data name="VpnStageTemporary"><value>Подготовить план с временным маршрутом</value></data>
   <data name="VpnOfferTemporary"><value>Адрес сейчас доступен по другому или неоднозначному пути. Включите временный маршрут для ping или выберите другой адрес.</value></data>

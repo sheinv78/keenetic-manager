@@ -296,17 +296,17 @@ Tested on a simulator. Single-label support for `ru` needs device verification. 
 
 ## Move routes to another WireGuard tunnel
 
-In **VPN connections**, the top selector controls one tunnel. The **From** and **To** fields under **Transfer routes** do not change which tunnel you select for deletion.
+In **VPN connections**, each tunnel has its own card with its name, interface ID, state, Internet access settings and route count. The cards appear in two columns on wide screens and one column in narrow windows.
 
-To remove a saved tunnel, select it in the top list and choose **Delete…**. Move or remove its routes, check other references and disable the tunnel before deleting it. Verify the name and interface ID in the plan. **Keep tunnel** discards the plan. **Delete tunnel** removes the selected tunnel settings and keys and saves the configuration. Restoring them requires the original file or a backup.
+To remove a saved tunnel, move or remove its routes, check other references and disable it. Choose **Delete…** on its card. Verify the name and interface ID in the plan. **Keep tunnel** discards the plan. **Delete tunnel** removes the selected tunnel settings and keys and saves the configuration. Restoring them requires the original file or a backup.
 
-In **VPN connections**, the main list and the source and destination fields show tunnel names. When names match, the lists include interface IDs. Select an unnamed interface and choose **Set name**, or choose **Rename** for an existing name. Enter a name, select **Add to plan** and confirm. The app changes only the interface description on the router. The tunnel stays in its current state and retains its routes.
+Choose **Set name** on an unnamed tunnel’s card or **Rename** to change an existing name. Enter a name, select **Add to plan** and confirm. The app changes only the interface description on the router. The tunnel stays in its current state and retains its routes.
 
 Import uses the file name without the extension. For example, “London 2.conf” becomes “London 2”. Check the name in the plan before saving. The app omits the folder and replaces unsupported characters with spaces. If the file name contains no letters or digits, you can name the tunnel after import.
 
-Open **VPN connections** and select a WireGuard or AmneziaWG tunnel. **Enable tunnel** and **Disable tunnel** open a separate plan. Check the interface name and confirm. Disabling a tunnel may interrupt router access or redirect traffic. Static routes keep their assigned interfaces. The enabled state reflects the router configuration. Test peer connectivity separately. Switching is unavailable if the configured state is ambiguous.
+On a WireGuard or AmneziaWG card, **Enable tunnel** and **Disable tunnel** open a separate plan. Check the interface name and confirm. Disabling a tunnel may interrupt router access or redirect traffic. Static routes keep their assigned interfaces. The enabled state reflects the router configuration. Test peer connectivity separately. Switching is unavailable if the configured state is ambiguous.
 
-1. To activate the tunnel immediately, select the option to enable it after setup. By default, the new interface is created disabled.
+1. Select **+ Add tunnel**. The form is already open for the first tunnel. To activate the tunnel immediately, select the option to enable it after setup. By default, the new interface is created disabled.
 2. Choose **Add tunnel from file…** and select a client `.conf` with one IPv4 interface address and one peer. The importer supports IPv4 AllowedIPs, an endpoint address or hostname with a port, MTU, ListenPort, PresharedKey and PersistentKeepalive. IPv6 in Address or AllowedIPs, scripts and unknown fields stop import. The error shows the line number and reason.
 3. Check the interface name and priority in **Change plan**. **Use for accessing the Internet** is checked. The app picks an unused priority and warns if the new tunnel could become the default connection. Review connection priorities on the router, especially if automatic failover is enabled.
 4. DNS servers from the file appear only in the preview. When local diagnostics confirm strict DNS mode, the app also disables DNS servers on the new interface. If diagnostics are unavailable, it skips this additional restriction. DNS settings on existing connections stay unchanged.
@@ -321,11 +321,11 @@ You can cancel before applying the plan without changing the router. If import s
 
 The app checks both configurations again before applying the plan. Unrelated changes block the operation. After cancellation the app verifies that the original settings are back.
 
-After saving, the app reads back the configuration. The **Transfer routes** card appears once there are at least two tunnels. The new tunnel appears in the **To** field. Enable it on the tunnel management card before transferring routes.
+After saving, the app reads back the configuration and shows a card for the new tunnel. Enable it before transferring routes.
 
-Choose the tunnel that currently carries the routes under **From** and their destination under **To**. Both lists contain all tunnels. With two tunnels, the app fills in both fields. To reverse the direction, use the arrows between the lists or select the tunnel shown in the other field.
+With at least two tunnels, choose **Transfer routes…** on the **source** card with routes. The wizard fills in **From** with that tunnel. If there are two tunnels, the other one is selected under **To**. With more than two tunnels, select a destination. You can change either field or use the arrows to reverse the direction. **Back to tunnels** closes the wizard without making changes.
 
-This card moves all manual and service IPv4 static routes on the source tunnel together, except the default route. For individual networks use **Routes**. Green means enabled in the configuration, red means disabled and grey means unknown.
+The wizard moves all manual and service IPv4 static routes on the source tunnel together, except the default route. For individual networks use **Routes**. Green means enabled in the configuration, red means disabled and grey means unknown.
 
 Select **Prepare transfer plan**. The app reads the destination interface and WireGuard peer status from Keenetic. When connected, the plan opens without a ping or a temporary route. If the router reports that the destination is offline, wait for it to connect and try again. The source tunnel can be offline.
 
@@ -333,7 +333,7 @@ A network containing the old VPN server address moves with the other routes. If 
 
 Only when firmware does not report the connection status does the app offer a ping check. Choose a reachable IPv4 address covered by the destination tunnel’s AllowedIPs. If it already uses that tunnel, select **Test connection and prepare plan**. Otherwise you can opt into a temporary route to an unused public IPv4 address outside local networks. This requires connecting to the router by IP. All traffic to that address uses the destination tunnel during each check. The app adds the temporary /32 only after confirmation and removes it after each check.
 
-The plan shows the direction, route count and all commands. **Cancel transfer** cancels the entire plan. After confirmation the app reads the connection status again. For each network it adds the new rule, verifies both rules in the running configuration, removes the old one and checks the active path. It rechecks connectivity and paths before saving, then verifies both the configuration and active paths after saving. No reboot is requested.
+The second step shows the direction, route count and all commands in the plan. **Cancel transfer** cancels the entire plan. After confirmation the app reads the connection status again. For each network it adds the new rule, verifies both rules in the running configuration, removes the old one and checks the active path. It rechecks connectivity and paths before saving, then verifies both the configuration and active paths after saving. No reboot is requested.
 
 On failure before saving, the app attempts to restore rules in reverse order while the running and saved configurations match the expected states. Recovery is not guaranteed after concurrent edits, lost connectivity, app shutdown or a missing save response. Reconnect and inspect both configurations before retrying. Temporary coexistence of both routes and failure recovery have been tested on a simulator. Traffic may be interrupted briefly.
 

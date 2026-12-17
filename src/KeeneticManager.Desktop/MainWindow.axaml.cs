@@ -388,7 +388,7 @@ public partial class MainWindow : Window
         }
         if (currentPage != page && currentPage is "services" or "zones") CancelActiveRead();
         if (page != "zones") zoneRead?.Cancel();
-        if (page != "vpn") vpnProbe?.Cancel();
+        if (currentPage == "vpn" && page != "vpn") CloseVpnWizard();
         if (currentPage == "routes" && page != "routes")
             ExitRouteSelection();
         if (page != "routes" && RouteTabs.SelectedItem == ActiveTab)

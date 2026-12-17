@@ -314,7 +314,7 @@ public class WireGuardImportTests
     }
 
     [AvaloniaFact]
-    public async Task Naming_a_saved_tunnel_updates_the_picker_and_destination_only_after_confirmation()
+    public async Task Naming_a_saved_tunnel_updates_its_card_and_destination_only_after_confirmation()
     {
         var folder = Directory.CreateTempSubdirectory();
         var path = Path.Combine(folder.FullName, "address.txt");
@@ -334,34 +334,35 @@ public class WireGuardImportTests
             Click("ConnectButton");
             while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, timeout.Token);
             Click("VpnPageButton");
-            var managed = Find<ComboBox>("VpnManaged");
-            var title = Find<TextBox>("VpnName");
-            Click("VpnRename");
-            Assert.True(Find<StackPanel>("VpnNameEditor").IsVisible);
-            title.Text = "unsafe; reboot";
-            Assert.False(Find<Button>("VpnStageName").IsEnabled);
-            managed.SelectedIndex = 1;
-            Assert.False(Find<StackPanel>("VpnNameEditor").IsVisible);
-            Click("VpnRename");
-            Assert.Equal("London", title.Text);
-            Click("VpnCancelName");
-            managed.SelectedIndex = 0;
-            Click("VpnRename");
-            title.Text = "Юг 1";
-            Assert.True(Find<Button>("VpnStageName").IsEnabled);
-            Click("VpnStageName");
+            var first = window.TunnelCard("Wireguard0");
+            var second = window.TunnelCard("Wireguard1");
+            first.Rename.Press();
+            Assert.True(first.NameEditor.IsVisible);
+            first.NewName.Text = "unsafe; reboot";
+            Assert.False(first.StageName.IsEnabled);
+            second.Rename.Press();
+            Assert.False(first.NameEditor.IsVisible);
+            Assert.Equal("London", second.NewName.Text);
+            second.CancelName.Press();
+            first.Rename.Press();
+            first.NewName.Text = "Юг 1";
+            Assert.True(first.StageName.IsEnabled);
+            first.StageName.Press();
             var row = Assert.Single(Find<ListBox>("PlanList").Items.Cast<PlanRow>());
             Assert.Contains("Wireguard0 → Юг 1", row.Description);
             Assert.Empty(router.Commands);
             Click("ApplyPlanButton");
             while (Find<Grid>("PlanPage").IsVisible) await Task.Delay(10, timeout.Token);
             Assert.Equal(["interface Wireguard0 description \"Юг 1\"", "system configuration save"], router.Commands);
-            Assert.Equal("Юг 1", Assert.IsType<WireGuardTunnel>(managed.SelectedItem).ChoiceLabel);
+            Assert.Equal("Юг 1", window.TunnelCard("Wireguard0").TunnelTitle.Text);
+            Assert.False(Find<StackPanel>("VpnTransfer").IsVisible);
+            window.TunnelCard("Wireguard1").Transfer.Press();
             Assert.Equal("Юг 1", Assert.IsType<WireGuardTunnel>(Find<ComboBox>("VpnTo").SelectedItem).ChoiceLabel);
             Assert.Equal("Wireguard1", Assert.IsType<WireGuardTunnel>(Find<ComboBox>("VpnFrom").SelectedItem).Name);
             Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
-            Assert.True(Find<Border>("VpnTransferCard").Bounds.Top > Find<Border>("VpnImportCard").Bounds.Bottom);
+            Assert.True(Find<Border>("VpnTransferCard").IsVisible);
+            Assert.False(Find<StackPanel>("VpnOverview").IsVisible);
             Assert.False(Find<Button>("VpnCancelImport").IsVisible);
             DocumentationTests.CaptureWindow(window, "vpn-transfer-ru");
         }
@@ -538,6 +539,7 @@ public class WireGuardImportTests
             Click("ConnectButton");
             while (!window.FindControl<Grid>("RoutesPage")!.IsVisible) await Task.Delay(10, timeout.Token);
             Click("VpnPageButton");
+            Click("VpnAddTunnel");
             var language = window.FindControl<ComboBox>("Language")!;
             var status = window.FindControl<TextBlock>("VpnStatus")!;
             async Task Reject(string line)
@@ -588,6 +590,7 @@ public class WireGuardImportTests
             Click("ConnectButton");
             while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, timeout.Token);
             Click("VpnPageButton");
+            Click("VpnAddTunnel");
             using var stream = new MemoryStream(Encoding.UTF8.GetBytes(Amnezia));
             await window.StageWireGuardStreamAsync(stream, true);
             Click("ApplyPlanButton");
@@ -632,6 +635,7 @@ public class WireGuardImportTests
             Click("ConnectButton");
             while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, timeout.Token);
             Click("VpnPageButton");
+            Find<Button>("VpnAddTunnel").Press();
             Assert.True(Find<CheckBox>("InternetImported").IsChecked);
             using var stream = new MemoryStream(Encoding.UTF8.GetBytes(Amnezia));
             await window.StageWireGuardStreamAsync(stream, false);
@@ -645,14 +649,15 @@ public class WireGuardImportTests
             Assert.DoesNotContain(router.Commands, c => c.Contains("192.0.2.53") || c.Contains("interface ISP"));
             foreach (var action in new[] { "up", "down" })
             {
-                var tunnel = Assert.IsType<WireGuardTunnel>(Find<ComboBox>("VpnManaged").SelectedItem);
+                var card = window.TunnelCard("Wireguard1");
+                var tunnel = card.Tunnel;
                 Assert.Equal("Wireguard1", tunnel.Name);
                 Assert.True(tunnel.InternetAccess);
                 Assert.True(tunnel.IgnoresDns);
                 Assert.Equal(action == "down", tunnel.Enabled);
-                Assert.True(Find<Button>("VpnToggle").IsEnabled);
+                Assert.True(card.Toggle.IsEnabled);
                 int count = router.Commands.Count;
-                Click("VpnToggle");
+                card.Toggle.Press();
                 Assert.Equal(count, router.Commands.Count);
                 await Approve();
                 Assert.Equal([$"interface Wireguard1 {action}", "system configuration save"], router.Commands.Skip(count));
@@ -677,6 +682,7 @@ public class WireGuardImportTests
             Click("ConnectButton");
             while (!window.FindControl<Grid>("RoutesPage")!.IsVisible) await Task.Delay(10, timeout.Token);
             Click("VpnPageButton");
+            Click("VpnAddTunnel");
             Assert.True(window.FindControl<Button>("ImportWireGuard")!.IsEnabled);
             Assert.False(window.FindControl<StackPanel>("VpnTransfer")!.IsVisible);
             using var stream = new MemoryStream(Encoding.UTF8.GetBytes("\uFEFF# Рабочий туннель\n" + Profile));
@@ -692,10 +698,11 @@ public class WireGuardImportTests
             Assert.Empty(router.Commands);
             Click("ApplyPlanButton");
             while (window.FindControl<Grid>("PlanPage")!.IsVisible) await Task.Delay(10, timeout.Token);
-            Assert.True(window.FindControl<StackPanel>("VpnTransfer")!.IsVisible);
-            Assert.Equal("Лондон 2", Assert.IsType<WireGuardTunnel>(window.FindControl<ComboBox>("VpnTo")!.SelectedItem).ChoiceLabel);
-            Assert.Equal("Wireguard0", Assert.IsType<WireGuardTunnel>(window.FindControl<ComboBox>("VpnFrom")!.SelectedItem).Name);
-            Assert.Equal("Wireguard1", Assert.IsType<WireGuardTunnel>(window.FindControl<ComboBox>("VpnTo")!.SelectedItem).Name);
+            Assert.False(window.FindControl<StackPanel>("VpnTransfer")!.IsVisible);
+            Assert.Equal(2, window.TunnelCards().Length);
+            Assert.Equal("Лондон 2", window.TunnelCard("Wireguard1").TunnelTitle.Text);
+            Assert.False(window.TunnelCard("Wireguard0").Transfer.IsEnabled);
+            Assert.False(window.FindControl<StackPanel>("VpnImport")!.IsVisible);
         }
         finally { window.Close(); File.Delete(path); }
     }
@@ -753,7 +760,7 @@ public class WireGuardImportTests
             while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, timeout.Token);
             Click("VpnPageButton");
             Assert.False(Find<CheckBox>("EnableImported").IsVisible);
-            Assert.False(Find<Button>("VpnToggle").IsEnabled);
+            Assert.False(window.TunnelCard("Wireguard1").Toggle.IsEnabled);
             using var wrong = new MemoryStream(Encoding.UTF8.GetBytes(Amnezia.Replace("51820", "51821")));
             await window.StageWireGuardStreamAsync(wrong, true);
             Assert.True(Find<TextBlock>("VpnStatus").IsVisible);
@@ -769,12 +776,12 @@ public class WireGuardImportTests
             Click("ApplyPlanButton");
             while (Find<Grid>("PlanPage").IsVisible) await Task.Delay(10, timeout.Token);
             Assert.Equal("system configuration save", Assert.Single(router.Commands));
-            var tunnel = Assert.IsType<WireGuardTunnel>(Find<ComboBox>("VpnManaged").SelectedItem);
+            var tunnel = window.TunnelCard("Wireguard0").Tunnel;
             Assert.Equal("Wireguard0", tunnel.Name);
             Assert.False(tunnel.Enabled);
             Assert.True(tunnel.InternetAccess);
             Assert.True(tunnel.IgnoresDns);
-            Assert.True(Find<Button>("VpnToggle").IsEnabled);
+            Assert.True(window.TunnelCard("Wireguard0").Toggle.IsEnabled);
             Assert.False(Find<TextBlock>("JournalNotice").IsVisible);
         }
         finally { window.Close(); folder.Delete(true); }
@@ -822,19 +829,20 @@ public class WireGuardImportTests
             while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, timeout.Token);
             Click("VpnPageButton");
             Layout();
-            var management = Find<Border>("VpnManagementCard");
+            var management = Find<Grid>("VpnCards");
+            var card = window.TunnelCard("Wireguard1");
             var import = Find<Border>("VpnImportCard");
             Assert.True(import.IsVisible);
-            Assert.True(import.Bounds.Left > management.Bounds.Right);
+            Assert.True(import.Bounds.Bottom < management.Bounds.Top);
             Assert.Contains(import, Find<Button>("VpnCancelImport").GetVisualAncestors());
-            Assert.Contains(management, Find<Button>("VpnToggle").GetVisualAncestors());
+            Assert.Contains(management, card.Toggle.GetVisualAncestors());
             Assert.Equal("London (Wireguard0)", Find<TextBlock>("VpnPendingName").Text);
-            Assert.Equal("Wireguard1", Find<TextBlock>("VpnSingle").Text);
+            Assert.Equal("Wireguard1", card.TunnelTitle.Text);
             Assert.False(Find<TextBlock>("JournalNotice").IsVisible);
             Assert.False(Find<StackPanel>("VpnInternetOption").IsVisible);
             Assert.False(Find<CheckBox>("EnableImported").IsVisible);
             Assert.True(Find<Button>("VpnCancelImport").IsEnabled);
-            Assert.False(Find<Button>("VpnRename").IsEnabled);
+            Assert.False(card.Rename.IsEnabled);
             DocumentationTests.CaptureWindow(window, "vpn-pending-ru");
             window.Width = 720;
             Layout();
@@ -861,8 +869,8 @@ public class WireGuardImportTests
             Assert.Equal(SavedBeforeImport, router.PendingConfig);
             Assert.False(Find<Button>("VpnCancelImport").IsVisible);
             Assert.True(Find<Button>("ImportWireGuard").IsEnabled);
-            Assert.True(Find<Button>("VpnToggle").IsEnabled);
-            Assert.Contains("Импорт отменён", Find<TextBlock>("VpnStatus").Text);
+            Assert.True(window.TunnelCard("Wireguard1").Toggle.IsEnabled);
+            Assert.Contains("Импорт отменён", Find<TextBlock>("VpnManagementStatus").Text);
             using var check = new ApplyJournal(journal);
             using var client = new RouterClient(Router, new ImportRouter(baseline: SavedBeforeImport));
             Assert.Null(await check.InspectAsync(client, SavedBeforeImport, default));
@@ -1122,7 +1130,7 @@ public class WireGuardImportTests
             while (Find<Grid>("PlanPage").IsVisible && Find<ListBox>("PlanList").ItemCount > 0)
                 await Task.Delay(10, timeout.Token);
             Assert.True(Find<ScrollViewer>("VpnPage").IsVisible, Find<TextBlock>("PlanSummary").Text);
-            var tunnel = Assert.IsType<WireGuardTunnel>(Find<ComboBox>("VpnManaged").SelectedItem);
+            var tunnel = window.TunnelCard("Wireguard1").Tunnel;
             Assert.Equal("London", tunnel.DisplayName);
             Assert.False(tunnel.Enabled);
             Assert.True(tunnel.IgnoresDns);

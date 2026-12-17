@@ -89,7 +89,7 @@ public class DocumentationTests
             Assert.Contains("Amsterdam (Wireguard0)", google.Current);
             Capture("routes");
             Click("VpnPageButton");
-            await WaitFor(() => Find<Button>("VpnToggle").IsVisible);
+            await WaitFor(() => window.TunnelCard("Wireguard0").Toggle.IsVisible);
             Capture("vpn");
             Click("RoutesPageButton");
             window.Height = 740;

@@ -636,61 +636,42 @@
             <Setter Property="TextWrapping" Value="Wrap"/>
           </Style>
         </ScrollViewer.Styles>
-        <Grid Name="VpnCards" RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="*,*" ColumnSpacing="16"
-              MaxWidth="1120" VerticalAlignment="Top">
-          <Border Name="VpnManagementCard" Classes="vpnCard" Grid.ColumnSpan="2">
-            <StackPanel Spacing="9">
-              <TextBlock Name="VpnIntro" Classes="vpnTitle"/>
-              <StackPanel Name="VpnManagement" Spacing="6" IsVisible="False">
-                <TextBlock Name="VpnSingle" TextWrapping="Wrap" IsVisible="False"/>
-                <ComboBox Name="VpnManaged" HorizontalAlignment="Stretch" MaxWidth="560"/>
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                  <TextBlock Name="VpnState" FontWeight="SemiBold"/>
-                  <TextBlock Name="VpnInterfaceId" Grid.Column="1" Foreground="#52666B"/>
-                </Grid>
-                <TextBlock Name="VpnAccess" TextWrapping="Wrap" Foreground="#425E61"/>
-                <WrapPanel>
-                  <Button Name="VpnToggle" Click="ToggleTunnel" Margin="0,4,8,0"/>
-                  <Button Name="VpnRename" Margin="0,4,8,0"/>
-                  <Button Name="VpnDelete" Click="DeleteTunnel" Margin="0,4,0,0" Foreground="#A12A22"/>
-                </WrapPanel>
-                <StackPanel Name="VpnNameEditor" Spacing="6" IsVisible="False">
-                  <TextBlock Name="VpnNameLabel"/>
-                  <TextBox Name="VpnName" HorizontalAlignment="Stretch" MaxWidth="560"/>
-                  <TextBlock Name="VpnNameError" TextWrapping="Wrap" Foreground="#904100" IsVisible="False"/>
-                  <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Button Name="VpnStageName" Classes="accent"/>
-                    <Button Name="VpnCancelName"/>
-                  </StackPanel>
+        <Grid MaxWidth="1120" VerticalAlignment="Top">
+          <StackPanel Name="VpnOverview" Spacing="16">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <TextBlock Name="VpnIntro" Classes="vpnTitle" VerticalAlignment="Center"/>
+              <Button Name="VpnAddTunnel" Grid.Column="1"/>
+            </Grid>
+            <TextBlock Name="VpnManagementStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+            <Border Name="VpnImportCard" Classes="vpnCard"
+                    IsVisible="{Binding IsVisible, ElementName=VpnImport}">
+              <StackPanel Name="VpnImport" Spacing="9" IsVisible="False">
+                <TextBlock Name="VpnImportTitle" Classes="vpnTitle"/>
+                <StackPanel Name="VpnPendingDetails" Spacing="6" IsVisible="False">
+                  <TextBlock Name="VpnPendingName" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="#8A5317"/>
+                  <TextBlock Name="VpnPendingHint" TextWrapping="Wrap" Foreground="#425E61"/>
                 </StackPanel>
+                <StackPanel Name="VpnInternetOption" Orientation="Horizontal" Spacing="8">
+                  <CheckBox Name="InternetImported" IsChecked="True" IsEnabled="False" MinWidth="20" Padding="0"/>
+                  <TextBlock Name="InternetImportedLabel" VerticalAlignment="Center"/>
+                </StackPanel>
+                <CheckBox Name="EnableImported"/>
+                <WrapPanel>
+                  <Button Name="ImportWireGuard" Classes="accent" Margin="0,4,8,0"/>
+                  <Button Name="VpnCancelImport" Margin="0,4,0,0" IsVisible="False"/>
+                </WrapPanel>
+                <TextBlock Name="VpnStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
               </StackPanel>
-              <TextBlock Name="VpnManagementStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-            </StackPanel>
-          </Border>
-          <Border Name="VpnImportCard" Grid.Row="1" Grid.ColumnSpan="2" Classes="vpnCard"
-                  IsVisible="{Binding IsVisible, ElementName=VpnImport}">
-            <StackPanel Name="VpnImport" Spacing="9" IsVisible="False">
-              <TextBlock Name="VpnImportTitle" Classes="vpnTitle"/>
-              <StackPanel Name="VpnPendingDetails" Spacing="6" IsVisible="False">
-                <TextBlock Name="VpnPendingName" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="#8A5317"/>
-                <TextBlock Name="VpnPendingHint" TextWrapping="Wrap" Foreground="#425E61"/>
-              </StackPanel>
-              <StackPanel Name="VpnInternetOption" Orientation="Horizontal" Spacing="8">
-                <CheckBox Name="InternetImported" IsChecked="True" IsEnabled="False" MinWidth="20" Padding="0"/>
-                <TextBlock Name="InternetImportedLabel" VerticalAlignment="Center"/>
-              </StackPanel>
-              <CheckBox Name="EnableImported"/>
-              <WrapPanel>
-                <Button Name="ImportWireGuard" Classes="accent" Margin="0,4,8,0"/>
-                <Button Name="VpnCancelImport" Margin="0,4,0,0" IsVisible="False"/>
-              </WrapPanel>
-              <TextBlock Name="VpnStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-            </StackPanel>
-          </Border>
-          <Border Name="VpnTransferCard" Classes="vpnCard" Grid.Row="2" Grid.ColumnSpan="2" Margin="0,16,0,0"
+            </Border>
+            <Grid Name="VpnCards" RowSpacing="16" ColumnSpacing="16"/>
+          </StackPanel>
+          <Border Name="VpnTransferCard" Classes="vpnCard" VerticalAlignment="Top"
                   IsVisible="{Binding IsVisible, ElementName=VpnTransfer}">
-            <StackPanel Name="VpnTransfer" Spacing="9" IsVisible="False">
-              <TextBlock Name="VpnTransferTitle" Classes="vpnTitle"/>
+            <StackPanel Name="VpnTransfer" Spacing="14" IsVisible="False">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <TextBlock Name="VpnTransferTitle" Classes="vpnTitle"/>
+                <TextBlock Name="VpnTransferStep" Grid.Column="1" Foreground="#52666B" VerticalAlignment="Center"/>
+              </Grid>
               <Grid ColumnDefinitions="*,Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="6">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                   <TextBlock Name="VpnFromLabel" Foreground="#425E61"/>
@@ -713,7 +694,10 @@
               <CheckBox Name="VpnTemporaryProbe">
                 <TextBlock Name="VpnTemporaryLabel" TextWrapping="Wrap"/>
               </CheckBox>
-              <Button Name="VpnStage" Classes="accent"/>
+              <WrapPanel>
+                <Button Name="VpnBack" Margin="0,0,8,0"/>
+                <Button Name="VpnStage" Classes="accent"/>
+              </WrapPanel>
               <TextBlock Name="VpnTransferStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
             </StackPanel>
           </Border>

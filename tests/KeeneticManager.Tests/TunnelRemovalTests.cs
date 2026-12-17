@@ -129,7 +129,7 @@ public class TunnelRemovalTests
     [InlineData(2)]
     [InlineData(3)]
     [InlineData(4)]
-    public async Task Only_the_managed_tunnel_can_be_deleted_regardless_of_transfer_choices(int count)
+    public async Task Each_card_deletes_its_own_tunnel_regardless_of_wizard_choices(int count)
     {
         var folder = Directory.CreateTempSubdirectory();
         var path = Path.Combine(folder.FullName, "router.txt");
@@ -148,17 +148,19 @@ public class TunnelRemovalTests
             Click("ConnectButton");
             while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, timeout.Token);
             Click("VpnPageButton");
-            var managed = Find<ComboBox>("VpnManaged");
+            var cards = window.TunnelCards();
+            Assert.Equal(count, cards.Length);
             int selected = count == 1 ? 0 : 1;
             if (count > 1)
             {
-                Click("VpnDelete");
-                Assert.Contains("Маршрутов через выбранный туннель — 1", Find<TextBlock>("VpnManagementStatus").Text);
+                cards[0].Delete.Press();
+                Assert.Contains("Маршрутов через выбранный туннель — 1", cards[0].Notice.Text);
+                Assert.False(cards[selected].Notice.IsVisible);
                 Assert.Empty(router.Commands);
-                managed.SelectedIndex = selected;
             }
             if (count >= 3)
             {
+                cards[0].Transfer.Press();
                 var source = Find<ComboBox>("VpnFrom");
                 var target = Find<ComboBox>("VpnTo");
                 source.SelectedIndex = 0;
@@ -168,12 +170,13 @@ public class TunnelRemovalTests
                 Click("VpnSwap");
                 Assert.Equal(0, target.SelectedIndex);
                 Assert.Equal(count - 1, source.SelectedIndex);
-                Assert.NotSame(target.SelectedItem, managed.SelectedItem);
-                Assert.Equal("Amsterdam (Wireguard1)", Assert.IsType<WireGuardTunnel>(managed.SelectedItem).ChoiceLabel);
+                Assert.NotSame(target.SelectedItem, cards[selected].Tunnel);
+                Find<Button>("VpnBack").Press();
+                Assert.Equal("Amsterdam (Wireguard1)", cards[selected].Tunnel.ChoiceLabel);
                 Layout();
                 DocumentationTests.CaptureWindow(window, $"vpn-{count}-tunnels-ru");
             }
-            Click("VpnDelete");
+            cards[selected].Delete.Press();
             Layout();
             var plan = Find<ListBox>("PlanList");
             var row = Assert.Single(plan.Items.Cast<PlanRow>());
@@ -188,16 +191,16 @@ public class TunnelRemovalTests
             keep.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.True(Find<ScrollViewer>("VpnPage").IsVisible);
             Assert.Empty(router.Commands);
-            Click("VpnDelete");
+            cards[selected].Delete.Press();
             Assert.Empty(router.Commands);
             Click("ApplyPlanButton");
             while (!Find<ScrollViewer>("VpnPage").IsVisible) await Task.Delay(10, timeout.Token);
             Assert.Equal([$"no interface Wireguard{selected}", Save], router.Commands);
             Assert.Equal(Configuration(count, selected), router.Saved);
-            Assert.Equal(count - 1, managed.ItemCount);
-            Assert.DoesNotContain(managed.Items.Cast<WireGuardTunnel>(), t => t.Name == $"Wireguard{selected}");
-            Assert.Equal(count > 2, Find<StackPanel>("VpnTransfer").IsVisible);
-            Assert.Equal(count > 1, Find<StackPanel>("VpnManagement").IsVisible);
+            Assert.Equal(count - 1, window.TunnelCards().Length);
+            Assert.DoesNotContain(window.TunnelCards(), card => card.Tunnel.Name == $"Wireguard{selected}");
+            Assert.False(Find<StackPanel>("VpnTransfer").IsVisible);
+            Assert.Equal(count > 1, Find<Grid>("VpnCards").IsVisible);
             Assert.Contains("удалён", Find<TextBlock>("VpnManagementStatus").Text);
         }
         finally { window.Close(); folder.Delete(true); }
