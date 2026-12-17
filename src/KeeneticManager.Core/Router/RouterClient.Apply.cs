@@ -27,7 +27,7 @@ public sealed partial class RouterClient
             var merge = draft.Merge;
             List<ActiveRoute>? expectedPaths = null;
             var changes = merge == null ? draft.Changes.SelectMany(change => change.Steps()).ToArray() : RouteDraft.BuildMergeSteps(merge);
-            var transfer = changes.Any(change => change.ProbeHost != null);
+            var transfer = draft.IsTunnelTransfer;
             var undo = !transfer && merge == null && cleanup == null &&
                 (rebuild != null || changes.Any(change => change.SplitAdditions.Count > 0 ||
                     !change.IsAddition && change.Target != null))
@@ -37,9 +37,9 @@ public sealed partial class RouterClient
             bool CanSend(TransferStep step) => SupportsLiveCommand(step.Command) &&
                 (!transfer && undo == null || SupportsLiveCommand(step.Reverse().Command));
 
-            if (draft.TemporaryProbeRoute is { } temporary && (!transfer || !CanSend(new(temporary, true)) ||
+            if (draft.Transfer?.TemporaryRoute is { } temporary && (!CanSend(new(temporary, true)) ||
                 !CanSend(new(temporary, false)) || changes.Any(c => c.Target != temporary.Fields.Exit ||
-                    $"{c.ProbeHost}/32" != temporary.Network || c.Route.Network == temporary.Network)))
+                    $"{draft.Transfer.ProbeHost}/32" != temporary.Network || c.Route.Network == temporary.Network)))
                 throw new RouterException(RouterError.RouteCommandUnsupported, "Invalid temporary probe route.");
 
             foreach (var change in changes)
@@ -150,29 +150,6 @@ public sealed partial class RouterClient
                         if (prior == null || !expected.Matches(prior)) throw Changed(mismatch);
                     }
                 }
-            }
-
-            // Для временного маршрута первую проверку выполняем внутри переноса, под защитой отката.
-            foreach (var probe in changes.Where(c => c.ProbeHost != null && draft.TemporaryProbeRoute == null)
-                .Select(c => (Target: c.Target!, Host: c.ProbeHost!)).Distinct())
-            {
-                var tunnel = draft.Tunnels.Single(t => t.Name == probe.Target);
-                deadline.CancelAfter(timeout);
-                bool available;
-                try
-                {
-                    available = await IsProbeRoutedThroughAsync(tunnel, probe.Host, deadline.Token) &&
-                        await ProbeTunnelAsync(tunnel, probe.Host, deadline.Token);
-                }
-                catch (RouterException ex) when (ex.Kind is RouterError.Timeout or RouterError.InvalidResponse or RouterError.UnsupportedProtocol)
-                {
-                    available = false;
-                }
-                catch (OperationCanceledException) when (!token.IsCancellationRequested)
-                {
-                    available = false;
-                }
-                if (!available) throw new RouterException(RouterError.TunnelUnavailable, "The target tunnel did not pass the preflight probe.");
             }
 
             if (dnsPlan != null)

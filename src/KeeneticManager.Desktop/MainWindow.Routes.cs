@@ -12,7 +12,10 @@ public sealed record RouteGroupHeading(string Title, IReadOnlyList<SelectableRou
 {
     public bool CanSelect => Choices.Count > 0;
 }
-public sealed record PlanRow(int Line, string Description, string Commands, string UndoLabel, bool IsDuplicatePreview = false);
+public sealed record PlanRow(int Line, string Description, string Commands, string UndoLabel, bool IsDuplicatePreview = false)
+{
+    public bool CanUndo => UndoLabel.Length > 0;
+}
 
 public partial class MainWindow
 {
@@ -112,6 +115,14 @@ public partial class MainWindow
         ApplyPlanButton.Click += async (_, _) => await ApplyPlanAsync();
         JournalOpen.Click += (_, _) => ShowPage("plan");
         JournalConfirm.Click += async (_, _) => await ConfirmJournalAsync();
+        CancelTransferButton.Click += (_, _) =>
+        {
+            if (applyCancellation != null || draft?.Transfer == null) return;
+            draft.Undo(0);
+            planMessage = null;
+            UpdatePlanView();
+            ShowPage("vpn");
+        };
         CancelCleanupButton.Click += (_, _) =>
         {
             if (applyCancellation != null || draft?.Cleanup == null) return;
@@ -408,12 +419,15 @@ public partial class MainWindow
             if (draft.Rebuild == null)
                 foreach (var source in draft.Changes.Where(c => c.Sources != null).SelectMany(c => c.Sources!).Distinct())
                     PlanTarget.Text += $"\n{source.Key} · SHA-256 {source.Value[..12]}…";
-            foreach (var probe in draft.Changes.Where(c => c.ProbeHost != null).Select(c => (c.Target, c.ProbeHost)).Distinct())
-                PlanTarget.Text += "\n" + string.Format(culture, T("VpnRecheck"), ExitLabel(probe.Target!), probe.ProbeHost);
-            if (draft.TemporaryProbeRoute is { } route)
-                PlanTarget.Text += "\n" + string.Format(culture, T("VpnTemporaryPlan"), route.Network, route.Fields.Exit);
-            if (draft.RetainedTunnelNetworks.Count > 0 && draft.IsTunnelTransfer)
-                PlanTarget.Text += "\n" + RetainedRoutesHint(ExitLabel(draft.Changes.First().Route.Fields.Exit), draft.RetainedTunnelNetworks);
+            if (draft.Transfer is { } transfer)
+            {
+                PlanTarget.Text += "\n" + string.Format(culture, T("VpnTransferPlan"), ExitLabel(transfer.Source),
+                    ExitLabel(transfer.Target), draft.Changes.Count);
+                if (transfer.ProbeHost is { } host)
+                    PlanTarget.Text += "\n" + string.Format(culture, T("VpnRecheck"), ExitLabel(transfer.Target), host);
+                if (transfer.TemporaryRoute is { } route)
+                    PlanTarget.Text += "\n" + string.Format(culture, T("VpnTemporaryPlan"), route.Network, route.Fields.Exit);
+            }
         }
         var plannedRows = draft?.Resolver != null ? new[] { new PlanRow(0,
             draft.ReturningDns ? T(draft.AllowingProviderDns ? "DnsAllowProvider" : "DnsRestore") :
@@ -438,11 +452,11 @@ public partial class MainWindow
             (change.Route.Fields.Comment.Length == 0 ? "" : $" · {change.Route.Fields.DisplayComment}") +
             (change.IsCommentOnly ? $" · {T("Comment")} → {change.AddCommand!.Split('!')[^1]}" : "") +
             (change.Sources != null && !change.IsAddition && change.AddCommand != null ? $" → {change.AddCommand.Split('!')[^1]}" : ""),
-            change.ProbeHost != null ? string.Join('\n', change.AddCommand, change.RemoveCommand) :
+            plan.IsTunnelTransfer ? string.Join('\n', change.AddCommand, change.RemoveCommand) :
             string.Join('\n', change.Steps().SelectMany(step => new[] {
                 step.RemoveCommand is { } remove ? $"{T("RemoveRoute")}\n{remove}" : null,
                 step.AddCommand is { } add ? $"{T("AddRoute")}\n{add}" : null
-            }).OfType<string>()), T("Undo"))).ToArray();
+            }).OfType<string>()), plan.IsTunnelTransfer ? "" : T("Undo"))).ToArray();
         PlanList.ItemsSource = (plannedRows ?? []).Concat(duplicatePreviews.Values.Select(pair =>
             new PlanRow(pair.Duplicate.Line,
                 $"{T("DuplicatePreviewTitle")} · {pair.Duplicate.Network} · " +
@@ -478,6 +492,9 @@ public partial class MainWindow
         CancelCleanupButton.IsVisible = draft?.Cleanup != null;
         CancelCleanupButton.Content = T("CancelCleanup");
         CancelCleanupButton.IsEnabled = !busy;
+        CancelTransferButton.IsVisible = draft?.Transfer != null;
+        CancelTransferButton.Content = T("VpnCancelTransfer");
+        CancelTransferButton.IsEnabled = !busy;
         PlanList.IsEnabled = !busy;
         PlanPageButton.IsEnabled = !Observing;
         RenderJournal(busy, count);

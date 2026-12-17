@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 namespace KeeneticManager.Core.Router;
 
 public sealed partial class RouterClient
@@ -33,7 +31,8 @@ public sealed partial class RouterClient
     {
         var original = new ConfigurationState(draft.Baseline);
         var completed = new Stack<TransferStep>();
-        var temporary = draft.TemporaryProbeRoute;
+        var transfer = draft.Transfer!;
+        var temporary = transfer.TemporaryRoute;
         TransferStep? pending = null;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         var ct = deadline.Token;
@@ -64,8 +63,25 @@ public sealed partial class RouterClient
             await VerifyConfiguration(deadline);
         }
 
-        var first = changes[0];
-        var tunnel = draft.Tunnels.Single(item => item.Name == first.Target);
+        var tunnel = draft.Tunnels.Single(item => item.Name == transfer.Target);
+        async Task<bool> NeedsProbe()
+        {
+            deadline.CancelAfter(timeout);
+            var status = await ReadTunnelStatusAsync(transfer.Source, transfer.Target, ct);
+            if (status.Online == false || transfer.RequiresIndependentPath && !status.IndependentPath ||
+                status.Online == null && transfer.ProbeHost == null)
+                throw new RouterException(RouterError.TunnelUnavailable, "The router did not confirm the target tunnel.");
+            return status.Online == null;
+        }
+
+        async Task CheckProbe()
+        {
+            deadline.CancelAfter(timeout);
+            if (!await IsProbeRoutedThroughAsync(tunnel, transfer.ProbeHost!, ct) ||
+                !await ProbeTunnelAsync(tunnel, transfer.ProbeHost!, ct))
+                throw new RouterException(RouterError.TunnelUnavailable, "The target tunnel did not pass the probe.");
+        }
+
         async Task CheckWithTemporaryRoute(StaticRoute route)
         {
             deadline.CancelAfter(timeout);
@@ -74,7 +90,7 @@ public sealed partial class RouterClient
             await Send(new(route, true));
             VerifyProbePath(await ReadActiveRoutesAsync(ct));
             deadline.CancelAfter(timeout);
-            bool replied = await ProbeTunnelAsync(tunnel, first.ProbeHost!, ct);
+            bool replied = await ProbeTunnelAsync(tunnel, transfer.ProbeHost!, ct);
             deadline.CancelAfter(timeout);
             VerifyProbePath(await ReadActiveRoutesAsync(ct));
             await VerifyConfiguration(deadline);
@@ -89,16 +105,27 @@ public sealed partial class RouterClient
         }
 
         var previous = await ReadActiveRoutesAsync(token);
-        if (temporary != null && previous.Any(r => r.Network == temporary.Network))
-            throw new RouterException(RouterError.TunnelUnavailable, "The probe host already has a route.");
         var networks = changes.Select(change => change.Route.Network).ToHashSet();
         var initialPaths = previous.Where(path => networks.Contains(path.Network)).ToArray();
-        if (initialPaths.Any(path => path.Exit != first.Route.Fields.Exit) ||
+        if (initialPaths.Any(path => path.Exit != transfer.Source) ||
             initialPaths.GroupBy(path => path.Network).Any(group => group.Count() > 1)) throw Changed();
+        bool probe;
+        try
+        {
+            probe = await NeedsProbe();
+            if (probe && temporary != null && previous.Any(r => r.Network == temporary.Network))
+                throw new RouterException(RouterError.TunnelUnavailable, "The probe host already has a route.");
+            if (probe && temporary == null) await CheckProbe();
+        }
+        catch (Exception ex) when (!token.IsCancellationRequested && (ex is OperationCanceledException ||
+            ex is RouterException { Kind: RouterError.Timeout or RouterError.InvalidResponse or RouterError.UnsupportedProtocol }))
+        {
+            throw new RouterException(RouterError.TunnelUnavailable, "The target tunnel could not be verified.");
+        }
         await VerifyConfiguration(deadline);
         try
         {
-            if (temporary != null) await CheckWithTemporaryRoute(temporary);
+            if (probe && temporary != null) await CheckWithTemporaryRoute(temporary);
             foreach (var change in changes)
             {
                 // До снятия старого правила оба выхода должны присутствовать в текущей конфигурации.
@@ -106,10 +133,11 @@ public sealed partial class RouterClient
                 await Send(new(change.Route, false));
                 VerifyTransferPaths([change], await ReadActiveRoutesAsync(ct));
             }
-            deadline.CancelAfter(timeout);
-            if (temporary != null) await CheckWithTemporaryRoute(temporary);
-            else if (!await IsProbeRoutedThroughAsync(tunnel, first.ProbeHost!, ct) ||
-                !await ProbeTunnelAsync(tunnel, first.ProbeHost!, ct)) throw Changed();
+            if (await NeedsProbe())
+            {
+                if (temporary != null) await CheckWithTemporaryRoute(temporary);
+                else await CheckProbe();
+            }
             deadline.CancelAfter(timeout);
             VerifyTransferPaths(changes, await ReadActiveRoutesAsync(ct));
             await VerifyConfiguration(deadline);

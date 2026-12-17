@@ -707,15 +707,7 @@
                 </StackPanel>
                 <ComboBox Name="VpnTo" Grid.Row="1" Grid.Column="2" HorizontalAlignment="Stretch"/>
               </Grid>
-              <CheckBox Name="VpnManual"/>
               <TextBlock Name="VpnCounts" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-              <TextBlock Name="VpnRetained" TextWrapping="Wrap" Foreground="#904100"/>
-              <ItemsControl Name="VpnServices">
-                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate><DataTemplate>
-                  <Button Content="{Binding}" Click="OpenTunnelService" Margin="0,0,6,4"/>
-                </DataTemplate></ItemsControl.ItemTemplate>
-              </ItemsControl>
               <TextBlock Name="VpnHostLabel" TextWrapping="Wrap"/>
               <TextBox Name="VpnHost" Text="8.8.8.8" Watermark="8.8.8.8"/>
               <CheckBox Name="VpnTemporaryProbe">
@@ -1124,7 +1116,7 @@
         <ListBox Grid.Row="1" Name="PlanList"><ListBox.ItemTemplate><DataTemplate>
           <Grid Margin="4" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" RowSpacing="6" ColumnSpacing="12">
             <TextBlock Text="{Binding Description}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"/>
-            <Button Grid.Column="1" Content="{Binding UndoLabel}" Click="UndoPlanRow" VerticalAlignment="Top"/>
+            <Button Grid.Column="1" Content="{Binding UndoLabel}" IsVisible="{Binding CanUndo}" Click="UndoPlanRow" VerticalAlignment="Top"/>
             <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding Commands}" FontFamily="monospace" TextWrapping="Wrap"/>
           </Grid>
         </DataTemplate></ListBox.ItemTemplate></ListBox>
@@ -1134,6 +1126,7 @@
           <Button Name="ApplyPlanButton" Classes="accent"/>
           <Button Name="AddServiceToPlan" IsVisible="False" Margin="10,0,0,0"/>
           <Button Name="CancelCleanupButton" Margin="12,0,0,0" IsVisible="False"/>
+          <Button Name="CancelTransferButton" Margin="12,0,0,0" IsVisible="False"/>
         </WrapPanel>
       </Grid>
       <StackPanel Grid.Row="2" Margin="0,12,0,0" Spacing="6">

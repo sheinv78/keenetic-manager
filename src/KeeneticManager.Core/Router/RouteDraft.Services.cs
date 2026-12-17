@@ -31,9 +31,6 @@ public sealed partial class RouteDraft
 
     public IEnumerable<string> ConfiguredServiceNames => Report.Routes.SelectMany(Owners).Distinct();
 
-    public IEnumerable<string> ServicesOnTunnel(string source) => Report.Routes.Where(r => r.Fields.Exit == source)
-        .SelectMany(Owners).Distinct().Order(StringComparer.OrdinalIgnoreCase);
-
     public bool HasLegacyLabels(string name, string target) => ServiceProfile.IsCatalogId(name) &&
         Report.Routes.Any(r => r.Fields.Exit == target && r.Fields.Comment == ServiceProfile.DisplayLabel(name));
 

@@ -33,7 +33,7 @@ public sealed partial class RouterClient
     internal static IEnumerable<string> RouteStepHashes(RouteDraft draft)
     {
         var transfer = draft.IsTunnelTransfer;
-        if (draft.TemporaryProbeRoute is { } temporary) yield return "probe:" + StepHash(new(temporary, true));
+        if (draft.Transfer?.TemporaryRoute is { } temporary) yield return "probe:" + StepHash(new(temporary, true));
         foreach (var change in draft.Merge == null ? draft.Changes.SelectMany(c => c.Steps()) : draft.MergeSteps)
         {
             if (!transfer && !change.IsAddition) yield return StepHash(new(change.Route, false));
