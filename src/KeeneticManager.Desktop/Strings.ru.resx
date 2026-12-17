@@ -223,6 +223,13 @@
   <data name="VpnManual"><value>Включить также ручные маршруты исходного туннеля</value></data>
   <data name="VpnHost"><value>Адрес для проверки связи через «{0}» (ping)</value></data>
   <data name="VpnStage"><value>Проверить туннель и подготовить план</value></data>
+  <data name="VpnEnableTarget"><value>Сначала включите «{0}» в плитке управления туннелями.</value></data>
+  <data name="VpnRetained"><value>Оставляем на «{0}» сети с адресом роутера или VPN-сервера — {1}.</value></data>
+  <data name="VpnTemporaryLabel"><value>Временный маршрут для ping. На время проверки весь трафик к этому IP пойдёт через выбранный туннель.</value></data>
+  <data name="VpnStageTemporary"><value>Подготовить план с временным маршрутом</value></data>
+  <data name="VpnOfferTemporary"><value>Адрес сейчас доступен по другому или неоднозначному пути. Включите временный маршрут для ping или выберите другой адрес.</value></data>
+  <data name="VpnProbeUnsafe"><value>Для временного маршрута нужен свободный публичный IPv4-адрес вне локальных сетей. Проверьте, что туннель включён, роутер задан по IP и контрольный адрес не совпадает с VPN-сервером или существующим маршрутом /32.</value></data>
+  <data name="VpnTemporaryPlan"><value>На время каждого ping весь трафик к {0} пойдёт через {1}. После проверки правило удаляется. Если первый ping не пройдёт, перенос не начнётся.&#10;ip route {0} {1}&#10;no ip route {0} {1}</value></data>
   <data name="VpnCounts"><value>Маршруты сервисов — {0}. Ручные — {1}. К переносу — {2}.</value></data>
   <data name="VpnOffline"><value>Подключитесь к роутеру, чтобы управлять туннелями WireGuard.</value></data>
   <data name="VpnMissing"><value>Туннелей WireGuard пока нет</value></data>

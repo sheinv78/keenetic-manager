@@ -223,6 +223,13 @@
   <data name="VpnSwap"><value>Swap tunnels</value></data>
   <data name="VpnHost"><value>Address to ping through “{0}”</value></data>
   <data name="VpnStage"><value>Test tunnel and prepare plan</value></data>
+  <data name="VpnEnableTarget"><value>Enable “{0}” on the tunnel management card first.</value></data>
+  <data name="VpnRetained"><value>Networks containing the router or VPN server address will stay on “{0}” — {1}.</value></data>
+  <data name="VpnTemporaryLabel"><value>Route all traffic to this IP through the selected tunnel during each ping</value></data>
+  <data name="VpnStageTemporary"><value>Prepare plan with a temporary route</value></data>
+  <data name="VpnOfferTemporary"><value>The current path uses another interface or is ambiguous. Enable a temporary route for the ping or choose another address.</value></data>
+  <data name="VpnProbeUnsafe"><value>Use a public IPv4 address outside local networks. Enable the tunnel and connect to the router by IP. Avoid VPN server addresses and existing /32 routes.</value></data>
+  <data name="VpnTemporaryPlan"><value>Only after confirmation. During each ping, all traffic to {0} will use {1}. The app removes the rule after each check. No routes will be transferred if the first ping fails.&#10;ip route {0} {1}&#10;no ip route {0} {1}</value></data>
   <data name="VpnCounts"><value>Service routes — {0}. Manual routes — {1}. Selected for transfer — {2}.</value></data>
   <data name="VpnOffline"><value>Connect to a router to manage WireGuard tunnels.</value></data>
   <data name="VpnMissing"><value>No WireGuard tunnels yet</value></data>

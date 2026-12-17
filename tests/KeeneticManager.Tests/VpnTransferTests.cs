@@ -235,6 +235,179 @@ public class VpnTransferTests
     private const string AddOld = "ip route 203.0.113.0/24 Wireguard0 auto !KM:Google+Work";
     private const string RemoveNew = "no ip route 203.0.113.0/24 Wireguard1";
     private const string RemoveOld = "no ip route 203.0.113.0/24 Wireguard0";
+    private const string AddProbe = "ip route 8.8.8.8/32 Wireguard1";
+    private const string RemoveProbe = "no " + AddProbe;
+    private const string Protected = "ip route 198.0.0.0/8 Wireguard0 auto !KM:Example";
+    private static readonly string WithBackup = Config
+        .Replace("    description \"Old tunnel\"", "    description London\n    up")
+        .Replace("    ip address 10.0.0.1", "    description Amsterdam\n    up\n    ip address 10.0.0.1")
+        .Replace("        allow-ips 10.0.0.0 255.255.255.0", "        allow-ips 0.0.0.0/0") +
+        "\nip route 8.8.8.0/24 Wireguard0\n" + Protected;
+
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Transfer_shows_coloured_states_and_previews_the_temporary_route_only_on_request(bool enabled)
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        var path = Path.Combine(folder.FullName, "router.txt");
+        File.WriteAllText(path + ".language", "ru");
+        var config = enabled ? WithBackup : WithBackup.Replace("Amsterdam\n    up", "Amsterdam\n    down");
+        var device = new ProbeRouter("success", config) { Temporary = true };
+        var window = new MainWindow(path, address => new RouterClient(address, device)) { Height = 900 };
+        T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+        void Click(string name) => Find<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        window.Show();
+        try
+        {
+            Find<TextBox>("Address").Text = Address.ToString();
+            Find<TextBox>("Password").Text = "example";
+            Click("ConnectButton");
+            while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, timeout.Token);
+            Click("VpnPageButton");
+            Find<ComboBox>("VpnManaged").SelectedIndex = 1;
+            var source = Find<TextBlock>("VpnFromState");
+            var target = Find<TextBlock>("VpnToState");
+            Assert.Equal("Включён", source.Text);
+            Assert.Equal(enabled ? "Включён" : "Отключён", target.Text);
+            Assert.Equal(target.Text, Find<TextBlock>("VpnState").Text);
+            Assert.Equal(enabled, source.Foreground!.ToString() == target.Foreground!.ToString());
+            Assert.Equal(target.Foreground.ToString(), Find<TextBlock>("VpnState").Foreground!.ToString());
+            Assert.Contains("198.0.0.0/8", Find<TextBlock>("VpnRetained").Text);
+            Assert.Contains("К переносу — 1", Find<TextBlock>("VpnCounts").Text);
+            var temporary = Find<CheckBox>("VpnTemporaryProbe");
+            Assert.Equal(enabled, temporary.IsVisible);
+            Assert.False(temporary.IsChecked);
+            if (enabled)
+            {
+                Click("VpnStage");
+                while (!Find<Button>("VpnStage").IsEnabled) await Task.Delay(10, timeout.Token);
+                Assert.Contains("временный маршрут", Find<TextBlock>("VpnTransferStatus").Text);
+                Assert.False(Find<Grid>("PlanPage").IsVisible);
+                temporary.IsChecked = true;
+            }
+            else
+            {
+                Assert.False(Find<Button>("VpnStage").IsVisible);
+                Assert.Contains("включите", Find<TextBlock>("VpnTransferStatus").Text);
+            }
+            void Capture(string name)
+            {
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                DocumentationTests.CaptureWindow(window, name);
+            }
+            Capture(enabled ? "temporary-enabled" : "temporary-disabled");
+            if (enabled)
+            {
+                Click("VpnStage");
+                Assert.True(Find<Grid>("PlanPage").IsVisible);
+                var summary = Find<TextBlock>("PlanTarget").Text;
+                Assert.Contains(AddProbe, summary);
+                Assert.Contains(RemoveProbe, summary);
+                Assert.Contains("198.0.0.0/8", summary);
+                Assert.Equal(1, Find<ListBox>("PlanList").ItemCount);
+                Capture("temporary-plan");
+            }
+            Assert.Equal(0, device.Probes);
+            Assert.Empty(device.Commands);
+        }
+        finally { window.Close(); folder.Delete(true); }
+    }
+
+    private static RouteDraft TemporaryTransfer()
+    {
+        var plan = new RouteDraft(Address, WithBackup);
+        var result = plan.StageTunnelTransfer("Wireguard0", "Wireguard1", false, IPAddress.Parse("8.8.8.8"),
+            temporaryProbe: true, retainProtected: true);
+        Assert.Null(result.Issue);
+        Assert.Equal(1, result.Count);
+        Assert.Equal("198.0.0.0/8", Assert.Single(plan.RetainedTunnelNetworks));
+        return plan;
+    }
+
+    [Theory]
+    [InlineData("10.0.0.2", "")]
+    [InlineData("8.8.8.8", "\nip route 8.8.8.8/32 Wireguard0")]
+    [InlineData("8.8.8.8", "\ninterface Home\n    ip address 8.8.8.1 255.255.255.0")]
+    [InlineData("8.8.8.8", "\ninterface Wireguard2\n    wireguard peer other\n        endpoint 8.8.8.8:443")]
+    public void Temporary_probe_rejects_occupied_private_or_local_addresses(string host, string extra)
+    {
+        var plan = new RouteDraft(Address, WithBackup + extra);
+        Assert.Equal("VpnProbeUnsafe", plan.StageTunnelTransfer("Wireguard0", "Wireguard1", false,
+            IPAddress.Parse(host), temporaryProbe: true, retainProtected: true).Issue);
+        Assert.Empty(plan.Changes);
+        Assert.Null(plan.TemporaryProbeRoute);
+    }
+
+    [Fact]
+    public void Temporary_probe_recovery_removes_only_verified_rules_in_reverse_order()
+    {
+        var plan = TemporaryTransfer();
+        var journal = RouterClient.RouteStepHashes(plan).ToArray();
+        string[]? Restore(string running) => RouterClient.PreviewInterruptedRoutes(WithBackup, running, journal);
+        var moved = WithBackup.Replace(AddOld, AddNew);
+        Assert.Equal([RemoveProbe], Restore(WithBackup + "\n" + AddProbe)!);
+        Assert.Equal([AddOld, RemoveNew], Restore(moved)!);
+        Assert.Equal([RemoveProbe, AddOld, RemoveNew], Restore(moved + "\n" + AddProbe)!);
+        Assert.Null(Restore(WithBackup + "\nip route 8.8.8.8/32 Wireguard0"));
+        Assert.Null(Restore(moved + "\n" + AddProbe + "\nip route 192.0.2.51/32 Wireguard1"));
+        plan.Undo(plan.Changes.Single().Route.Line);
+        Assert.Null(plan.TemporaryProbeRoute);
+        Assert.Empty(plan.RetainedTunnelNetworks);
+        Assert.Empty(RouterClient.RouteStepHashes(plan));
+    }
+
+    [Theory]
+    [InlineData("success", 2)]
+    [InlineData("existing-host", 0)]
+    [InlineData("wrong-host", 0)]
+    [InlineData("lost-probe-add", 0)]
+    [InlineData("lost-probe-remove", 1)]
+    [InlineData("no-reply", 1)]
+    [InlineData("lost-after-switch", 2)]
+    [InlineData("cancel-probe", 1)]
+    public async Task Temporary_probe_checks_exact_paths_cleans_up_and_never_saves_the_probe_route(string scenario, int probes)
+    {
+        var device = new ProbeRouter(scenario, WithBackup) { Temporary = true, PauseProbe = scenario == "cancel-probe" };
+        using var client = new RouterClient(Address, device);
+        var folder = Directory.CreateTempSubdirectory();
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        try
+        {
+            var file = Path.Combine(folder.FullName, "pending.db");
+            var apply = ApplyJournal.ApplyAsync(file, client, TemporaryTransfer(), _ => { }, stop.Token);
+            if (device.PauseProbe)
+            {
+                await device.ProbeStarted.Task.WaitAsync(stop.Token);
+                stop.Cancel();
+            }
+            if (scenario == "success")
+            {
+                var saved = await apply;
+                Assert.Equal([AddProbe, RemoveProbe, AddNew, RemoveOld, AddProbe, RemoveProbe, "system configuration save"], device.Commands);
+                Assert.DoesNotContain(AddProbe, saved);
+                Assert.Contains(Protected, saved);
+                Assert.Contains("ip route 8.8.8.0/24 Wireguard0", saved);
+                Assert.Contains(AddNew, saved);
+            }
+            else
+            {
+                var error = await Assert.ThrowsAsync<RouterException>(() => apply);
+                Assert.Equal(scenario == "existing-host" ? RouterError.TunnelUnavailable : RouterError.TransferRestored, error.Kind);
+                Assert.Equal(WithBackup, device.Saved);
+                Assert.True(new RouterClient.ConfigurationState(WithBackup).Matches(device.Running));
+                Assert.DoesNotContain("system configuration save", device.Commands);
+                if (scenario == "existing-host") Assert.Empty(device.Commands);
+                else if (scenario != "lost-after-switch") Assert.Equal([AddProbe, RemoveProbe], device.Commands);
+            }
+            Assert.Equal(probes, device.Probes);
+            using var journal = new ApplyJournal(file);
+            Assert.Null(await journal.InspectAsync(client, device.Saved, default));
+        }
+        finally { folder.Delete(true); }
+    }
 
     private static RouteDraft Transfer()
     {
@@ -460,6 +633,7 @@ public class VpnTransferTests
 
     private sealed class ProbeRouter(string scenario, string config = Config) : HttpMessageHandler
     {
+        public bool Temporary { get; init; }
         public bool PauseProbe { get; init; }
         public TaskCompletionSource ProbeStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int Probes { get; private set; }
@@ -488,6 +662,14 @@ public class VpnTransferTests
                         Commands.Add(command);
                         switch (command)
                         {
+                            case AddProbe:
+                                running += "\n" + AddProbe;
+                                if (scenario == "lost-probe-add") throw new HttpRequestException();
+                                break;
+                            case RemoveProbe:
+                                running = running.Replace(AddProbe, "");
+                                if (scenario == "lost-probe-remove") throw new HttpRequestException();
+                                break;
                             case RemoveManualOld: running = running.Replace(ManualOld, ""); break;
                             case RemoveManualNew: running = running.Replace(ManualNew, ""); break;
                             case ManualOld or ManualNew: running += "\n" + command; break;
@@ -514,6 +696,9 @@ public class VpnTransferTests
                 case "/rci/show/ip/route":
                     var routes = new List<object> { new { destination = "0.0.0.0/0", @interface = "ISP" },
                         new { destination = "10.0.0.0/24", @interface = "Wireguard1" } };
+                    if (Temporary) routes.Add(new { destination = "8.8.8.0/24", @interface = "Wireguard0" });
+                    if (running.Contains(AddProbe) || scenario == "existing-host")
+                        routes.Add(new { destination = "8.8.8.8/32", @interface = scenario == "wrong-host" ? "ISP" : "Wireguard1" });
                     if (!PrimaryDown && scenario == "failover")
                         routes.Add(new { destination = "10.1.0.0/24", @interface = "Wireguard0" });
                     if (!PrimaryDown && running.Contains(ManualOld)) routes.Add(new { destination = "203.0.113.77/32", @interface = "Wireguard0" });
@@ -529,7 +714,8 @@ public class VpnTransferTests
                     {
                         using var body = await request.Content!.ReadFromJsonAsync<JsonDocument>(token);
                         bool returning = scenario == "failover" && Saved.Contains(AddNew);
-                        probeHost = returning ? "10.1.0.2" : "10.0.0.2";
+                        if (Temporary) Assert.Contains(AddProbe, running);
+                        probeHost = Temporary ? "8.8.8.8" : returning ? "10.1.0.2" : "10.0.0.2";
                         Assert.Equal(returning ? "Wireguard0" : "Wireguard1", body!.RootElement.GetProperty("source-interface").GetString());
                         Assert.Equal(probeHost, body.RootElement.GetProperty("host").GetString());
                         Probes++;

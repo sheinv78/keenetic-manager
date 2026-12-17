@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using System.Text;
 using KeeneticManager.Core.Router;
@@ -17,6 +18,9 @@ public partial class MainWindow
     private string? vpnMessage;
     private string? vpnDetail;
     private WireGuardTunnel? countedTunnel;
+    private WireGuardTunnel? countedTarget;
+    private bool countedManual;
+    private IReadOnlyList<string> retainedNetworks = [];
     private int managedRouteCount, manualRouteCount;
 
     private void OpenTunnelService(object? sender, RoutedEventArgs args)
@@ -80,9 +84,12 @@ public partial class MainWindow
             if (VpnSwap.IsEnabled) VpnFrom.SelectedItem = VpnTo.SelectedItem;
         };
         VpnManual.IsCheckedChanged += (_, _) => OnVpnInputChanged();
+        VpnTemporaryProbe.IsCheckedChanged += (_, _) => OnVpnInputChanged();
         VpnHost.PropertyChanged += (_, args) =>
         {
-            if (args.Property == TextBox.TextProperty) OnVpnInputChanged();
+            if (args.Property != TextBox.TextProperty) return;
+            VpnTemporaryProbe.IsChecked = false;
+            OnVpnInputChanged();
         };
         VpnStage.Click += async (_, _) => await PrepareVpnTransferAsync();
     }
@@ -141,6 +148,7 @@ public partial class MainWindow
             if (changed.SelectedItem is WireGuardTunnel selected && other.SelectedItem == selected)
                 other.SelectedItem = args.RemovedItems.OfType<WireGuardTunnel>().FirstOrDefault();
             VpnManual.IsChecked = false;
+            VpnTemporaryProbe.IsChecked = false;
         }
         finally { updatingVpn = false; }
         OnVpnInputChanged();
@@ -154,6 +162,22 @@ public partial class MainWindow
         vpnDetail = null;
         RenderVpn();
     }
+
+    private static readonly IBrush TunnelOnBrush = Brush.Parse("#08743F");
+    private static readonly IBrush TunnelOffBrush = Brush.Parse("#B42318");
+    private static readonly IBrush TunnelUnknownBrush = Brush.Parse("#52666B");
+
+    private static IBrush TunnelStateBrush(bool? enabled) =>
+        enabled switch { true => TunnelOnBrush, false => TunnelOffBrush, null => TunnelUnknownBrush };
+
+    private void RenderTunnelState(TextBlock label, bool? enabled)
+    {
+        label.Text = T(enabled switch { true => "VpnEnabled", false => "VpnDisabled", null => "VpnUnknownState" });
+        label.Foreground = TunnelStateBrush(enabled);
+    }
+
+    private string RetainedRoutesHint(string source, IReadOnlyList<string> networks) =>
+        string.Format(culture, T("VpnRetained"), source, string.Join(", ", networks));
 
     private void RenderVpn()
     {
@@ -174,6 +198,7 @@ public partial class MainWindow
                 : null;
             VpnTo.SelectedItem = draft?.Tunnels.Count == 2 ? draft.Tunnels.First(t => t != VpnFrom.SelectedItem) : null;
             VpnManual.IsChecked = false;
+            VpnTemporaryProbe.IsChecked = false;
             VpnHost.Text = "8.8.8.8";
             updatingVpn = false;
         }
@@ -193,7 +218,7 @@ public partial class MainWindow
         var enabled = managed?.Enabled;
         VpnAccess.Text = T(managed?.InternetAccess == true ? "VpnInternetOn" : "VpnInternetOff") +
             (managed?.IgnoresDns == true ? " · " + T("VpnDnsOff") : "");
-        VpnState.Text = T(enabled switch { true => "VpnEnabled", false => "VpnDisabled", null => "VpnUnknownState" });
+        RenderTunnelState(VpnState, enabled);
         VpnToggle.IsVisible = enabled.HasValue;
         VpnToggle.Content = T(enabled == true ? "VpnDisable" : "VpnEnable");
         var pending = online ? journalReview?.Tunnel : null;
@@ -246,12 +271,23 @@ public partial class MainWindow
         AutomationProperties.SetName(VpnSwap, T("VpnSwap"));
         ToolTip.SetTip(VpnSwap, T("VpnSwap"));
         VpnManual.Content = T("VpnManual");
-        VpnStage.Content = T("VpnStage");
         var source = VpnFrom.SelectedItem as WireGuardTunnel;
         var target = VpnTo.SelectedItem as WireGuardTunnel;
         var hasPair = source != null && target != null && source != target;
+        VpnFromState.IsVisible = source?.Enabled != null;
+        VpnToState.IsVisible = target?.Enabled != null;
+        RenderTunnelState(VpnFromState, source?.Enabled);
+        RenderTunnelState(VpnToState, target?.Enabled);
         VpnSwap.IsEnabled = hasPair;
         VpnHostLabel.Text = string.Format(culture, T("VpnHost"), target?.ChoiceLabel);
+        bool includeManual = VpnManual.IsChecked == true;
+        if (source != countedTunnel || target != countedTarget || includeManual != countedManual)
+        {
+            countedTarget = target;
+            countedManual = includeManual;
+            retainedNetworks = source != null && target != null
+                ? draft!.ProtectedTunnelNetworks(source.Name, target.Name, includeManual) : [];
+        }
         if (source != countedTunnel)
         {
             countedTunnel = source;
@@ -260,19 +296,26 @@ public partial class MainWindow
             VpnServices.ItemsSource = source == null ? null : draft!.ServicesOnTunnel(source.Name).ToArray();
         }
         var hasRoutes = managedRouteCount + manualRouteCount > 0;
-        var transferCount = managedRouteCount + (VpnManual.IsChecked == true ? manualRouteCount : 0);
+        var transferCount = managedRouteCount + (includeManual ? manualRouteCount : 0) - retainedNetworks.Count;
+        VpnRetained.IsVisible = retainedNetworks.Count > 0;
+        VpnRetained.Text = source == null ? "" : RetainedRoutesHint(source.ChoiceLabel, retainedNetworks);
         VpnManual.IsVisible = manualRouteCount > 0;
         VpnCounts.IsVisible = source != null;
         VpnCounts.Text = hasRoutes
             ? string.Format(culture, T("VpnCounts"), managedRouteCount, manualRouteCount, transferCount) : T("VpnNoRoutes");
         VpnServices.IsVisible = VpnServices.ItemCount > 0;
-        var canTest = VpnTransfer.IsVisible && hasRoutes && hasPair;
+        var canTest = VpnTransfer.IsVisible && hasRoutes && hasPair && target?.Enabled != false;
         VpnHostLabel.IsVisible = VpnHost.IsVisible = VpnStage.IsVisible = canTest;
+        VpnTemporaryProbe.IsVisible = canTest && target?.Enabled == true;
+        VpnTemporaryLabel.Text = T("VpnTemporaryLabel");
+        AutomationProperties.SetName(VpnTemporaryProbe, VpnTemporaryLabel.Text);
+        VpnStage.Content = T(VpnTemporaryProbe.IsChecked == true ? "VpnStageTemporary" : "VpnStage");
         VpnStage.IsEnabled = canTest && draft is { PlanCount: 0 } && connectionCancellation == null && applyCancellation == null &&
             !openingFile && vpnProbe == null &&
             transferCount > 0 && !string.IsNullOrWhiteSpace(VpnHost.Text);
         var state = !online ? null : vpnProbe != null ? "VpnProbing" :
-            vpnMessage ?? (draft?.PlanCount > 0 ? "ServicePendingPlan" : null);
+            vpnMessage ?? (draft?.PlanCount > 0 ? "ServicePendingPlan" :
+                hasPair && target?.Enabled == false ? "VpnEnableTarget" : null);
         var status = state switch
         {
             "VpnRenamed" or "VpnSwitchedOn" or "VpnSwitchedOff" or "VpnSwitchConflict" => VpnManagementStatus,
@@ -285,7 +328,7 @@ public partial class MainWindow
         VpnStatus.IsVisible = state != null && status == VpnStatus;
         VpnManagementStatus.IsVisible = state != null && status == VpnManagementStatus;
         VpnTransferStatus.IsVisible = state != null && status == VpnTransferStatus;
-        status.Text = state == null ? "" : string.Format(culture, T(state), vpnDetail);
+        status.Text = state == null ? "" : string.Format(culture, T(state), state == "VpnEnableTarget" ? target?.ChoiceLabel : vpnDetail);
     }
 
     private async Task PickWireGuardAsync(PendingTunnel? cancel = null)
@@ -404,6 +447,21 @@ public partial class MainWindow
             RenderVpn();
             return;
         }
+        void StageTransfer(bool temporary)
+        {
+            var plan = snapshot.StageTunnelTransfer(source.Name, target.Name, includeManual, host,
+                temporaryProbe: temporary, retainProtected: true);
+            vpnMessage = plan.Issue;
+            vpnDetail = plan.Network;
+            if (plan.Count > 0) OpenDraft();
+            else RenderVpn();
+        }
+        if (VpnTemporaryProbe.IsVisible && VpnTemporaryProbe.IsChecked == true)
+        {
+            // До подтверждения не устанавливаем маршрут и не запускаем ping через другой интерфейс.
+            StageTransfer(true);
+            return;
+        }
         using var request = new CancellationTokenSource();
         vpnProbe = request;
         RenderVpn();
@@ -411,7 +469,7 @@ public partial class MainWindow
         {
             if (!await device.IsProbeRoutedThroughAsync(target, host, request.Token))
             {
-                if (!request.IsCancellationRequested) vpnMessage = "VpnProbePath";
+                if (!request.IsCancellationRequested) vpnMessage = VpnTemporaryProbe.IsVisible ? "VpnOfferTemporary" : "VpnProbePath";
                 return;
             }
             request.Token.ThrowIfCancellationRequested();
@@ -420,10 +478,7 @@ public partial class MainWindow
                 VpnFrom.SelectedItem != source || VpnTo.SelectedItem != target ||
                 VpnHost.Text?.Trim() != text || (VpnManual.IsChecked == true) != includeManual) return;
             if (!replied) { vpnMessage = "VpnNoReply"; return; }
-            var result = snapshot.StageTunnelTransfer(source.Name, target.Name, includeManual, host);
-            vpnMessage = result.Issue;
-            vpnDetail = result.Network;
-            if (result.Count > 0) OpenDraft();
+            StageTransfer(false);
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
         catch (RouterException ex)

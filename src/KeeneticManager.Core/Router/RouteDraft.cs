@@ -97,6 +97,8 @@ public sealed partial class RouteDraft
     public RouteMerge? Merge { get; private set; }
     public RouteCleanup? Cleanup { get; private set; }
     public bool IsTunnelTransfer => changes.Values.FirstOrDefault()?.ProbeHost != null;
+    internal StaticRoute? TemporaryProbeRoute { get; private set; }
+    internal IReadOnlyList<string> RetainedTunnelNetworks { get; private set; } = [];
     private bool HasTunnelEdit => TunnelState != null || Rename != null || Removal != null || DiscardImport != null;
     public bool HasExclusivePlan => Resolver != null || Zone != null || IsTunnelTransfer || Rebuild != null || Import != null || HasTunnelEdit || Merge != null || Cleanup != null;
     public int PlanCount => Rebuild != null ? 1 : changes.Count + (Resolver == null && Zone == null && Import == null && !HasTunnelEdit && Merge == null ? 0 : 1);
@@ -164,6 +166,11 @@ public sealed partial class RouteDraft
         {
             changes.Remove(line);
             splitNetworks.Remove(line);
+            if (changes.Count == 0)
+            {
+                TemporaryProbeRoute = null;
+                RetainedTunnelNetworks = [];
+            }
         }
     }
 
@@ -276,7 +283,16 @@ public sealed partial class RouteDraft
     public IReadOnlyList<StaticRoute> TunnelRoutes(string source, bool includeManual) => Report.Routes.Where(r =>
         r.Fields.Exit == source && r.Network != "0.0.0.0/0" && (includeManual || Owners(r).Length > 0)).ToArray();
 
-    public (int Count, string? Issue, string? Network) StageTunnelTransfer(string source, string target, bool includeManual, IPAddress probeHost)
+    internal IReadOnlyList<string> ProtectedTunnelNetworks(string source, string target, bool includeManual)
+    {
+        var addresses = Tunnels.Where(t => t.Name == source || t.Name == target).SelectMany(t => t.Endpoints).ToList();
+        if (IPAddress.TryParse(Address?.Host, out var router)) addresses.Add(router);
+        return TunnelRoutes(source, includeManual).Where(r => addresses.Any(IPNetwork.Parse(r.Network).Contains))
+            .Select(r => r.Network).ToArray();
+    }
+
+    public (int Count, string? Issue, string? Network) StageTunnelTransfer(string source, string target, bool includeManual,
+        IPAddress probeHost, bool temporaryProbe = false, bool retainProtected = false)
     {
         if (Cleanup != null) return (0, "VpnConflict", Cleanup.Items[0].Route.Network);
         if (Rebuild != null) return (0, "VpnConflict", Rebuild.Target);
@@ -287,21 +303,27 @@ public sealed partial class RouteDraft
         if (probeHost.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork || IPAddress.IsLoopback(probeHost) ||
             probeHost.GetAddressBytes()[0] is 0 or >= 224 || IsLocalAddress(probeHost) || !tunnel.Covers(new IPNetwork(probeHost, 32)))
             return (0, "VpnInvalidHost", null);
-        var selected = TunnelRoutes(source, includeManual);
-        if (selected.Count == 0) return (0, "VpnNoRoutes", null);
-        var protectedAddresses = Tunnels.Where(t => t.Name == source || t == tunnel).SelectMany(t => t.Endpoints).ToList();
-        if (IPAddress.TryParse(Address?.Host, out var router)) protectedAddresses.Add(router);
+        var probeNetwork = new IPNetwork(probeHost, 32);
+        if (temporaryProbe && (tunnel.Enabled != true || !RouteDraft.IsInterface(target) ||
+            !NetworkRegistry.IsPublic(probeNetwork) || !IPAddress.TryParse(Address?.Host, out _) ||
+            Tunnels.Any(t => t.Endpoints.Contains(probeHost)) || existingNetworks.Contains(probeNetwork.ToString()) ||
+            InterfaceNetworks().Any(n => n.Network.Contains(probeHost)))) return (0, "VpnProbeUnsafe", null);
+        var retained = ProtectedTunnelNetworks(source, target, includeManual);
+        if (!retainProtected && retained.Count > 0) return (0, "VpnProtected", retained[0]);
+        var selected = TunnelRoutes(source, includeManual).Where(r => !retained.Contains(r.Network)).ToArray();
+        if (selected.Length == 0) return retained.Count > 0 ? (0, "VpnProtected", retained[0]) : (0, "VpnNoRoutes", null);
         foreach (var route in selected)
         {
             var network = IPNetwork.Parse(route.Network);
-            if (protectedAddresses.Any(network.Contains)) return (0, "VpnProtected", route.Network);
             if (!tunnel.Covers(network)) return (0, "VpnCoverage", route.Network);
             if (changes.ContainsKey(route.Line) || !CanStage(route, target)) return (0, "VpnConflict", route.Network);
         }
         if (PlanCount != 0 || Report.Skipped != 0) return (0, "VpnSeparate", null);
+        TemporaryProbeRoute = temporaryProbe ? new StaticRoute(0, probeNetwork.ToString(), target, null) : null;
+        RetainedTunnelNetworks = retained;
         foreach (var route in selected)
             changes.Add(route.Line, new RouteChange(route, target, probeHost: probeHost));
-        return (selected.Count, null, null);
+        return (selected.Length, null, null);
     }
 
     public bool CanComment(StaticRoute route) =>

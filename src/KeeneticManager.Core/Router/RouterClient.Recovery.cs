@@ -33,6 +33,7 @@ public sealed partial class RouterClient
     internal static IEnumerable<string> RouteStepHashes(RouteDraft draft)
     {
         var transfer = draft.IsTunnelTransfer;
+        if (draft.TemporaryProbeRoute is { } temporary) yield return "probe:" + StepHash(new(temporary, true));
         foreach (var change in draft.Merge == null ? draft.Changes.SelectMany(c => c.Steps()) : draft.MergeSteps)
         {
             if (!transfer && !change.IsAddition) yield return StepHash(new(change.Route, false));
@@ -61,7 +62,13 @@ public sealed partial class RouterClient
         var expected = new ConfigurationState(saved);
         var steps = new Stack<TransferStep>();
         var interfaces = new RouteDraft(null, saved).Interfaces.ToHashSet();
-        foreach (var hash in hashes.Take(differences.Count))
+        // Во время любой из двух проб временное правило добавлено последним. Убираем его первым.
+        var temporary = hashes[0].StartsWith("probe:", StringComparison.Ordinal) ? hashes[0][6..] : null;
+        var regular = temporary == null ? hashes : hashes.Skip(1);
+        bool probing = temporary != null && differences.ContainsKey(temporary);
+        if (probing && differences.Count != 1 && differences.Count != hashes.Length) return null;
+        var prefix = regular.Take(differences.Count - (probing ? 1 : 0));
+        foreach (var hash in probing ? prefix.Append(temporary!) : prefix)
         {
             if (!differences.Remove(hash, out var step) || !SupportsLiveCommand(step.Reverse().Command) ||
                 ambiguous.Contains((step.Route.Network, step.Route.Fields.Exit)) ||
@@ -71,7 +78,7 @@ public sealed partial class RouterClient
             step.Apply(expected);
             steps.Push(step);
         }
-        return expected.Matches(running) ? steps : null;
+        return differences.Count == 0 && expected.Matches(running) ? steps : null;
     }
 
     internal static string[]? PreviewInterruptedRoutes(string saved, string running, string[] hashes) =>

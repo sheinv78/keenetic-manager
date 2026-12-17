@@ -33,6 +33,7 @@ public sealed partial class RouterClient
     {
         var original = new ConfigurationState(draft.Baseline);
         var completed = new Stack<TransferStep>();
+        var temporary = draft.TemporaryProbeRoute;
         TransferStep? pending = null;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         var ct = deadline.Token;
@@ -44,21 +45,52 @@ public sealed partial class RouterClient
                 throw Changed();
         }
 
+        void Record(TransferStep step)
+        {
+            step.Apply(expected);
+            // Удаление временного правила завершает пару. При откате создавать его заново нельзя.
+            if (step.Route == temporary && !step.Adding) completed.Pop();
+            else completed.Push(step);
+        }
+
         async Task Send(TransferStep step)
         {
             deadline.CancelAfter(timeout);
             executing?.Invoke(step.Command);
             pending = step;
             await ExecuteAsync(step.Command, ct);
-            step.Apply(expected);
-            completed.Push(step);
+            Record(step);
             pending = null;
             await VerifyConfiguration(deadline);
         }
 
         var first = changes[0];
         var tunnel = draft.Tunnels.Single(item => item.Name == first.Target);
+        async Task CheckWithTemporaryRoute(StaticRoute route)
+        {
+            deadline.CancelAfter(timeout);
+            if ((await ReadActiveRoutesAsync(ct)).Any(r => r.Network == route.Network)) throw Changed();
+            await VerifyConfiguration(deadline);
+            await Send(new(route, true));
+            VerifyProbePath(await ReadActiveRoutesAsync(ct));
+            deadline.CancelAfter(timeout);
+            bool replied = await ProbeTunnelAsync(tunnel, first.ProbeHost!, ct);
+            deadline.CancelAfter(timeout);
+            VerifyProbePath(await ReadActiveRoutesAsync(ct));
+            await VerifyConfiguration(deadline);
+            await Send(new(route, false));
+            if ((await ReadActiveRoutesAsync(ct)).Any(r => r.Network == route.Network) || !replied) throw Changed();
+
+            void VerifyProbePath(IReadOnlyList<ActiveRoute> routes)
+            {
+                var matches = routes.Where(r => r.Network == route.Network).ToArray();
+                if (matches.Length != 1 || matches[0].Exit != tunnel.Name) throw Changed();
+            }
+        }
+
         var previous = await ReadActiveRoutesAsync(token);
+        if (temporary != null && previous.Any(r => r.Network == temporary.Network))
+            throw new RouterException(RouterError.TunnelUnavailable, "The probe host already has a route.");
         var networks = changes.Select(change => change.Route.Network).ToHashSet();
         var initialPaths = previous.Where(path => networks.Contains(path.Network)).ToArray();
         if (initialPaths.Any(path => path.Exit != first.Route.Fields.Exit) ||
@@ -66,6 +98,7 @@ public sealed partial class RouterClient
         await VerifyConfiguration(deadline);
         try
         {
+            if (temporary != null) await CheckWithTemporaryRoute(temporary);
             foreach (var change in changes)
             {
                 // До снятия старого правила оба выхода должны присутствовать в текущей конфигурации.
@@ -74,26 +107,25 @@ public sealed partial class RouterClient
                 VerifyTransferPaths([change], await ReadActiveRoutesAsync(ct));
             }
             deadline.CancelAfter(timeout);
-            if (!await IsProbeRoutedThroughAsync(tunnel, first.ProbeHost!, ct) ||
+            if (temporary != null) await CheckWithTemporaryRoute(temporary);
+            else if (!await IsProbeRoutedThroughAsync(tunnel, first.ProbeHost!, ct) ||
                 !await ProbeTunnelAsync(tunnel, first.ProbeHost!, ct)) throw Changed();
             deadline.CancelAfter(timeout);
             VerifyTransferPaths(changes, await ReadActiveRoutesAsync(ct));
             await VerifyConfiguration(deadline);
         }
-        catch (Exception ex) when (!token.IsCancellationRequested &&
-            ex is RouterException or HttpRequestException or IOException or JsonException or OperationCanceledException)
+        catch (Exception ex) when ((temporary != null || !token.IsCancellationRequested) && IsRouteFailure(ex))
         {
             // После потери ответа различаем только два известных состояния. Чужие изменения не отменяем.
-            using var recovery = CancellationTokenSource.CreateLinkedTokenSource(token);
+            using var recovery = new CancellationTokenSource();
             recovery.CancelAfter(timeout);
             if (pending != null)
             {
                 var running = await ReadRunningAsync(recovery.Token);
                 if (!expected.Matches(running))
                 {
-                    pending.Apply(expected);
+                    Record(pending);
                     if (!expected.Matches(running)) throw Changed();
-                    completed.Push(pending);
                 }
             }
             await VerifyConfiguration(recovery);
@@ -108,6 +140,7 @@ public sealed partial class RouterClient
             }
             var restored = await ReadActiveRoutesAsync(recovery.Token);
             VerifyPaths(initialPaths, restored.Where(path => networks.Contains(path.Network)).ToArray());
+            if (temporary != null && restored.Any(r => r.Network == temporary.Network)) throw Changed();
             throw new RouterException(RouterError.TransferRestored, "Original tunnel routes were restored.");
         }
     }

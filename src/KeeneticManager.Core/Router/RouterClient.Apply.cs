@@ -37,6 +37,11 @@ public sealed partial class RouterClient
             bool CanSend(TransferStep step) => SupportsLiveCommand(step.Command) &&
                 (!transfer && undo == null || SupportsLiveCommand(step.Reverse().Command));
 
+            if (draft.TemporaryProbeRoute is { } temporary && (!transfer || !CanSend(new(temporary, true)) ||
+                !CanSend(new(temporary, false)) || changes.Any(c => c.Target != temporary.Fields.Exit ||
+                    $"{c.ProbeHost}/32" != temporary.Network || c.Route.Network == temporary.Network)))
+                throw new RouterException(RouterError.RouteCommandUnsupported, "Invalid temporary probe route.");
+
             foreach (var change in changes)
             {
                 if (!change.IsAddition && !CanSend(new(change.Route, false)) ||
@@ -147,7 +152,9 @@ public sealed partial class RouterClient
                 }
             }
 
-            foreach (var probe in changes.Where(c => c.ProbeHost != null).Select(c => (Target: c.Target!, Host: c.ProbeHost!)).Distinct())
+            // Для временного маршрута первую проверку выполняем внутри переноса, под защитой отката.
+            foreach (var probe in changes.Where(c => c.ProbeHost != null && draft.TemporaryProbeRoute == null)
+                .Select(c => (Target: c.Target!, Host: c.ProbeHost!)).Distinct())
             {
                 var tunnel = draft.Tunnels.Single(t => t.Name == probe.Target);
                 deadline.CancelAfter(timeout);

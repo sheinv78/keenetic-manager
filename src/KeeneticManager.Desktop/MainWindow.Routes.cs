@@ -86,7 +86,16 @@ public partial class MainWindow
             DnsProvider.ItemTemplate = new FuncDataTemplate<string>((name, _) => name == null ? null : InterfaceItem(name));
         VpnManaged.ItemTemplate = VpnFrom.ItemTemplate = VpnTo.ItemTemplate =
             new FuncDataTemplate<WireGuardTunnel>((tunnel, _) =>
-                tunnel == null ? null : InterfaceItem(tunnel.Name, tunnel.ChoiceLabel));
+            {
+                if (tunnel == null) return null;
+                var name = InterfaceItem(tunnel.Name, tunnel.ChoiceLabel);
+                var dot = new Avalonia.Controls.Shapes.Ellipse
+                {
+                    Width = 9, Height = 9, Fill = TunnelStateBrush(tunnel.Enabled), Margin = new(0, 0, 8, 0)
+                };
+                Grid.SetColumn(name, 1);
+                return new Grid { ColumnDefinitions = new("Auto,*"), Children = { dot, name } };
+            });
         ShowAllRouteExits.IsCheckedChanged += (_, _) => RefreshExits(TargetExit, ShowAllRouteExits);
         ShowAllServiceExits.IsCheckedChanged += (_, _) => RefreshExits(ServiceExit, ShowAllServiceExits);
         TargetExit.SelectionChanged += (_, _) => UpdateRouteButtons();
@@ -405,7 +414,11 @@ public partial class MainWindow
                 foreach (var source in draft.Changes.Where(c => c.Sources != null).SelectMany(c => c.Sources!).Distinct())
                     PlanTarget.Text += $"\n{source.Key} · SHA-256 {source.Value[..12]}…";
             foreach (var probe in draft.Changes.Where(c => c.ProbeHost != null).Select(c => (c.Target, c.ProbeHost)).Distinct())
-                PlanTarget.Text += "\n" + string.Format(culture, T("VpnRecheck"), probe.Target, probe.ProbeHost);
+                PlanTarget.Text += "\n" + string.Format(culture, T("VpnRecheck"), ExitLabel(probe.Target!), probe.ProbeHost);
+            if (draft.TemporaryProbeRoute is { } route)
+                PlanTarget.Text += "\n" + string.Format(culture, T("VpnTemporaryPlan"), route.Network, route.Fields.Exit);
+            if (draft.RetainedTunnelNetworks.Count > 0 && draft.IsTunnelTransfer)
+                PlanTarget.Text += "\n" + RetainedRoutesHint(ExitLabel(draft.Changes.First().Route.Fields.Exit), draft.RetainedTunnelNetworks);
         }
         var plannedRows = draft?.Resolver != null ? new[] { new PlanRow(0,
             draft.ReturningDns ? T(draft.AllowingProviderDns ? "DnsAllowProvider" : "DnsRestore") :
