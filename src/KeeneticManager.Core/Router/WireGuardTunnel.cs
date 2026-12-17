@@ -8,7 +8,14 @@ public sealed class WireGuardTunnel(string name)
 {
     public string Name { get; } = name;
     public string Description { get; private set; } = "";
-    public string Label => RouterText.InterfaceLabel(Name, Description);
+    private string alias = "";
+    private string Title => string.IsNullOrWhiteSpace(Description) ? alias : Description;
+    public string DisplayName => RouterText.ForDisplay(Title);
+    public string Label => RouterText.InterfaceLabel(Name, Title);
+    public string ChoiceLabel => ambiguousTitle || string.IsNullOrWhiteSpace(Title) ? Label : DisplayName;
+    private bool ambiguousTitle;
+    internal int DescriptionLine { get; private set; }
+    internal bool CanRename => DescriptionLine >= 0 && Name.StartsWith("Wireguard", StringComparison.Ordinal);
     public bool? Enabled { get; private set; }
     public bool InternetAccess { get; private set; }
     public bool IgnoresDns { get; private set; }
@@ -57,7 +64,7 @@ public sealed class WireGuardTunnel(string name)
                 if (!name.StartsWith("Wireguard", StringComparison.OrdinalIgnoreCase) || name.Length == 9 ||
                     !name[9..].All(char.IsAsciiDigit)) continue;
                 if (!tunnels.TryGetValue(name, out current)) tunnels.Add(name, current = new(name));
-                else { current.Enabled = null; current.StateLine = -1; }
+                else { current.Enabled = null; current.StateLine = current.DescriptionLine = -1; }
                 continue;
             }
             if (current == null) continue;
@@ -74,8 +81,13 @@ public sealed class WireGuardTunnel(string name)
             }
             if (command.StartsWith("wireguard peer ", StringComparison.Ordinal)) peer = true;
             else if (command is "!" or "exit") peer = false;
-            else if (!peer && command.StartsWith("description ", StringComparison.Ordinal))
-                current.Description = command[12..].Trim('"');
+            else if (!peer && depth == indent && command.StartsWith("description ", StringComparison.Ordinal))
+            {
+                current.DescriptionLine = current.DescriptionLine == 0 ? number : -1;
+                current.Description = ReadDescription(command);
+            }
+            else if (!peer && depth == indent && command.StartsWith("rename ", StringComparison.Ordinal))
+                current.alias = command[7..].Trim().Trim('"');
             else if (peer && command.StartsWith("allow-ips ", StringComparison.Ordinal) && command.Length > 10 &&
                 char.IsAsciiDigit(command[10]))
             {
@@ -86,6 +98,9 @@ public sealed class WireGuardTunnel(string name)
                 IPEndPoint.TryParse(command[9..], out var endpoint) && endpoint.AddressFamily == AddressFamily.InterNetwork)
                 current.Endpoints.Add(endpoint.Address);
         }
+        foreach (var group in tunnels.Values.GroupBy(t => string.IsNullOrWhiteSpace(t.Title) ? t.Name : t.DisplayName,
+                     StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
+            foreach (var tunnel in group) tunnel.ambiguousTitle = true;
         foreach (var tunnel in tunnels.Values)
         {
             var ordered = tunnel.ranges.OrderBy(r => r.Start).ToArray();
@@ -98,5 +113,11 @@ public sealed class WireGuardTunnel(string name)
             }
         }
         return tunnels.Values.OrderBy(t => t.Name, StringComparer.Ordinal).ToArray();
+    }
+
+    internal static string ReadDescription(string command)
+    {
+        var value = command[12..].Trim();
+        return value.Length >= 2 && value[0] == '"' && value[^1] == '"' ? value[1..^1] : value;
     }
 }

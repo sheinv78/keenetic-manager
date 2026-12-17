@@ -176,7 +176,7 @@ internal sealed class ApplyJournal : IDisposable
             var added = WireGuardTunnel.Read(running).Where(t => !known.Contains(t.Name)).ToArray();
             if (added is [{ Enabled: false } tunnel])
                 return new("JournalTunnel", Tunnel: new(operation, tunnel.Name,
-                    new RouterClient.ConfigurationState(running).Fingerprint(), tunnel.IgnoresDns));
+                    new RouterClient.ConfigurationState(running).Fingerprint(), tunnel.IgnoresDns, tunnel.DescriptionLine > 0));
             return new("JournalConflict");
         }
         var hashes = steps.Split('\n');

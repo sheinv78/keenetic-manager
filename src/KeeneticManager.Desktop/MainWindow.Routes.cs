@@ -51,12 +51,12 @@ public partial class MainWindow
         SetServiceDestinations(ServiceProvider, draft?.ServiceProviders);
     }
 
-    private TextBlock InterfaceItem(string name)
+    private TextBlock InterfaceItem(string name, string? caption = null)
     {
         var label = draft?.InterfaceLabels.GetValueOrDefault(name) ?? name;
         var item = new TextBlock
         {
-            Text = label, MaxWidth = 276, TextWrapping = TextWrapping.Wrap,
+            Text = caption ?? label, MaxWidth = 276, TextWrapping = TextWrapping.Wrap,
             MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis
         };
         ToolTip.SetTip(item, label);
@@ -84,8 +84,9 @@ public partial class MainWindow
         ServiceTunnel.ItemTemplate = ServiceProvider.ItemTemplate =
             TargetExit.ItemTemplate = ServiceExit.ItemTemplate = ZoneVpn.ItemTemplate = ZoneDirect.ItemTemplate =
             DnsProvider.ItemTemplate = new FuncDataTemplate<string>((name, _) => name == null ? null : InterfaceItem(name));
-        VpnFrom.ItemTemplate = VpnTo.ItemTemplate = new FuncDataTemplate<WireGuardTunnel>((tunnel, _) =>
-            tunnel == null ? null : InterfaceItem(tunnel.Name));
+        VpnManaged.ItemTemplate = VpnFrom.ItemTemplate = VpnTo.ItemTemplate =
+            new FuncDataTemplate<WireGuardTunnel>((tunnel, _) =>
+                tunnel == null ? null : InterfaceItem(tunnel.Name, tunnel.ChoiceLabel));
         ShowAllRouteExits.IsCheckedChanged += (_, _) => RefreshExits(TargetExit, ShowAllRouteExits);
         ShowAllServiceExits.IsCheckedChanged += (_, _) => RefreshExits(ServiceExit, ShowAllServiceExits);
         TargetExit.SelectionChanged += (_, _) => UpdateRouteButtons();
@@ -415,6 +416,7 @@ public partial class MainWindow
             draft?.Cleanup is { } cleanup ? cleanup.Items.Select(FormatCleanupRow).ToArray() :
             draft?.Merge is { } merge ? new[] { FormatMergeRow(merge, draft.MergeSteps) } :
             draft?.TunnelState is { } toggle ? new[] { FormatTunnelState(toggle) } :
+            draft?.Rename is { } rename ? new[] { FormatTunnelRename(rename) } :
             draft?.Import is { } import ? new[] { FormatImportRow(import) } : plan?.Changes.Select(change => new PlanRow(change.Route.Line,
             $"{T(change.SplitAdditions.Count > 0 ? "PlanSplit" : "Planned")} · {change.Route.Network} · {change.Route.Fields.DisplayExit}" +
             (change.Target == null || change.Target == change.Route.Fields.Exit ? "" : $" → {change.Target}") +
@@ -530,6 +532,13 @@ public partial class MainWindow
                 vpnMessage = changed.Enable ? "VpnSwitchedOn" : "VpnSwitchedOff";
                 vpnDetail = changed.Tunnel.Label;
             }
+            if (approved.Rename is { } rename)
+            {
+                ShowPage("vpn");
+                VpnManaged.SelectedItem = newDraft.Tunnels.Single(t => t.Name == rename.Tunnel.Name);
+                vpnMessage = "VpnRenamed";
+                vpnDetail = rename.Title;
+            }
             if (approved.Import is { } created)
             {
                 ShowPage("vpn");
@@ -541,7 +550,7 @@ public partial class MainWindow
                     VpnTo.SelectedItem = imported;
                 }
                 vpnMessage = created.Enable ? "WgCreated" : "WgCreatedDown";
-                vpnDetail = created.Name;
+                vpnDetail = created.Label;
             }
         }
         catch (RouterException ex) when (ex.Kind == RouterError.JournalUnavailable && command == null)

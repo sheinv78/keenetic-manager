@@ -199,6 +199,12 @@
   <data name="ProfileNameUsed"><value>This name is in use. Choose another name.</value></data>
   <data name="DisableService"><value>Plan to disable</value></data>
   <data name="VpnTitle"><value>VPN connections</value></data>
+  <data name="VpnSetName"><value>Set name</value></data>
+  <data name="VpnRename"><value>Rename</value></data>
+  <data name="WgDescription"><value>Tunnel name</value></data>
+  <data name="VpnStageName"><value>Add to plan</value></data>
+  <data name="VpnNameError"><value>Use at least one letter or digit. Spaces and these characters are also allowed - _ . + ( ) [ ] @</value></data>
+  <data name="VpnRenamed"><value>The router saved the name “{0}”.</value></data>
   <data name="VpnIntro"><value>WireGuard tunnels</value></data>
   <data name="VpnSingle"><value>WireGuard tunnel</value></data>
   <data name="VpnTransferTitle"><value>Transfer routes</value></data>

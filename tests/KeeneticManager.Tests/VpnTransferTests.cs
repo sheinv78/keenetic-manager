@@ -95,7 +95,7 @@ public class VpnTransferTests
             Assert.True(Find<Button>("ImportWireGuard").IsEnabled);
             Assert.Equal(count >= 2, Find<StackPanel>("VpnTransfer").IsVisible);
             Assert.Equal(count == 1, Find<TextBlock>("VpnSingle").IsVisible);
-            if (count == 1) Assert.Equal("UnitedKingdomLondonS3 (Wireguard1)", Find<TextBlock>("VpnSingle").Text);
+            if (count == 1) Assert.Equal("UnitedKingdomLondonS3", Find<TextBlock>("VpnSingle").Text);
             if (count < 2)
             {
                 Assert.Null(from.SelectedItem);
@@ -113,7 +113,7 @@ public class VpnTransferTests
                 Assert.True(Find<TextBox>("VpnHost").IsVisible);
                 from.SelectedIndex = 1;
                 Assert.Equal("Wireguard0", Assert.IsType<WireGuardTunnel>(to.SelectedItem).Name);
-                Assert.Equal("Old tunnel (Wireguard0)", Find<TextBlock>("VpnOnlyTarget").Text);
+                Assert.Equal("Old tunnel", Find<TextBlock>("VpnOnlyTarget").Text);
                 Assert.False(Find<Button>("VpnStage").IsVisible);
             }
             else

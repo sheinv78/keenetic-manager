@@ -32,7 +32,37 @@ public partial class MainWindow
 
     private void InitializeVpn()
     {
-        VpnManaged.SelectionChanged += (_, _) => OnVpnInputChanged();
+        VpnManaged.SelectionChanged += (_, _) =>
+        {
+            VpnNameEditor.IsVisible = false;
+            OnVpnInputChanged();
+        };
+        VpnRename.Click += (_, _) =>
+        {
+            if (!VpnRename.IsEnabled || VpnManaged.SelectedItem is not WireGuardTunnel tunnel) return;
+            VpnName.Text = tunnel.DisplayName;
+            VpnNameEditor.IsVisible = true;
+            OnVpnInputChanged();
+            VpnName.Focus();
+            VpnName.SelectAll();
+        };
+        VpnName.PropertyChanged += (_, args) =>
+        {
+            if (args.Property == TextBox.TextProperty && VpnNameEditor.IsVisible) RenderVpn();
+        };
+        VpnCancelName.Click += (_, _) =>
+        {
+            VpnNameEditor.IsVisible = false;
+            RenderVpn();
+        };
+        VpnStageName.Click += (_, _) =>
+        {
+            if (!VpnNameEditor.IsVisible || !VpnStageName.IsEnabled ||
+                VpnManaged.SelectedItem is not WireGuardTunnel tunnel ||
+                draft?.StageTunnelRename(tunnel.Name, VpnName.Text ?? "") != true) return;
+            VpnNameEditor.IsVisible = false;
+            OpenDraft();
+        };
         ImportWireGuard.Click += async (_, _) => await PickWireGuardAsync();
         VpnPageButton.Click += (_, _) => ShowPage("vpn");
         VpnFrom.SelectionChanged += (_, _) =>
@@ -69,6 +99,10 @@ public partial class MainWindow
         $"{T(change.Enable ? "VpnEnable" : "VpnDisable")} · {change.Tunnel.Label}\n{T("VpnSwitchWarning")}",
         $"{change.Command}\n{T("WgSave")}\nsystem configuration save", T("Undo"));
 
+    private PlanRow FormatTunnelRename(TunnelRename change) => new(0,
+        $"{T("WgDescription")} · {change.Tunnel.Label} → {change.Title}",
+        $"{change.Command}\n{T("WgSave")}\nsystem configuration save", T("Undo"));
+
     private void UpdateVpnTargets()
     {
         var source = VpnFrom.SelectedItem as WireGuardTunnel;
@@ -79,7 +113,8 @@ public partial class MainWindow
         VpnTo.SelectedItem = choices.Length == 1 ? choices[0] : choices.FirstOrDefault(t => t == previous);
         VpnTo.IsVisible = choices.Length > 1;
         VpnOnlyTarget.IsVisible = choices.Length == 1;
-        VpnOnlyTarget.Text = choices.Length == 1 ? ExitLabel(choices[0].Name) : "";
+        VpnOnlyTarget.Text = choices.Length == 1 ? choices[0].ChoiceLabel : "";
+        ToolTip.SetTip(VpnOnlyTarget, choices.Length == 1 ? choices[0].Label : null);
     }
 
     private void OnVpnInputChanged()
@@ -118,7 +153,8 @@ public partial class MainWindow
         var count = online ? draft!.Tunnels.Count : 0;
         VpnIntro.Text = T(!online ? "VpnOffline" : count switch { 0 => "VpnMissing", 1 => "VpnSingle", _ => "VpnIntro" });
         VpnSingle.IsVisible = count == 1;
-        VpnSingle.Text = count == 1 ? ExitLabel(draft!.Tunnels[0].Name) : "";
+        VpnSingle.Text = count == 1 ? draft!.Tunnels[0].ChoiceLabel : "";
+        ToolTip.SetTip(VpnSingle, count == 1 ? draft!.Tunnels[0].Label : null);
         VpnManagement.IsVisible = count > 0;
         VpnManaged.IsVisible = count > 1;
         var managed = VpnManaged.SelectedItem as WireGuardTunnel;
@@ -142,7 +178,20 @@ public partial class MainWindow
         ToolTip.SetTip(ImportWireGuard, T("WgImportHint"));
         ImportWireGuard.IsEnabled = connected && session != null && draft?.PlanCount == 0 && !openingFile &&
             connectionCancellation == null && applyCancellation == null && vpnProbe == null && (!JournalBlocked || resuming);
-        VpnToggle.IsEnabled = enabled.HasValue && ImportWireGuard.IsEnabled && !JournalBlocked && !recoveryPending && !Observing;
+        var editable = ImportWireGuard.IsEnabled && !JournalBlocked && !recoveryPending && !Observing;
+        VpnToggle.IsEnabled = enabled.HasValue && editable && !VpnNameEditor.IsVisible;
+        VpnRename.IsVisible = !VpnNameEditor.IsVisible;
+        VpnRename.IsEnabled = editable && managed?.CanRename == true;
+        VpnRename.Content = T(string.IsNullOrWhiteSpace(managed?.DisplayName) ? "VpnSetName" : "VpnRename");
+        VpnNameLabel.Text = T("WgDescription");
+        AutomationProperties.SetName(VpnName, VpnNameLabel.Text);
+        VpnStageName.Content = T("VpnStageName");
+        VpnCancelName.Content = T("Cancel");
+        var title = VpnName.Text?.Trim() ?? "";
+        var valid = TunnelRename.Valid(title);
+        VpnNameError.IsVisible = title.Length > 0 && !valid;
+        VpnNameError.Text = T("VpnNameError");
+        VpnStageName.IsEnabled = VpnNameEditor.IsVisible && VpnRename.IsEnabled && valid && title != managed?.DisplayName;
         VpnFromLabel.Text = T("VpnFrom");
         VpnToLabel.Text = T("VpnTo");
         VpnManual.Content = T("VpnManual");
@@ -190,7 +239,7 @@ public partial class MainWindow
             if (files.Count == 0) return;
             using var file = files[0];
             await using var stream = await file.OpenReadAsync();
-            if (draft == snapshot) await StageWireGuardStreamAsync(stream, enable);
+            if (draft == snapshot) await StageWireGuardStreamAsync(stream, enable, file.Name);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DecoderFallbackException)
         {
@@ -199,7 +248,7 @@ public partial class MainWindow
         finally { openingFile = false; UpdatePlanView(); RenderVpn(); }
     }
 
-    internal async Task StageWireGuardStreamAsync(Stream stream, bool enable)
+    internal async Task StageWireGuardStreamAsync(Stream stream, bool enable, string? fileName = null)
     {
         var snapshot = draft;
         if (snapshot == null) return;
@@ -232,7 +281,7 @@ public partial class MainWindow
                 if (session == null || !connected || draft != snapshot || currentPage != "vpn" || journalReview?.Tunnel != pending) return;
             }
             vpnMessage = snapshot.StageWireGuardFile(new UTF8Encoding(false, true).GetString(buffer, 0, count).TrimStart('\uFEFF'),
-                enable && pending == null, dns);
+                enable && pending == null, dns, fileName);
             if (vpnMessage == null && pending != null &&
                 (dns?.Mode == DnsMode.Strict && !pending.IgnoreDns || !snapshot.Import!.Resume(pending, running!, new(snapshot.Baseline))))
             {
@@ -253,10 +302,10 @@ public partial class MainWindow
     private PlanRow FormatImportRow(WireGuardImport profile)
     {
         if (profile.Pending != null)
-            return new PlanRow(0, $"{T("WgResumeTitle")} · {profile.Name}\n{profile.Address} → {profile.Endpoint}\n" +
+            return new PlanRow(0, $"{T("WgResumeTitle")} · {profile.Label}\n{profile.Address} → {profile.Endpoint}\n" +
                 T("WgResumeSummary") + "\n" + string.Format(culture, T("WgResumePriority"), profile.InternetPriority) +
                 (profile.IgnoreDns ? "\n" + T("VpnDnsOff") : ""), "system configuration save", T("Undo"));
-        var description = $"{T("Planned")} · {T("WgCreate")} · {profile.Name}\n{profile.Address} → {profile.Endpoint}\n" +
+        var description = $"{T("Planned")} · {T("WgCreate")} · {profile.Label}\n{profile.Address} → {profile.Endpoint}\n" +
             T(profile.Enable ? "WgOnSummary" : "WgOffSummary") + "\n" + T("WgRoutesSummary");
         description += "\n" + string.Format(culture, T("WgInternetSummary"), profile.InternetPriority);
         if (profile.MayBecomePrimary) description += "\n" + T("WgPrimaryWarning");

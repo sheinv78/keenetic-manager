@@ -199,6 +199,168 @@ public class WireGuardImportTests
     }
 
     [Fact]
+    public void Tunnel_choices_use_titles_and_distinguish_duplicates_without_using_peer_names()
+    {
+        var tunnels = new RouteDraft(Router, """
+            interface Wireguard0
+                description "North"
+                wireguard peer example
+                    description "Peer"
+                !
+                down
+            interface Wireguard1
+                description North
+                up
+            interface Wireguard2
+                rename Office
+                up
+            interface Wireguard3
+                wireguard peer example
+                    description "Peer"
+                !
+                down
+            """).Tunnels;
+        Assert.Equal(["North (Wireguard0)", "North (Wireguard1)", "Office", "Wireguard3"],
+            tunnels.Select(t => t.ChoiceLabel));
+    }
+
+    [Fact]
+    public void A_file_name_cannot_supply_a_path_or_an_extra_command()
+    {
+        var draft = new RouteDraft(Router, Original);
+        Assert.Null(draft.StageWireGuardFile(Profile, false, fileName: "/private/Room\";\nup.conf"));
+        Assert.Equal("Room up", draft.Import!.Description);
+        Assert.Equal("interface Wireguard1 description \"Room up\"",
+            draft.Import.Preview.Single(step => step.Purpose == "WgDescription").Command);
+        Assert.Null(TunnelRename.FromFile("...🔥.conf"));
+    }
+
+    [Fact]
+    public async Task Import_never_saves_a_tunnel_when_the_router_drops_its_name()
+    {
+        var draft = new RouteDraft(Router, Original);
+        Assert.Null(draft.StageWireGuardFile(Profile, true, fileName: "Office.conf"));
+        var router = new ImportRouter("description");
+        using var client = new RouterClient(Router, router);
+        var error = await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(draft, null, default));
+        Assert.Equal("description", error.WireGuardSetting);
+        Assert.DoesNotContain("interface Wireguard1 up", router.Commands);
+        Assert.DoesNotContain("system configuration save", router.Commands);
+    }
+
+    [Theory]
+    [InlineData("  ")]
+    [InlineData("x; reboot")]
+    [InlineData("Title\nup")]
+    [InlineData("x\" reboot")]
+    [InlineData("x\\x22")]
+    [InlineData("x\u2028down")]
+    [InlineData("x\u202Etest")]
+    public void Unsafe_tunnel_titles_never_create_commands(string title)
+    {
+        var draft = new RouteDraft(Router, Original);
+        Assert.False(draft.StageTunnelRename("Wireguard0", title));
+        Assert.Equal(0, draft.PlanCount);
+    }
+
+    [Fact]
+    public void Renaming_an_existing_tunnel_is_exclusive_and_undoable()
+    {
+        var baseline = Original.Replace("    down", "    description \"North\"\n    down");
+        var draft = new RouteDraft(Router, baseline);
+        Assert.False(draft.StageTunnelRename("Wireguard0; reboot", "Office"));
+        Assert.False(draft.StageTunnelRename("Wireguard0", "North"));
+        Assert.True(draft.StageTunnelRename("Wireguard0", "South"));
+        Assert.Equal(1, draft.PlanCount);
+        Assert.False(draft.StageAddition("203.0.113.1", "Wireguard0"));
+        Assert.False(draft.StageTunnelState("Wireguard0", true));
+        Assert.Equal("WgSeparate", draft.StageWireGuardFile(Profile, false));
+        var edit = draft.Rename!;
+        Assert.True(edit.Matches(baseline.Replace("\"North\"", "South"), edit.Expected(baseline)));
+        draft.Undo(0);
+        Assert.Null(draft.Rename);
+        Assert.Equal(0, draft.PlanCount);
+        Assert.False(new RouteDraft(Router, baseline + "\ninterface Wireguard0").StageTunnelRename("Wireguard0", "South"));
+        Assert.False(new RouteDraft(Router, baseline.Replace("    down", "    description Other\n    down"))
+            .StageTunnelRename("Wireguard0", "South"));
+    }
+
+    [Theory]
+    [InlineData("stale")]
+    [InlineData("ignored")]
+    [InlineData("other")]
+    [InlineData("duplicate")]
+    [InlineData("peer")]
+    public async Task Renaming_cannot_save_an_unexpected_change(string failure)
+    {
+        var draft = new RouteDraft(Router, Original);
+        Assert.True(draft.StageTunnelRename("Wireguard0", "Office"));
+        var updated = Original.Replace("    down", "    description Office\n    down");
+        var router = new ImportRouter(failure, renameResult: failure switch
+        {
+            "ignored" => Original,
+            "other" => updated + "\nip route 203.0.113.0/24 ISP",
+            "duplicate" => updated.Replace("    down", "    description Office\n    down"),
+            "peer" => Original.Replace("    down", "    wireguard peer example\n        description Office\n    !\n    down"),
+            _ => updated
+        });
+        using var client = new RouterClient(Router, router);
+        var error = await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(draft, null, default));
+        Assert.Equal(RouterError.StateMismatch, error.Kind);
+        Assert.Equal(failure == "stale" ? 0 : 1, router.Commands.Count);
+        Assert.DoesNotContain("system configuration save", router.Commands);
+    }
+
+    [AvaloniaFact]
+    public async Task Naming_a_saved_tunnel_updates_the_picker_and_destination_only_after_confirmation()
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        var path = Path.Combine(folder.FullName, "address.txt");
+        var baseline = Original + "\ninterface Wireguard1\n    description London\n    up\n!\nip route 203.0.113.0/24 Wireguard1";
+        var router = new ImportRouter(baseline: baseline,
+            renameResult: baseline.Replace("    down", "    description \"\\xd0\\xae\\xd0\\xb3 1\"\n    down"));
+        var window = new MainWindow(path, address => new RouterClient(address, router));
+        T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+        void Click(string name) => Find<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        window.Show();
+        try
+        {
+            Find<TextBox>("Address").Text = Router.ToString();
+            Find<TextBox>("Password").Text = "example";
+            Click("ConnectButton");
+            while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, timeout.Token);
+            Click("VpnPageButton");
+            var managed = Find<ComboBox>("VpnManaged");
+            var title = Find<TextBox>("VpnName");
+            Click("VpnRename");
+            Assert.True(Find<StackPanel>("VpnNameEditor").IsVisible);
+            title.Text = "unsafe; reboot";
+            Assert.False(Find<Button>("VpnStageName").IsEnabled);
+            managed.SelectedIndex = 1;
+            Assert.False(Find<StackPanel>("VpnNameEditor").IsVisible);
+            Click("VpnRename");
+            Assert.Equal("London", title.Text);
+            Click("VpnCancelName");
+            managed.SelectedIndex = 0;
+            Click("VpnRename");
+            title.Text = "Юг 1";
+            Assert.True(Find<Button>("VpnStageName").IsEnabled);
+            Click("VpnStageName");
+            var row = Assert.Single(Find<ListBox>("PlanList").Items.Cast<PlanRow>());
+            Assert.Contains("Wireguard0 → Юг 1", row.Description);
+            Assert.Empty(router.Commands);
+            Click("ApplyPlanButton");
+            while (Find<Grid>("PlanPage").IsVisible) await Task.Delay(10, timeout.Token);
+            Assert.Equal(["interface Wireguard0 description \"Юг 1\"", "system configuration save"], router.Commands);
+            Assert.Equal("Юг 1", Assert.IsType<WireGuardTunnel>(managed.SelectedItem).ChoiceLabel);
+            Assert.Equal("Юг 1", Find<TextBlock>("VpnOnlyTarget").Text);
+            Assert.Equal("Wireguard1", Assert.IsType<WireGuardTunnel>(Find<ComboBox>("VpnFrom").SelectedItem).Name);
+        }
+        finally { window.Close(); folder.Delete(true); }
+    }
+
+    [Fact]
     public async Task Basic_asc_uses_nine_values_and_extended_packets_keep_empty_slots()
     {
         var basic = Profile.Replace("MTU = 1380", "Jc=3\nJmin=20\nJmax=50\nS1=4\nS2=9\nH1=1\nH2=2\nH3=3\nH4=4");
@@ -510,9 +672,12 @@ public class WireGuardImportTests
             Assert.True(window.FindControl<Button>("ImportWireGuard")!.IsEnabled);
             Assert.False(window.FindControl<StackPanel>("VpnTransfer")!.IsVisible);
             using var stream = new MemoryStream(Encoding.UTF8.GetBytes("\uFEFF# Рабочий туннель\n" + Profile));
-            await window.StageWireGuardStreamAsync(stream, true);
+            await window.StageWireGuardStreamAsync(stream, true, @"C:\private\Лондон 2.conf");
             Assert.True(window.FindControl<Grid>("PlanPage")!.IsVisible);
             var row = Assert.Single(window.FindControl<ListBox>("PlanList")!.Items.Cast<PlanRow>());
+            Assert.Contains("Лондон 2 (Wireguard1)", row.Description);
+            Assert.Contains("interface Wireguard1 description \"Лондон 2\"", row.Commands);
+            Assert.DoesNotContain(@"C:\private", row.Commands);
             Assert.Contains("192.0.2.53", row.Description);
             Assert.DoesNotContain(Key(1), row.ToString());
             Assert.DoesNotContain(Key(3), row.ToString());
@@ -520,6 +685,7 @@ public class WireGuardImportTests
             Click("ApplyPlanButton");
             while (window.FindControl<Grid>("PlanPage")!.IsVisible) await Task.Delay(10, timeout.Token);
             Assert.True(window.FindControl<StackPanel>("VpnTransfer")!.IsVisible);
+            Assert.Equal("Лондон 2", window.FindControl<TextBlock>("VpnOnlyTarget")!.Text);
             Assert.Equal("Wireguard0", Assert.IsType<WireGuardTunnel>(window.FindControl<ComboBox>("VpnFrom")!.SelectedItem).Name);
             Assert.Equal("Wireguard1", Assert.IsType<WireGuardTunnel>(window.FindControl<ComboBox>("VpnTo")!.SelectedItem).Name);
         }
@@ -585,7 +751,7 @@ public class WireGuardImportTests
             Assert.True(Find<TextBlock>("VpnStatus").IsVisible);
             Assert.False(Find<Grid>("PlanPage").IsVisible);
             using var matching = new MemoryStream(Encoding.UTF8.GetBytes(Amnezia));
-            await window.StageWireGuardStreamAsync(matching, true);
+            await window.StageWireGuardStreamAsync(matching, true, "Old profile.conf");
             Assert.True(Find<Grid>("PlanPage").IsVisible);
             var row = Assert.Single(Find<ListBox>("PlanList").Items.Cast<PlanRow>());
             Assert.Equal("system configuration save", row.Commands);
@@ -604,6 +770,20 @@ public class WireGuardImportTests
             Assert.False(Find<TextBlock>("JournalNotice").IsVisible);
         }
         finally { window.Close(); folder.Delete(true); }
+    }
+
+    [Fact]
+    public void Resuming_a_named_tunnel_checks_the_saved_spelling_and_does_not_repeat_the_description()
+    {
+        var running = Interrupted.Replace("    security-level public", "    description \"\\xd0\\xae\\xd0\\xb3 1\"\n    security-level public");
+        var pending = new PendingTunnel("test", "Wireguard0", new RouterClient.ConfigurationState(running).Fingerprint(), true, true);
+        var draft = new RouteDraft(Router, SavedBeforeImport);
+        Assert.Null(draft.StageWireGuardFile(Amnezia, false, fileName: "North.conf"));
+        Assert.False(draft.Import!.Resume(pending, running, new(SavedBeforeImport)));
+        draft.Undo(0);
+        Assert.Null(draft.StageWireGuardFile(Amnezia, false, fileName: "Юг 1.conf"));
+        Assert.True(draft.Import!.Resume(pending, running, new(SavedBeforeImport)));
+        Assert.Empty(draft.Import.Preview);
     }
 
     [Theory]
@@ -655,7 +835,7 @@ public class WireGuardImportTests
     }
 
     private sealed class ImportRouter(string failure = "", string release = "5.01.C.3.0-0", string baseline = Original,
-        string? peerConnection = null) : HttpMessageHandler
+        string? peerConnection = null, string? renameResult = null) : HttpMessageHandler
     {
         private string? saved;
         private readonly List<string> settings = [], peerSettings = [];
@@ -696,6 +876,7 @@ public class WireGuardImportTests
             Commands.Add(cmd);
             string status = "message";
             if (cmd == "system configuration save") saved = Running();
+            else if (renameResult != null) PendingConfig = renameResult;
             else
             {
                 const string iface = "interface Wireguard1";

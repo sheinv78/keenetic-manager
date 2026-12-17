@@ -296,6 +296,10 @@ Tested on a simulator. Single-label support for `ru` needs device verification. 
 
 ## Move routes to another WireGuard tunnel
 
+In **VPN connections**, the main list and the source and destination fields show tunnel names. When names match, the lists include interface IDs. Select an unnamed interface and choose **Set name**, or choose **Rename** for an existing name. Enter a name, select **Add to plan** and confirm. The app changes only the interface description on the router. The tunnel stays in its current state and retains its routes.
+
+Import uses the file name without the extension. For example, “London 2.conf” becomes “London 2”. Check the name in the plan before saving. The app omits the folder and replaces unsupported characters with spaces. If the file name contains no letters or digits, you can name the tunnel after import.
+
 Open **VPN connections** and select a WireGuard or AmneziaWG tunnel. **Enable tunnel** and **Disable tunnel** open a separate plan. Check the interface name and confirm. Disabling a tunnel may interrupt router access or redirect traffic. Static routes keep their assigned interfaces. The enabled state reflects the router configuration. Test peer connectivity separately. Switching is unavailable if the configured state is ambiguous.
 
 1. To activate the tunnel immediately, select the option to enable it after setup. By default, the new interface is created disabled.

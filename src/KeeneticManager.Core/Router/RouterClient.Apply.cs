@@ -88,6 +88,14 @@ public sealed partial class RouterClient
                 await ExecuteAsync(toggle.Command, deadline.Token);
             }
 
+            if (draft.Rename is { } rename)
+            {
+                expected = rename.Expected(draft.Baseline);
+                deadline.CancelAfter(timeout);
+                executing?.Invoke(rename.Command);
+                await ExecuteAsync(rename.Command, deadline.Token);
+            }
+
             if (draft.Import is { Pending: null } import)
             {
                 if (import.Asc != null)
@@ -155,6 +163,7 @@ public sealed partial class RouterClient
             string? importMismatch = null;
             bool MatchesResult(string config) => dnsPlan != null ? dnsPlan.Matches(config, dnsPlan.Steps.Count, expected) :
                 zone != null ? ZoneState(zone, config, expected) == 2 :
+                draft.Rename is { } edit ? edit.Matches(config, expected) :
                 draft.Import is { } wg
                 ? wg.VerifyAndRemoveInterface(config, out importMismatch) is { } rest && expected.Matches(rest) : expected.Matches(config);
             var original = new ConfigurationState(draft.Baseline);

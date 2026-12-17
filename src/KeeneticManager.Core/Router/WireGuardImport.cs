@@ -7,7 +7,7 @@ namespace KeeneticManager.Core.Router;
 
 public enum WireGuardFileError { Incomplete, InvalidLine, UnsupportedField, DuplicateField, InvalidValue, TooLarge, AscIncomplete, AscOverlap }
 
-internal sealed record PendingTunnel(string Operation, string Name, string Fingerprint, bool IgnoreDns);
+internal sealed record PendingTunnel(string Operation, string Name, string Fingerprint, bool IgnoreDns, bool HasDescription = false);
 
 public sealed class WireGuardFileException(int line, WireGuardFileError kind, string? field = null)
     : FormatException("Invalid or unsupported WireGuard client profile.")
@@ -29,6 +29,8 @@ public sealed class WireGuardImport
 
     private readonly Dictionary<string, string> fields = new(StringComparer.OrdinalIgnoreCase);
     public string Name { get; }
+    public string? Description { get; internal set; }
+    public string Label => RouterText.InterfaceLabel(Name, Description);
     public bool Enable { get; }
     public string Address => fields["Address"];
     public string Endpoint => fields["Endpoint"];
@@ -44,6 +46,8 @@ public sealed class WireGuardImport
     internal bool Resume(PendingTunnel pending, string running, RouterClient.ConfigurationState baseline)
     {
         if (Enable || Name != pending.Name || IgnoreDns && !pending.IgnoreDns) return false;
+        // В старых версиях импорт не задавал название. При восстановлении менять интерфейс нельзя.
+        if (!pending.HasDescription) Description = null;
         IgnoreDns = pending.IgnoreDns;
         if (!MatchesPending(pending, running, baseline)) return false;
         Pending = pending;
@@ -179,6 +183,7 @@ public sealed class WireGuardImport
         string iface = $"interface {Name}", peer = $"{iface} wireguard peer {PeerKey}";
         yield return new("WgCreate", iface);
         yield return new("WgDown", $"{iface} down");
+        if (Description != null) yield return new("WgDescription", $"{iface} description \"{Description}\"");
         yield return new("WgSecurity", $"{iface} security-level public");
         yield return new("WgAddress", $"{iface} ip address {WithMask(Address)}");
         if (IgnoreDns) yield return new("WgIgnoreDns", $"{iface} no ip name-servers");
@@ -204,6 +209,7 @@ public sealed class WireGuardImport
     // В диагностику попадают только известные названия, без значений и ключей из конфигурации.
     private static string Setting(string command, bool peer)
     {
+        if (command.StartsWith("description ", StringComparison.Ordinal)) return "description";
         if (command.StartsWith("wireguard peer ", StringComparison.Ordinal)) return "PublicKey";
         if (command.StartsWith("wireguard private-key ", StringComparison.Ordinal)) return "PrivateKey";
         if (command.StartsWith("wireguard listen-port ", StringComparison.Ordinal)) return "ListenPort";
@@ -279,6 +285,8 @@ public sealed class WireGuardImport
             if (!peer && command == "wireguard private-key " + fields["PrivateKey"]) continue;
             if (peer && fields.TryGetValue("PresharedKey", out var psk) && command == "preshared-key " + psk) continue;
             if (!peer && command == "ip tcp adjust-mss pmtu") continue;
+            if (!peer && command.StartsWith("description ", StringComparison.Ordinal))
+                command = $"description \"{RouterText.ForDisplay(WireGuardTunnel.ReadDescription(command))}\"";
             if (!peer) command = ExternalDnsPlan.Canonical(command);
             if (peer && command.StartsWith("allow-ips ") && TryCidr(command[10..], out _, out _))
                 command = "allow-ips " + WithMask(command[10..]);

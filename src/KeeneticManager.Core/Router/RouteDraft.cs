@@ -90,11 +90,13 @@ public sealed partial class RouteDraft
     public IReadOnlyCollection<RouteChange> Changes => Rebuild == null ? changes.Values : Rebuild.Steps;
     public WireGuardImport? Import { get; private set; }
     public TunnelStateChange? TunnelState { get; private set; }
+    public TunnelRename? Rename { get; private set; }
     public RouteMerge? Merge { get; private set; }
     public RouteCleanup? Cleanup { get; private set; }
     public bool IsTunnelTransfer => changes.Values.FirstOrDefault()?.ProbeHost != null;
-    public bool HasExclusivePlan => Resolver != null || Zone != null || IsTunnelTransfer || Rebuild != null || Import != null || TunnelState != null || Merge != null || Cleanup != null;
-    public int PlanCount => Rebuild != null ? 1 : changes.Count + (Resolver == null && Zone == null && Import == null && TunnelState == null && Merge == null ? 0 : 1);
+    private bool HasTunnelEdit => TunnelState != null || Rename != null;
+    public bool HasExclusivePlan => Resolver != null || Zone != null || IsTunnelTransfer || Rebuild != null || Import != null || HasTunnelEdit || Merge != null || Cleanup != null;
+    public int PlanCount => Rebuild != null ? 1 : changes.Count + (Resolver == null && Zone == null && Import == null && !HasTunnelEdit && Merge == null ? 0 : 1);
 
     public bool StageCleanup(IReadOnlyCollection<int> lines, IReadOnlyList<ActiveRoute> active, bool includeParentLabels = false)
     {
@@ -146,7 +148,7 @@ public sealed partial class RouteDraft
             if (line == 0) Rebuild = null;
             return;
         }
-        if (line == 0) { PreviousResolvers = []; DnsPlan = null; Zone = null; Import = null; TunnelState = null; Merge = null; }
+        if (line == 0) { PreviousResolvers = []; DnsPlan = null; Zone = null; Import = null; TunnelState = null; Rename = null; Merge = null; }
         else if (Cleanup != null && changes.ContainsKey(line))
         {
             var remaining = changes.Keys.Where(key => key != line).ToArray();
@@ -189,12 +191,23 @@ public sealed partial class RouteDraft
         return true;
     }
 
-    public string? StageWireGuardFile(string text, bool enable, DnsStatus? dns = null)
+    public bool StageTunnelRename(string name, string title)
+    {
+        title = title.Trim();
+        if (PlanCount != 0 || !TunnelRename.Valid(title) ||
+            Tunnels.FirstOrDefault(t => t.Name == name) is not { CanRename: true } tunnel ||
+            title == tunnel.DisplayName) return false;
+        Rename = new(tunnel, title);
+        return true;
+    }
+
+    public string? StageWireGuardFile(string text, bool enable, DnsStatus? dns = null, string? fileName = null)
     {
         if (PlanCount > 0) return "WgSeparate";
         int index = 0;
         while (Interfaces.Contains($"Wireguard{index}", StringComparer.OrdinalIgnoreCase)) index++;
         var profile = WireGuardImport.Parse(text, $"Wireguard{index}", enable);
+        profile.Description = TunnelRename.FromFile(fileName);
         if (enable && HasTunnelAddressConflict(profile)) return "WgAddressConflict";
         // Берём свободный приоритет ниже действующих выходов, не перенумеровывая их.
         var priority = internetPriorities.Count == 0 ? 1000 : Math.Max(1, internetPriorities.Min() - 1);
