@@ -1,0 +1,113 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:edit="using:AvaloniaEdit"
+        x:Class="KeeneticManager.Desktop.ConfigurationEditor"
+        Width="1130" Height="730" MinWidth="740" MinHeight="450"
+        WindowStartupLocation="CenterOwner" RequestedThemeVariant="Light"
+        Background="#F7FAFA">
+  <Window.Styles>
+    <Style Selector="Button, ToggleButton">
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="Padding" Value="12,7"/>
+    </Style>
+    <Style Selector="WrapPanel Button, WrapPanel ToggleButton">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="#50879B9B"/>
+    </Style>
+    <Style Selector="Button.primary">
+      <Setter Property="Background" Value="#126C60"/>
+      <Setter Property="Foreground" Value="White"/>
+    </Style>
+    <Style Selector="Button.primary:disabled /template/ ContentPresenter">
+      <Setter Property="Background" Value="#28494C"/>
+      <Setter Property="Foreground" Value="#B0C7C7"/>
+    </Style>
+    <Style Selector="ToggleButton:checked /template/ ContentPresenter">
+      <Setter Property="Background" Value="#126C60"/>
+      <Setter Property="Foreground" Value="White"/>
+    </Style>
+    <Style Selector="edit|TextEditor">
+      <Setter Property="FontFamily" Value="Cascadia Mono,Consolas,monospace"/>
+      <Setter Property="FontSize" Value="15"/>
+      <Setter Property="ShowLineNumbers" Value="True"/>
+      <Setter Property="Padding" Value="8,12"/>
+    </Style>
+  </Window.Styles>
+  <Grid RowDefinitions="Auto,Auto,*,Auto,Auto,Auto">
+    <Border Background="#153539" Padding="18,13">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <TextBlock Text="&lt;/&gt;" FontWeight="Bold" Foreground="#70DCC3" FontSize="20" VerticalAlignment="Center"/>
+          <TextBlock Name="FileTitle" Foreground="White" FontWeight="SemiBold" FontSize="17" VerticalAlignment="Center"/>
+        </StackPanel>
+        <Button Name="SaveCopy" Grid.Column="1" Background="#E1F1EE" Foreground="#123D39"/>
+        <Button Name="StageRoutes" Grid.Column="2" Classes="primary"/>
+      </Grid>
+    </Border>
+    <WrapPanel Grid.Row="1" Margin="12,8">
+      <ToggleButton Name="OutlineToggle" IsChecked="True" Margin="0,0,6,0">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <PathIcon Width="15" Height="15" Data="M0,1 H16 V15 H0 Z M1.5,2.5 V13.5 H5 V2.5 Z M6.5,2.5 V13.5 H14.5 V2.5 Z"/>
+          <TextBlock Name="OutlineLabel"/>
+        </StackPanel>
+      </ToggleButton>
+      <Button Name="FindButton" Margin="0,0,6,0">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <PathIcon Width="15" Height="15" Data="M6.5,0 A6.5,6.5 0 1 0 10.4,11.7 L14.7,16 L16,14.7 L11.7,10.4 A6.5,6.5 0 0 0 6.5,0 Z M6.5,1.7 A4.8,4.8 0 1 1 6.49,1.7 Z"/>
+          <TextBlock Name="FindLabel"/>
+        </StackPanel>
+      </Button>
+      <ToggleButton Name="Compare" Margin="0,0,6,0">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <PathIcon Width="15" Height="15" Data="M0,0 H7 V12 H0 Z M1.5,1.5 V10.5 H5.5 V1.5 Z M9,4 H16 V16 H9 Z M10.5,5.5 V14.5 H14.5 V5.5 Z"/>
+          <TextBlock Name="CompareLabel"/>
+        </StackPanel>
+      </ToggleButton>
+      <ToggleButton Name="MaskSecrets" Margin="0,0,6,0">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <PathIcon Width="15" Height="15" Data="M1,6 H3 V5 A5,5 0 0 1 13,5 V6 H15 V16 H1 Z M5,6 H11 V5 A3,3 0 0 0 5,5 Z M7,9 V13 H9 V9 Z"/>
+          <TextBlock Name="MaskLabel"/>
+        </StackPanel>
+      </ToggleButton>
+      <ToggleButton Name="Dark" Margin="0,0,6,0">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <PathIcon Width="15" Height="15" Data="M8,0 A8,8 0 1 0 16,8 A6,6 0 0 1 8,0 Z"/>
+          <TextBlock Name="DarkLabel"/>
+        </StackPanel>
+      </ToggleButton>
+    </WrapPanel>
+    <Grid Grid.Row="2" ColumnDefinitions="Auto,*">
+      <Border Name="OutlinePane" Width="220" Background="#10889A9B" BorderBrush="#40889A9B" BorderThickness="0,1,1,0">
+        <Grid RowDefinitions="Auto,*">
+          <TextBlock Name="OutlineTitle" Margin="16,15,6,8" FontWeight="SemiBold" Opacity="0.75" FontSize="12" LetterSpacing="1"/>
+          <TreeView Name="Outline" Grid.Row="1" FontSize="13" ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+        </Grid>
+      </Border>
+      <Border Grid.Column="1" BorderBrush="#40889A9B" BorderThickness="0,1,0,0">
+        <Grid>
+          <edit:TextEditor Name="Code"/>
+          <edit:TextEditor Name="Preview" IsVisible="False" IsReadOnly="True"/>
+        </Grid>
+      </Border>
+    </Grid>
+    <Border Grid.Row="3" BorderThickness="0,1,0,0" BorderBrush="#40889A9B" Padding="14,9">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <TextBlock Name="Hint" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="13"/>
+        <Button Name="Problem" Grid.Column="1" IsVisible="False" Background="#FDE4E6" Foreground="#A11932"/>
+      </Grid>
+    </Border>
+    <Border Grid.Row="4" Background="#126C60" Padding="14,5">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <TextBlock Name="Status" Foreground="White" FontSize="12" TextTrimming="CharacterEllipsis"/>
+        <TextBlock Name="CaretStatus" Grid.Column="1" Foreground="White" FontSize="12"/>
+      </Grid>
+    </Border>
+    <Border Name="ConfirmBar" IsVisible="False" Grid.Row="5" Padding="12" Background="#FFF1CF">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+        <TextBlock Name="ConfirmText" VerticalAlignment="Center" Foreground="#523707" TextWrapping="Wrap"/>
+        <Button Name="KeepEditing" Grid.Column="1" Classes="primary"/>
+        <Button Name="Discard" Grid.Column="2" Background="#FAE1CC" Foreground="#942D24"/>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

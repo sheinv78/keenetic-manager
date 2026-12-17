@@ -118,7 +118,20 @@ Windows stores the password in the current user's Credential Manager. On Linux, 
 - **Saved routes.** In **Router**, select the same profile or enter the same address, mode and username you used for a manual connection. If a snapshot is available, choose **Open saved routes**. No password is required. This read-only copy contains route data only. To include the active table, open **Active** while connected and wait for it to load.
 - **Configuration file.** Choose **Configuration → Open configuration…**, then open **Routes**. Successfully opening a file ends the current router session. You can analyze routes and preview changes. To apply changes, connect and rebuild the plan from the router snapshot. Opening a file leaves the router settings untouched.
 
-**Configuration** displays the open file or the latest configuration read from the router, including nested commands and IPv6 routes. Choose **Export configuration…** to save a copy. The file may contain passwords and VPN keys.
+**Configuration** displays the open file or the latest configuration read from the router, including nested commands and IPv6 routes. **Export configuration…** saves the original snapshot. The viewer masks known password and key fields. Editing and exporting reveal the full text.
+
+### Configuration editor
+
+![Dark editor theme with the interface outline and highlighted static routes](assets/editor-dark-en.png)
+
+Choose **Configuration → Open editor** to edit a separate draft. Use the outline to jump to an interface or section. The controls beside the line numbers fold blocks and consecutive routes.
+
+- **Ctrl+Space** opens suggestions. For example, after `ip route 192.0.2.0/24 `, select an interface from the current configuration and press **Tab** to insert its technical name. Hover over a recognized command for help.
+- **Ctrl+F** opens search and **Ctrl+H** opens replacement. Both support regular expressions. The editor flags some invalid IPv4 addresses, masks and routes. Checks cover only part of the KeeneticOS syntax.
+- **Compare** shows removed and added lines. **Mask secrets** opens a read-only view with known sensitive fields hidden. Toggle either button again to resume editing.
+- **Ctrl+S** saves a full UTF-8 copy of the draft, including passwords and keys even when masking is enabled. Store it securely.
+
+When connected with an empty plan, **Review route plan** lets you review additions, deletions and interface changes for simple global IPv4 routes. To add a route, specify a network and a declared interface without options. To change its interface, preserve the original flags and comment. Changes to the default route, nested commands or other unsupported lines block staging the entire set. You can still save the draft to a file. Review and confirm the plan separately before sending commands.
 
 ### Recover an interrupted plan
 

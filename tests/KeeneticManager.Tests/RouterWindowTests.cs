@@ -38,7 +38,7 @@ public class RouterWindowTests
             Assert.False(Find<StackPanel>("RouterEditor").IsVisible);
             Assert.True(Find<Button>("FindButton").IsVisible);
             Click("ConfigurationPageButton");
-            var configuration = Find<TextBox>("ConfigurationText");
+            var configuration = Find<AvaloniaEdit.TextEditor>("ConfigurationText");
             Assert.False(configuration.IsVisible);
             Assert.False(Find<Button>("ExportConfiguration").IsVisible);
             Assert.Contains("Подключитесь", Find<TextBlock>("ConfigurationHint").Text);
@@ -187,9 +187,9 @@ public class RouterWindowTests
             Assert.Equal(1, window.ConfiguredRouteCount());
             Assert.Equal(address, await File.ReadAllTextAsync(settings, timeout.Token));
             Assert.Equal("", window.FindControl<TextBox>("Password")!.Text);
-            Assert.Equal("", window.FindControl<TextBox>("ConfigurationText")!.Text);
+            Assert.Equal("", window.FindControl<AvaloniaEdit.TextEditor>("ConfigurationText")!.Text);
             window.FindControl<Button>("ConfigurationPageButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Assert.Contains("ip route", window.FindControl<TextBox>("ConfigurationText")!.Text);
+            Assert.Contains("ip route", window.FindControl<AvaloniaEdit.TextEditor>("ConfigurationText")!.Text);
 
             window.FindControl<Button>("RouterPageButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var refresh = window.FindControl<Button>("RefreshRouter")!;
@@ -201,7 +201,7 @@ public class RouterWindowTests
             Assert.Equal(1, window.ConfiguredRouteCount());
             Assert.Equal(address, await File.ReadAllTextAsync(settings, timeout.Token));
             window.FindControl<Button>("ConfigurationPageButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Assert.Empty(window.FindControl<TextBox>("ConfigurationText")!.Text!);
+            Assert.Empty(window.FindControl<AvaloniaEdit.TextEditor>("ConfigurationText")!.Text!);
             Assert.False(window.FindControl<Button>("ExportConfiguration")!.IsVisible);
             await server.WaitAsync(timeout.Token);
         }

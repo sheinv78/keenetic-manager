@@ -33,13 +33,13 @@ public partial class MainWindow
         };
         StageOptimization.Click += (_, _) =>
         {
-            if (optimizationPreview == null || draft != optimizationSource || !CanOptimize) return;
+            if (optimizationPreview == null || draft != optimizationSource || !CanStartRoutePlan) return;
             draft = optimizationPreview;
             OpenDraft();
         };
     }
 
-    private bool CanOptimize => CanEditServices && draft!.PlanCount == 0 && duplicatePreviews.Count == 0;
+    private bool CanStartRoutePlan => CanEditServices && draft!.PlanCount == 0 && duplicatePreviews.Count == 0;
 
     private void ResetOptimization()
     {
@@ -111,7 +111,7 @@ public partial class MainWindow
         var state = !connected || session == null || draft == null ? "OptimizationOffline" :
             draft.PlanCount != 0 || duplicatePreviews.Count != 0 ? "ServicePendingPlan" :
             draft.Report.Skipped > 0 ? "OptimizationIncomplete" :
-            !CanOptimize ? "OptimizationUnavailable" : optimizationResult;
+            !CanStartRoutePlan ? "OptimizationUnavailable" : optimizationResult;
         if (state == null && optimizationRead == null) _ = CheckOptimizationAsync(draft!, session!);
         var plan = state == "OptimizationReady" ? optimizationPreview?.Rebuild : null;
         OptimizationProgress.IsVisible = optimizationRead != null;

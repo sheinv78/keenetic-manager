@@ -146,11 +146,11 @@ public class RouteTests
             Assert.Contains("Дом auto !Офис", policy.DisplaySource);
             Assert.Contains(office, policy.Source);
             window.FindControl<Button>("ConfigurationPageButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Assert.Equal(config, window.FindControl<TextBox>("ConfigurationText")!.Text!.ReplaceLineEndings("\n"));
+            Assert.Equal(config, window.FindControl<AvaloniaEdit.TextEditor>("ConfigurationText")!.Text!.ReplaceLineEndings("\n"));
             using var replacement = new MemoryStream(Encoding.UTF8.GetBytes("ip route default ISP"));
             await window.ReadConfigurationAsync("other.txt", replacement);
             Assert.True(window.FindControl<Grid>("ConfigurationPage")!.IsVisible);
-            Assert.Equal("ip route default ISP", window.FindControl<TextBox>("ConfigurationText")!.Text);
+            Assert.Equal("ip route default ISP", window.FindControl<AvaloniaEdit.TextEditor>("ConfigurationText")!.Text);
         }
         finally { window.Close(); }
     }

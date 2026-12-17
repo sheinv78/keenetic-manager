@@ -28,7 +28,12 @@ internal static class Program
 
 public sealed class App : Application
 {
-    public override void Initialize() => Styles.Add(new FluentTheme());
+    public override void Initialize()
+    {
+        Styles.Add(new FluentTheme());
+        var theme = new Uri("avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml");
+        Styles.Add(new Avalonia.Markup.Xaml.Styling.StyleInclude(theme) { Source = theme });
+    }
 
     public override void OnFrameworkInitializationCompleted()
     {

@@ -11,7 +11,7 @@ namespace KeeneticManager.Desktop;
 
 public partial class MainWindow : Window
 {
-    private static readonly ResourceManager Strings = new("KeeneticManager.Desktop.Strings", typeof(MainWindow).Assembly);
+    internal static readonly ResourceManager Strings = new("KeeneticManager.Desktop.Strings", typeof(MainWindow).Assembly);
     private string LanguageFile => addressFile == AddressFile
         ? Path.Combine(Path.GetDirectoryName(AddressFile)!, "language.txt") : addressFile + ".language";
     private static readonly string AddressFile = Path.Combine(
@@ -95,6 +95,8 @@ public partial class MainWindow : Window
         };
         InitializeVpn();
         ExportConfiguration.Click += async (_, _) => await ExportConfigurationAsync();
+        EditConfiguration.Click += async (_, _) => await EditConfigurationAsync();
+        ConfigColorizer.Install(ConfigurationText, false);
         ConnectButton.Click += async (_, _) => await ConnectAsync();
         RefreshRouter.Click += async (_, _) => await RefreshRouterAsync();
         SwitchRouter.Click += (_, _) => ShowConnectionForm(true);
@@ -728,9 +730,33 @@ public partial class MainWindow : Window
         var available = configurationText != null;
         ExportConfiguration.Content = T("ExportConfiguration");
         ExportConfiguration.IsVisible = available;
+        EditConfiguration.Content = T("EdOpen");
+        EditConfiguration.IsVisible = available;
         ConfigurationHint.Text = T(available ? "ConfigurationHint" : "NoConfiguration");
         ConfigurationText.IsVisible = available;
-        ConfigurationText.Text = currentPage == "configuration" ? configurationText ?? "" : "";
+        var source = currentPage == "configuration" ? configurationText : null;
+        if (ReferenceEquals(source, displayedConfiguration)) return;
+        displayedConfiguration = source;
+        ConfigurationText.Text = source == null ? "" : ConfigurationLanguage.Mask(source);
+    }
+
+    private string? displayedConfiguration;
+
+    private async Task EditConfigurationAsync()
+    {
+        if (configurationText is not { } original) return;
+        var snapshot = draft;
+        bool Current() => snapshot == draft && ReferenceEquals(configurationText, original) && CanStartRoutePlan;
+        var editor = new ConfigurationEditor(original, Current() ? snapshot?.Address : null, T, Current);
+        var plan = await editor.ShowDialog<RouteDraft?>(this);
+        if (plan == null) return;
+        if (!Current())
+        {
+            ConfigurationHint.Text = T("EdStale");
+            return;
+        }
+        draft = plan;
+        OpenDraft();
     }
 
     private async Task ExportConfigurationAsync()

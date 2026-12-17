@@ -1,7 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:core="using:KeeneticManager.Core" xmlns:desktop="using:KeeneticManager.Desktop"
-        xmlns:router="using:KeeneticManager.Core.Router"
+        xmlns:router="using:KeeneticManager.Core.Router" xmlns:edit="using:AvaloniaEdit"
         x:Class="KeeneticManager.Desktop.MainWindow"
         Icon="{OnPlatform /Assets/keenetic-manager.png, Windows=/Assets/keenetic-manager.ico}"
         Title="Keenetic Manager" Width="1100" Height="700" MinWidth="720" MinHeight="440"
@@ -1112,13 +1112,16 @@
         <StackPanel Spacing="8" Margin="0,0,0,12">
           <WrapPanel>
             <Button Name="OpenFile" Margin="0,0,8,0"/>
+            <Button Name="EditConfiguration" Margin="0,0,8,0" Background="#126C60" Foreground="White"/>
             <Button Name="ExportConfiguration"/>
           </WrapPanel>
           <TextBlock Name="ConfigurationHint" TextWrapping="Wrap" Foreground="#52666B"/>
         </StackPanel>
-        <TextBox Grid.Row="1" Name="ConfigurationText" IsReadOnly="True" IsUndoEnabled="False" AcceptsReturn="True"
-                 TextWrapping="NoWrap" FontFamily="monospace"
-                 ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto"/>
+        <Border Grid.Row="1" Background="White" IsVisible="{Binding IsVisible, ElementName=ConfigurationText}"
+                BorderBrush="#CFDBD9" BorderThickness="1" CornerRadius="8" Padding="8">
+          <edit:TextEditor Name="ConfigurationText" IsReadOnly="True" ShowLineNumbers="True"
+                           FontSize="14" FontFamily="Cascadia Mono,Consolas,monospace"/>
+        </Border>
       </Grid>
       <Grid Name="PlanPage" Grid.Row="1" IsVisible="False" RowDefinitions="Auto,*,Auto,Auto">
         <TextBlock Name="PlanTarget" Margin="0,0,0,12" TextWrapping="Wrap"/>
