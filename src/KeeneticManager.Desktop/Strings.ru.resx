@@ -217,8 +217,11 @@
   <data name="VpnStartTransfer"><value>Перенести маршруты…</value></data>
   <data name="VpnRouteCount"><value>Маршрутов — {0:N0}</value></data>
   <data name="VpnAddTunnel"><value>+ Добавить туннель</value></data>
-  <data name="VpnBack"><value>Назад к туннелям</value></data>
+  <data name="VpnBack"><value>← Назад к туннелям</value></data>
   <data name="VpnTransferStep"><value>Шаг 1 из 2</value></data>
+  <data name="VpnBackToDirection"><value>← Назад к выбору направления</value></data>
+  <data name="VpnChooseSource"><value>Выберите туннель, с которого хотите перенести маршруты.</value></data>
+  <data name="VpnChooseTarget"><value>Выберите туннель, на который хотите перенести маршруты.</value></data>
   <data name="VpnTransferTitle"><value>Перенос маршрутов</value></data>
   <data name="VpnChoose"><value>Выберите туннель</value></data>
   <data name="VpnFrom"><value>Откуда</value></data>

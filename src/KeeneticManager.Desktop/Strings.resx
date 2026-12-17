@@ -217,8 +217,11 @@
   <data name="VpnStartTransfer"><value>Transfer routes…</value></data>
   <data name="VpnRouteCount"><value>Routes — {0:N0}</value></data>
   <data name="VpnAddTunnel"><value>+ Add tunnel</value></data>
-  <data name="VpnBack"><value>Back to tunnels</value></data>
+  <data name="VpnBack"><value>← Back to tunnels</value></data>
   <data name="VpnTransferStep"><value>Step 1 of 2</value></data>
+  <data name="VpnBackToDirection"><value>← Back to tunnel selection</value></data>
+  <data name="VpnChooseSource"><value>Choose the tunnel to move routes from.</value></data>
+  <data name="VpnChooseTarget"><value>Choose the tunnel to move routes to.</value></data>
   <data name="VpnTransferTitle"><value>Transfer routes</value></data>
   <data name="VpnChoose"><value>Select a tunnel</value></data>
   <data name="VpnFrom"><value>From</value></data>

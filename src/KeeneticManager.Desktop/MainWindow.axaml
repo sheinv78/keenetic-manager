@@ -28,10 +28,11 @@
     </Border>
     </ThemeVariantScope>
     <Grid Grid.Column="1" Margin="28" RowDefinitions="Auto,*,Auto">
-      <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,20">
+      <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto" Margin="0,0,0,20">
         <TextBlock Name="Heading" FontSize="28" FontWeight="SemiBold" Foreground="#172E32"/>
         <Button Grid.Column="1" Name="AddRouter" Margin="8,0,12,0" IsVisible="False"/>
         <ComboBox Grid.Column="2" Name="Language" MinWidth="125"/>
+        <Button Name="VpnBack" Grid.Row="1" Grid.ColumnSpan="3" Margin="0,12,0,0" IsVisible="False"/>
       </Grid>
       <ScrollViewer Grid.Row="1" Name="RouterPage" IsVisible="False" HorizontalScrollBarVisibility="Disabled">
         <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" VerticalAlignment="Top">
@@ -638,9 +639,12 @@
         </ScrollViewer.Styles>
         <Grid MaxWidth="1120" VerticalAlignment="Top">
           <StackPanel Name="VpnOverview" Spacing="16">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <Grid Name="VpnToolbar" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12">
               <TextBlock Name="VpnIntro" Classes="vpnTitle" VerticalAlignment="Center"/>
-              <Button Name="VpnAddTunnel" Grid.Column="1"/>
+              <StackPanel Name="VpnActions" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                <Button Name="VpnStartTransfer" Classes="accent"/>
+                <Button Name="VpnAddTunnel"/>
+              </StackPanel>
             </Grid>
             <TextBlock Name="VpnManagementStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
             <Border Name="VpnImportCard" Classes="vpnCard"
@@ -672,7 +676,7 @@
                 <TextBlock Name="VpnTransferTitle" Classes="vpnTitle"/>
                 <TextBlock Name="VpnTransferStep" Grid.Column="1" Foreground="#52666B" VerticalAlignment="Center"/>
               </Grid>
-              <Grid ColumnDefinitions="*,Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="6">
+              <Grid Name="VpnSelectors" ColumnDefinitions="*,Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="6">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                   <TextBlock Name="VpnFromLabel" Foreground="#425E61"/>
                   <TextBlock Name="VpnFromState" FontWeight="SemiBold"/>
@@ -680,24 +684,26 @@
                 <ComboBox Name="VpnFrom" Grid.Row="1" HorizontalAlignment="Stretch"/>
                 <Button Name="VpnSwap" Grid.Row="1" Grid.Column="1" Width="36" Height="32" Padding="0"
                         HorizontalContentAlignment="Center" VerticalContentAlignment="Center">
-                  <PathIcon Width="18" Height="16" Data="M1,4 H14 V0 L20,5 L14,10 V6 H1 Z M19,12 H6 V8 L0,13 L6,18 V14 H19 Z"/>
+                  <PathIcon Name="VpnSwapIcon" Width="18" Height="16" Data="M1,4 H14 V0 L20,5 L14,10 V6 H1 Z M19,12 H6 V8 L0,13 L6,18 V14 H19 Z"/>
                 </Button>
-                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                <StackPanel Name="VpnToHeader" Grid.Column="2" Orientation="Horizontal" Spacing="8">
                   <TextBlock Name="VpnToLabel" Foreground="#425E61"/>
                   <TextBlock Name="VpnToState" FontWeight="SemiBold"/>
                 </StackPanel>
                 <ComboBox Name="VpnTo" Grid.Row="1" Grid.Column="2" HorizontalAlignment="Stretch"/>
               </Grid>
-              <TextBlock Name="VpnCounts" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+              <Border Background="#EDF5F3" CornerRadius="6" Padding="14,12">
+                <StackPanel Spacing="5" AutomationProperties.LiveSetting="Polite">
+                  <TextBlock Name="VpnDirection" FontWeight="SemiBold" Foreground="#153539" TextWrapping="Wrap"/>
+                  <TextBlock Name="VpnCounts" TextWrapping="Wrap" Foreground="#425E61"/>
+                </StackPanel>
+              </Border>
               <TextBlock Name="VpnHostLabel" TextWrapping="Wrap"/>
               <TextBox Name="VpnHost" Text="8.8.8.8" Watermark="8.8.8.8"/>
               <CheckBox Name="VpnTemporaryProbe">
                 <TextBlock Name="VpnTemporaryLabel" TextWrapping="Wrap"/>
               </CheckBox>
-              <WrapPanel>
-                <Button Name="VpnBack" Margin="0,0,8,0"/>
-                <Button Name="VpnStage" Classes="accent"/>
-              </WrapPanel>
+              <Button Name="VpnStage" Classes="accent"/>
               <TextBlock Name="VpnTransferStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
             </StackPanel>
           </Border>

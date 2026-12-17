@@ -160,7 +160,7 @@ public class TunnelRemovalTests
             }
             if (count >= 3)
             {
-                cards[0].Transfer.Press();
+                Find<Button>("VpnStartTransfer").Press();
                 var source = Find<ComboBox>("VpnFrom");
                 var target = Find<ComboBox>("VpnTo");
                 source.SelectedIndex = 0;

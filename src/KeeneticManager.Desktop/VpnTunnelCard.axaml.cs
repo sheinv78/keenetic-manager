@@ -38,7 +38,7 @@ public partial class VpnTunnelCard : UserControl
         StageName.IsEnabled = NameEditor.IsVisible && Rename.IsEnabled && valid && title != Tunnel.DisplayName;
     }
 
-    internal void Render(Func<string, string> text, CultureInfo culture, bool editable, bool multiple)
+    internal void Render(Func<string, string> text, CultureInfo culture, bool editable)
     {
         var tunnel = Tunnel;
         TunnelTitle.Text = string.IsNullOrWhiteSpace(tunnel.DisplayName) ? tunnel.Name : tunnel.DisplayName;
@@ -56,12 +56,9 @@ public partial class VpnTunnelCard : UserControl
         Toggle.IsEnabled = editable && tunnel.Enabled.HasValue;
         Rename.IsEnabled = editable && tunnel.CanRename;
         Delete.IsEnabled = editable;
-        Transfer.IsVisible = multiple;
-        Transfer.IsEnabled = editable && !NameEditor.IsVisible && RouteCount > 0;
         Label(Toggle, tunnel.Enabled == true ? "VpnDisable" : "VpnEnable");
         Label(Rename, string.IsNullOrWhiteSpace(tunnel.DisplayName) ? "VpnSetName" : "VpnRename");
         Label(Delete, "VpnDelete");
-        Label(Transfer, "VpnStartTransfer");
         NameLabel.Text = text("WgDescription");
         AutomationProperties.SetName(NewName, NameLabel.Text);
         StageName.Content = text("VpnStageName");

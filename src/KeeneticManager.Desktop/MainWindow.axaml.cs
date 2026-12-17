@@ -439,6 +439,7 @@ public partial class MainWindow : Window
         PlanPage.IsVisible = page == "plan";
         JournalOpen.IsVisible = JournalConfirm.IsVisible && !PlanPage.IsVisible;
         Heading.Text = PageTitle(page);
+        RenderVpnBack();
     }
 
     private void SetPasswordVisibility(bool visible)

@@ -2,7 +2,9 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using KeeneticManager.Core.Router;
 using KeeneticManager.Desktop;
@@ -112,12 +114,12 @@ public class VpnTransferTests
             if (count == 1)
             {
                 Assert.Equal("UnitedKingdomLondonS3", cards[0].TunnelTitle.Text);
-                Assert.False(cards[0].Transfer.IsVisible);
+                Assert.False(Find<Button>("VpnStartTransfer").IsVisible);
             }
             if (count >= 2)
             {
-                Assert.False(cards[1].Transfer.IsEnabled);
-                cards[0].Transfer.Press();
+                Assert.True(Find<Button>("VpnStartTransfer").IsEnabled);
+                Find<Button>("VpnStartTransfer").Press();
                 Assert.True(Find<StackPanel>("VpnTransfer").IsVisible);
                 Assert.False(Find<StackPanel>("VpnOverview").IsVisible);
                 Assert.Same(cards[0].Tunnel, from.SelectedItem);
@@ -184,7 +186,7 @@ public class VpnTransferTests
                 Find<Button>("VpnBack").Press();
                 Assert.False(Find<StackPanel>("VpnTransfer").IsVisible);
                 Assert.True(Find<StackPanel>("VpnOverview").IsVisible);
-                cards[0].Transfer.Press();
+                Find<Button>("VpnStartTransfer").Press();
                 Assert.Same(cards[0].Tunnel, from.SelectedItem);
                 Assert.Equal(count == 2 ? 1 : -1, to.SelectedIndex);
                 Click("VpnPageButton");
@@ -218,7 +220,7 @@ public class VpnTransferTests
             Click("ConnectButton");
             while (!window.FindControl<Grid>("RoutesPage")!.IsVisible) await Task.Delay(10, timeout.Token);
             Click("VpnPageButton");
-            window.TunnelCard("Wireguard0").Transfer.Press();
+            window.FindControl<Button>("VpnStartTransfer")!.Press();
             Assert.Equal("Wireguard1", Assert.IsType<WireGuardTunnel>(window.FindControl<ComboBox>("VpnTo")!.SelectedItem).Name);
             Assert.False(window.FindControl<TextBox>("VpnHost")!.IsVisible);
             Click("VpnStage");
@@ -281,7 +283,7 @@ public class VpnTransferTests
     [AvaloniaTheory]
     [InlineData(2)]
     [InlineData(4)]
-    public async Task Card_layout_reflows_and_the_clicked_source_survives_duplicate_names(int count)
+    public async Task Shared_transfer_button_reflows_with_add_and_requires_a_choice_for_multiple_sources(int count)
     {
         var folder = Directory.CreateTempSubdirectory();
         var path = Path.Combine(folder.FullName, "router.txt");
@@ -323,7 +325,12 @@ public class VpnTransferTests
             Assert.Equal(count, cards.Length);
             Assert.True(cards[0].Bounds.Width > 0 && cards[1].Bounds.Left > cards[0].Bounds.Right);
             Assert.Equal(cards[0].Bounds.Top, cards[1].Bounds.Top);
-            Assert.False(cards[0].Transfer.IsEnabled);
+            var start = Find<Button>("VpnStartTransfer");
+            var add = Find<Button>("VpnAddTunnel");
+            Assert.True(start.IsEffectivelyEnabled && start.IsEffectivelyVisible);
+            Assert.Same(add.Parent, start.Parent);
+            Assert.True(start.Bounds.Right < add.Bounds.Left);
+            Assert.False(Find<Button>("VpnBack").IsVisible);
             Assert.Equal("Маршрутов — 1", cards[1].Routes.Text);
             if (count == 4)
             {
@@ -336,19 +343,94 @@ public class VpnTransferTests
             Layout();
             for (int i = 1; i < count; i++) Assert.True(cards[i].Bounds.Top > cards[i - 1].Bounds.Bottom);
             DocumentationTests.CaptureWindow(window, $"vpn-stack-{count}");
-            var source = cards[count == 2 ? 1 : 2];
-            source.Transfer.Press();
-            Assert.Same(source.Tunnel, Find<ComboBox>("VpnFrom").SelectedItem);
-            if (count == 2) Assert.Same(cards[0].Tunnel, Find<ComboBox>("VpnTo").SelectedItem);
-            else Assert.Null(Find<ComboBox>("VpnTo").SelectedItem);
+            Assert.True(start.Bounds.Right < add.Bounds.Left);
+            start.Press();
+            var from = Find<ComboBox>("VpnFrom");
+            var to = Find<ComboBox>("VpnTo");
+            if (count == 2)
+            {
+                Assert.Same(cards[1].Tunnel, from.SelectedItem);
+                Assert.Same(cards[0].Tunnel, to.SelectedItem);
+                Assert.Contains("LondonCentralOffice  →  AmsterdamWestOffice", Find<TextBlock>("VpnDirection").Text);
+            }
+            else
+            {
+                Assert.Null(from.SelectedItem);
+                Assert.Null(to.SelectedItem);
+                Assert.False(Find<Button>("VpnStage").IsEnabled);
+                from.SelectedIndex = 2;
+                to.SelectedIndex = 0;
+                Assert.Contains("LondonCentralOffice (Wireguard2)", Find<TextBlock>("VpnDirection").Text);
+                Assert.Contains("AmsterdamWestOffice (Wireguard0)", Find<TextBlock>("VpnDirection").Text);
+            }
+            Layout();
+            DocumentationTests.CaptureWindow(window, $"vpn-direction-{count}");
             Find<Button>("VpnBack").Press();
-            cards[1].Transfer.Press();
-            Assert.Same(cards[1].Tunnel, Find<ComboBox>("VpnFrom").SelectedItem);
+            Assert.False(Find<Button>("VpnBack").IsVisible);
+            start.Press();
+            if (count == 4) Assert.Null(from.SelectedItem);
+            else Assert.Same(cards[1].Tunnel, from.SelectedItem);
             Find<Button>("RoutesPageButton").Press();
             Find<Button>("VpnPageButton").Press();
             Assert.True(Find<StackPanel>("VpnOverview").IsVisible);
             Assert.False(Find<StackPanel>("VpnTransfer").IsVisible);
             Assert.Equal(0, device.StatusReads);
+            Assert.Empty(device.Commands);
+        }
+        finally { window.Close(); folder.Delete(true); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Back_from_plan_preserves_direction_and_back_from_selection_returns_to_cards(bool keyboard)
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        var path = Path.Combine(folder.FullName, "router.txt");
+        File.WriteAllText(path + ".language", "ru");
+        var device = new ProbeRouter("status-up", FullTransfer + "\nip route 203.0.114.0/24 Wireguard1");
+        var window = new MainWindow(path, address => new RouterClient(address, device));
+        T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+        void Back()
+        {
+            window.UpdateLayout();
+            Assert.True(Find<Button>("VpnBack").IsEffectivelyVisible);
+            if (keyboard) window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            else Find<Button>("VpnBack").Press();
+        }
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        window.Show();
+        try
+        {
+            Find<TextBox>("Address").Text = Address.ToString();
+            Find<TextBox>("Password").Text = "example";
+            Find<Button>("ConnectButton").Press();
+            while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, timeout.Token);
+            Find<Button>("VpnPageButton").Press();
+            Find<Button>("VpnStartTransfer").Press();
+            var from = Find<ComboBox>("VpnFrom");
+            var to = Find<ComboBox>("VpnTo");
+            Assert.Null(from.SelectedItem);
+            from.SelectedIndex = 0;
+            Assert.Equal(1, to.SelectedIndex);
+            Find<Button>("VpnStage").Press();
+            while (!Find<Grid>("PlanPage").IsVisible) await Task.Delay(10, timeout.Token);
+            Assert.Equal(3, Find<ListBox>("PlanList").ItemCount);
+            Back();
+            Assert.True(Find<StackPanel>("VpnTransfer").IsEffectivelyVisible);
+            Assert.Equal(0, from.SelectedIndex);
+            Assert.Equal(1, to.SelectedIndex);
+            Assert.Equal("London  →  Amsterdam", Find<TextBlock>("VpnDirection").Text);
+            Assert.Empty(Find<ListBox>("PlanList").Items);
+            Assert.False(Find<Button>("ApplyPlanButton").IsEnabled);
+            Assert.True(Find<Button>("VpnStage").IsEnabled);
+            Find<Button>("VpnSwap").Press();
+            Assert.Equal("Amsterdam  →  London", Find<TextBlock>("VpnDirection").Text);
+            Back();
+            Assert.True(Find<StackPanel>("VpnOverview").IsEffectivelyVisible);
+            Assert.True(Find<Button>("VpnStartTransfer").IsEnabled);
+            Assert.False(Find<Button>("VpnBack").IsVisible);
+            Assert.Equal(1, device.StatusReads);
             Assert.Empty(device.Commands);
         }
         finally { window.Close(); folder.Delete(true); }
@@ -379,7 +461,7 @@ public class VpnTransferTests
             Click("VpnPageButton");
             window.UpdateLayout();
             DocumentationTests.CaptureWindow(window, "vpn-cards");
-            window.TunnelCard("Wireguard0").Transfer.Press();
+            window.FindControl<Button>("VpnStartTransfer")!.Press();
             Assert.Contains("К переносу — 3", Find<TextBlock>("VpnCounts").Text);
             Assert.Equal("Подготовить план переноса", Find<Button>("VpnStage").Content);
             Assert.False(Find<TextBox>("VpnHost").IsVisible);
@@ -393,7 +475,7 @@ public class VpnTransferTests
                 if (scenario == "status-back")
                 {
                     Find<Button>("VpnBack").Press();
-                    while (!window.TunnelCard("Wireguard0").Transfer.IsEnabled) await Task.Delay(10, timeout.Token);
+                    while (!Find<Button>("VpnStartTransfer").IsEnabled) await Task.Delay(10, timeout.Token);
                     Assert.True(Find<StackPanel>("VpnOverview").IsVisible);
                 }
                 else
@@ -419,13 +501,15 @@ public class VpnTransferTests
                 Assert.Equal(BroadNew + "\n" + RemoveBroadOld, rows[2].Commands);
                 Assert.DoesNotContain("ping", Find<TextBlock>("PlanTarget").Text);
                 Assert.True(Find<Button>("CancelTransferButton").IsVisible);
+                Assert.True(Find<Button>("VpnBack").IsEffectivelyVisible);
+                Assert.Contains("выбору направления", Find<Button>("VpnBack").Content?.ToString());
                 window.UpdateLayout();
                 DocumentationTests.CaptureWindow(window, "full-plan");
                 Click("CancelTransferButton");
                 Assert.True(Find<ScrollViewer>("VpnPage").IsVisible);
                 Assert.True(Find<StackPanel>("VpnOverview").IsVisible);
                 Assert.False(Find<StackPanel>("VpnTransfer").IsVisible);
-                Assert.True(window.TunnelCard("Wireguard0").Transfer.IsEnabled);
+                Assert.True(Find<Button>("VpnStartTransfer").IsEnabled);
                 Assert.Empty(Find<ListBox>("PlanList").Items);
             }
             Assert.Equal(1, device.StatusReads);
@@ -567,7 +651,7 @@ public class VpnTransferTests
             while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, timeout.Token);
             Click("VpnPageButton");
             var card = window.TunnelCard("Wireguard1");
-            window.TunnelCard("Wireguard0").Transfer.Press();
+            window.FindControl<Button>("VpnStartTransfer")!.Press();
             var source = Find<TextBlock>("VpnFromState");
             var target = Find<TextBlock>("VpnToState");
             Assert.Equal("Включён", source.Text);
@@ -820,12 +904,17 @@ public class VpnTransferTests
             Click("ConnectButton");
             while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, timeout.Token);
             Click("VpnPageButton");
-            window.TunnelCard("Wireguard1").Transfer.Press();
+            Find<Button>("VpnStartTransfer").Press();
             var from = Find<ComboBox>("VpnFrom");
             var to = Find<ComboBox>("VpnTo");
-            Assert.Equal(0, to.SelectedIndex);
+            Assert.Null(from.SelectedItem);
+            Assert.Null(to.SelectedItem);
+            to.SelectedIndex = 0;
+            Assert.Equal(1, from.SelectedIndex);
+            Assert.Equal("London  →  Amsterdam", Find<TextBlock>("VpnDirection").Text);
             Click("VpnSwap");
             Assert.Equal(1, to.SelectedIndex);
+            Assert.Equal("Amsterdam  →  London", Find<TextBlock>("VpnDirection").Text);
             to.SelectedIndex = 0;
             Assert.Equal(1, from.SelectedIndex);
             Click("VpnStage");
@@ -841,7 +930,12 @@ public class VpnTransferTests
             window.UpdateLayout();
             Assert.True(from.Bounds.Width > 0 && to.Bounds.Width > 0);
             Assert.True(from.Bounds.Right <= Find<Button>("VpnSwap").Bounds.Left);
-            Assert.True(Find<Button>("VpnSwap").Bounds.Right <= to.Bounds.Left);
+            if (swapDuringProbe)
+            {
+                Assert.True(from.Bounds.Bottom < to.Bounds.Top);
+                Assert.Equal(from.Bounds.Width, to.Bounds.Width);
+            }
+            else Assert.True(Find<Button>("VpnSwap").Bounds.Right <= to.Bounds.Left);
             DocumentationTests.CaptureWindow(window, swapDuringProbe ? "vpn-direction-narrow-ru" : "vpn-direction-ru");
             Click("VpnStage");
             if (swapDuringProbe)

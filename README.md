@@ -323,7 +323,9 @@ The app checks both configurations again before applying the plan. Unrelated cha
 
 After saving, the app reads back the configuration and shows a card for the new tunnel. Enable it before transferring routes.
 
-With at least two tunnels, choose **Transfer routes…** on the **source** card with routes. The wizard fills in **From** with that tunnel. If there are two tunnels, the other one is selected under **To**. With more than two tunnels, select a destination. You can change either field or use the arrows to reverse the direction. **Back to tunnels** closes the wizard without making changes.
+With at least two tunnels, choose **Transfer routes…** next to **+ Add tunnel** above the cards. Choose the source under **From** and the destination under **To**. If only one tunnel has routes, it is preselected as the source. With two tunnels, choosing one fills in the other field automatically. The arrow below the lists shows the direction. The button between the lists reverses it.
+
+Use **Back** at the top of the window or press **Esc** to return from the plan to the selected tunnels, then to the cards. Going back clears the preview and keeps the selected direction for editing. Choose **Prepare transfer plan** to check the selection again. Routes only change after confirmation.
 
 The wizard moves all manual and service IPv4 static routes on the source tunnel together, except the default route. For individual networks use **Routes**. Green means enabled in the configuration, red means disabled and grey means unknown.
 

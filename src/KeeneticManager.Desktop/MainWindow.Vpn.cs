@@ -1,6 +1,7 @@
 using System.Net;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Platform.Storage;
 using System.Text;
 using KeeneticManager.Core.Router;
@@ -42,7 +43,39 @@ public partial class MainWindow
             CloseVpnEditors();
             OnVpnInputChanged();
         };
-        VpnBack.Click += (_, _) => ReturnToVpnOverview();
+        VpnToolbar.SizeChanged += (_, _) =>
+        {
+            bool narrow = VpnToolbar.Bounds.Width < 590;
+            Grid.SetRow(VpnActions, narrow ? 1 : 0);
+            Grid.SetColumn(VpnActions, narrow ? 0 : 1);
+            Grid.SetColumnSpan(VpnActions, narrow ? 2 : 1);
+            VpnActions.Margin = narrow ? new(0, 10, 0, 0) : default;
+        };
+        VpnSelectors.SizeChanged += (_, _) =>
+        {
+            bool stacked = VpnSelectors.Bounds.Width < 600;
+            if (stacked == (VpnSelectors.ColumnDefinitions.Count == 2)) return;
+            VpnSelectors.ColumnDefinitions = new ColumnDefinitions(stacked ? "*,Auto" : "*,Auto,*");
+            VpnSelectors.RowDefinitions = new RowDefinitions(stacked ? "Auto,Auto,Auto,Auto" : "Auto,Auto");
+            Grid.SetRow(VpnToHeader, stacked ? 2 : 0);
+            Grid.SetRow(VpnTo, stacked ? 3 : 1);
+            Grid.SetColumn(VpnToHeader, stacked ? 0 : 2);
+            Grid.SetColumn(VpnTo, stacked ? 0 : 2);
+            Grid.SetRowSpan(VpnSwap, stacked ? 3 : 1);
+            VpnSwapIcon.RenderTransform = stacked ? new Avalonia.Media.RotateTransform(90) : null;
+        };
+        VpnStartTransfer.Click += (_, _) =>
+        {
+            if (VpnStartTransfer.IsEffectivelyVisible && VpnStartTransfer.IsEnabled) OpenVpnWizard();
+        };
+        VpnBack.Click += (_, _) => GoBackInVpnWizard();
+        KeyDown += (_, args) =>
+        {
+            if (args.Key != Key.Escape || args.Handled || !VpnBack.IsVisible || !VpnBack.IsEnabled ||
+                VpnFrom.IsDropDownOpen || VpnTo.IsDropDownOpen || Language.IsDropDownOpen) return;
+            args.Handled = true;
+            GoBackInVpnWizard();
+        };
         ImportWireGuard.Click += async (_, _) => await PickWireGuardAsync();
         VpnPageButton.Click += (_, _) =>
         {
@@ -136,27 +169,60 @@ public partial class MainWindow
             if (vpnMessage == null) OpenDraft();
             else RenderVpn();
         };
-        card.Transfer.Click += (_, _) =>
+    }
+
+    private void OpenVpnWizard(TunnelTransfer? previous = null)
+    {
+        if (currentPage != "vpn" || !CanStartVpnPlan || JournalBlocked || draft is not { Tunnels.Count: >= 2 }) return;
+        var tunnels = draft.Tunnels;
+        var sources = VpnCards.Children.OfType<VpnTunnelCard>().Where(card => card.RouteCount > 0).ToArray();
+        if (sources.Length == 0) return;
+        CloseVpnEditors();
+        vpnImportOpen = false;
+        vpnWizardOpen = true;
+        updatingVpn = true;
+        try
         {
-            if (!CanEdit() || !card.Transfer.IsEnabled || draft!.Tunnels.Count < 2) return;
-            CloseVpnEditors();
-            vpnImportOpen = false;
-            vpnWizardOpen = true;
-            updatingVpn = true;
-            try
-            {
-                VpnFrom.ItemsSource = VpnTo.ItemsSource = draft.Tunnels;
-                VpnFrom.SelectedItem = tunnel;
-                VpnTo.SelectedItem = draft.Tunnels.Count == 2 ? draft.Tunnels.First(t => t != tunnel) : null;
-                showVpnProbe = false;
-                VpnTemporaryProbe.IsChecked = false;
-                VpnHost.Text = "8.8.8.8";
-            }
-            finally { updatingVpn = false; }
-            OnVpnInputChanged();
-            VpnPage.ScrollToHome();
-            VpnTo.Focus();
-        };
+            VpnFrom.ItemsSource = VpnTo.ItemsSource = tunnels;
+            // Направление однозначно только при единственном источнике и одном другом туннеле.
+            var source = previous != null ? tunnels.Single(t => t.Name == previous.Source)
+                : sources.Length == 1 ? sources[0].Tunnel : null;
+            VpnFrom.SelectedItem = source;
+            VpnTo.SelectedItem = previous != null ? tunnels.Single(t => t.Name == previous.Target)
+                : source != null && tunnels.Count == 2 ? tunnels.First(t => t != source) : null;
+            showVpnProbe = previous?.ProbeHost != null;
+            VpnHost.Text = previous?.ProbeHost?.ToString() ?? "8.8.8.8";
+            VpnTemporaryProbe.IsChecked = previous?.TemporaryRoute != null;
+        }
+        finally { updatingVpn = false; }
+        OnVpnInputChanged();
+        VpnPage.ScrollToHome();
+        (VpnFrom.SelectedItem == null ? VpnFrom : VpnTo).Focus();
+    }
+
+    private void RenderVpnBack()
+    {
+        bool inPlan = currentPage == "plan" && draft?.Transfer != null;
+        VpnBack.IsVisible = inPlan || currentPage == "vpn" && vpnWizardOpen;
+        VpnBack.Content = T(inPlan ? "VpnBackToDirection" : "VpnBack");
+        VpnBack.IsEnabled = !inPlan || connected && session != null && !JournalBlocked &&
+            !openingFile && connectionCancellation == null && applyCancellation == null &&
+            !Observing && !recoveryPending && duplicatePreviews.Count == 0;
+    }
+
+    private void GoBackInVpnWizard()
+    {
+        if (!VpnBack.IsVisible || !VpnBack.IsEnabled) return;
+        if (currentPage == "vpn") ReturnToVpnOverview();
+        else if (currentPage == "plan" && applyCancellation == null && draft?.Transfer is { } transfer)
+        {
+            // Убираем только предварительный план. При следующем переходе связь проверяется заново.
+            draft.Undo(0);
+            planMessage = lastCommand = null;
+            UpdatePlanView();
+            ShowPage("vpn");
+            OpenVpnWizard(transfer);
+        }
     }
 
     private void CloseVpnWizard()
@@ -169,10 +235,10 @@ public partial class MainWindow
 
     private void ReturnToVpnOverview()
     {
-        var source = VpnFrom.SelectedItem;
         CloseVpnWizard();
         RenderVpn();
-        VpnCards.Children.OfType<VpnTunnelCard>().FirstOrDefault(card => card.Tunnel == source)?.Transfer.Focus();
+        VpnPage.ScrollToHome();
+        VpnStartTransfer.Focus();
     }
 
     private PlanRow FormatTunnelState(TunnelStateChange change) => new(0,
@@ -189,9 +255,13 @@ public partial class MainWindow
         updatingVpn = true;
         try
         {
-            // Выбор занятого туннеля разворачивает перенос. Если пары ещё нет, второе поле освобождается.
-            if (changed.SelectedItem is WireGuardTunnel selected && other.SelectedItem == selected)
-                other.SelectedItem = args.RemovedItems.OfType<WireGuardTunnel>().FirstOrDefault();
+            if (changed.SelectedItem is WireGuardTunnel selected)
+            {
+                if (other.SelectedItem == selected)
+                    other.SelectedItem = args.RemovedItems.OfType<WireGuardTunnel>().FirstOrDefault();
+                if (other.SelectedItem == null && draft?.Tunnels.Count == 2)
+                    other.SelectedItem = draft.Tunnels.First(tunnel => tunnel != selected);
+            }
             showVpnProbe = false;
             VpnTemporaryProbe.IsChecked = false;
         }
@@ -257,7 +327,10 @@ public partial class MainWindow
         InternetImportedLabel.Text = T("WgInternet");
         AutomationProperties.SetName(InternetImported, InternetImportedLabel.Text);
         VpnImport.IsVisible = online && !vpnWizardOpen && (count == 0 || resuming || vpnImportOpen);
-        VpnBack.Content = T("VpnBack");
+        RenderVpnBack();
+        VpnActions.IsVisible = count > 0 && !resuming;
+        VpnStartTransfer.Content = T("VpnStartTransfer");
+        VpnStartTransfer.IsVisible = count >= 2 && !resuming;
         VpnTransferStep.Text = T("VpnTransferStep");
         VpnTransferTitle.Text = T("VpnTransferTitle");
         VpnFrom.PlaceholderText = VpnTo.PlaceholderText = T("VpnChoose");
@@ -271,9 +344,11 @@ public partial class MainWindow
         VpnCancelImport.IsEnabled = resuming && ImportWireGuard.IsEnabled;
         var editable = CanStartVpnPlan && !JournalBlocked;
         VpnAddTunnel.IsEnabled = editable;
+        VpnStartTransfer.IsEnabled = VpnStartTransfer.IsVisible && editable &&
+            VpnCards.Children.OfType<VpnTunnelCard>().Any(card => card.RouteCount > 0);
         foreach (VpnTunnelCard card in VpnCards.Children)
         {
-            card.Render(T, culture, editable, count > 1 && !resuming);
+            card.Render(T, culture, editable);
             card.Notice.IsVisible = false;
         }
         RenderVpnTransfer(editable);
@@ -304,6 +379,8 @@ public partial class MainWindow
             manualRouteCount = routes.Count - managedRouteCount;
         }
         var transferCount = managedRouteCount + manualRouteCount;
+        VpnDirection.Text = hasPair ? $"{source!.ChoiceLabel}  →  {target!.ChoiceLabel}" :
+            T(source == null ? "VpnChooseSource" : "VpnChooseTarget");
         VpnCounts.IsVisible = source != null;
         VpnCounts.Text = transferCount > 0
             ? string.Format(culture, T("VpnCounts"), managedRouteCount, manualRouteCount, transferCount) : T("VpnNoRoutes");

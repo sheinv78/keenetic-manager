@@ -356,7 +356,7 @@ public class WireGuardImportTests
             Assert.Equal(["interface Wireguard0 description \"Юг 1\"", "system configuration save"], router.Commands);
             Assert.Equal("Юг 1", window.TunnelCard("Wireguard0").TunnelTitle.Text);
             Assert.False(Find<StackPanel>("VpnTransfer").IsVisible);
-            window.TunnelCard("Wireguard1").Transfer.Press();
+            Find<Button>("VpnStartTransfer").Press();
             Assert.Equal("Юг 1", Assert.IsType<WireGuardTunnel>(Find<ComboBox>("VpnTo").SelectedItem).ChoiceLabel);
             Assert.Equal("Wireguard1", Assert.IsType<WireGuardTunnel>(Find<ComboBox>("VpnFrom").SelectedItem).Name);
             Dispatcher.UIThread.RunJobs();
@@ -701,7 +701,7 @@ public class WireGuardImportTests
             Assert.False(window.FindControl<StackPanel>("VpnTransfer")!.IsVisible);
             Assert.Equal(2, window.TunnelCards().Length);
             Assert.Equal("Лондон 2", window.TunnelCard("Wireguard1").TunnelTitle.Text);
-            Assert.False(window.TunnelCard("Wireguard0").Transfer.IsEnabled);
+            Assert.False(window.FindControl<Button>("VpnStartTransfer")!.IsEnabled);
             Assert.False(window.FindControl<StackPanel>("VpnImport")!.IsVisible);
         }
         finally { window.Close(); File.Delete(path); }

@@ -496,6 +496,7 @@ public partial class MainWindow
         CancelTransferButton.IsVisible = draft?.Transfer != null;
         CancelTransferButton.Content = T("VpnCancelTransfer");
         CancelTransferButton.IsEnabled = !busy;
+        RenderVpnBack();
         PlanList.IsEnabled = !busy;
         PlanPageButton.IsEnabled = !Observing;
         RenderJournal(busy, count);
