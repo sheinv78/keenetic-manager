@@ -74,7 +74,7 @@ To build locally, run `bash packaging/build-linux.sh` from the repository root o
 
 ## Build release packages on GitHub
 
-Push a `release/<version>` branch or select **Actions → Release packages → Run workflow** for the desired branch. After the Windows and Ubuntu tests pass, download both archives from **Artifacts**. They contain the installer, ZIP, DEB and SHA-256 files. Publish the release separately.
+Push a `release/<version>` branch or select **Actions → Release packages → Run workflow** for the desired branch. The workflow checks upgrades from the previous version on Windows and Ubuntu. After the checks pass, download both archives from **Artifacts**. They contain the installer, ZIP, DEB and SHA-256 files. Publish the release separately.
 
 ## Run from source
 
