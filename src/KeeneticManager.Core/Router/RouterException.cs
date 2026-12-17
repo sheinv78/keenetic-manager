@@ -31,6 +31,7 @@ public enum DnsFailure { Command, Configuration, Proxy, Query, Traffic, Cached, 
 public sealed class RouterException : Exception
 {
     public RouterError Kind { get; }
+    public string? WireGuardSetting { get; internal init; }
     public DnsFailure? DnsFailure { get; internal init; }
 
     public RouterException(RouterError kind, string message) : base(message) => Kind = kind;

@@ -107,6 +107,9 @@
   <data name="PlanPreflightFailed"><value>Could not verify the router configuration. No commands were sent. Check connectivity, permissions and running-config support.</value></data>
   <data name="PlanInterrupted"><value>Execution stopped. Some commands may have taken effect. Check the running and saved configurations on the router, then reload the snapshot before making another plan.</value></data>
   <data name="LastCommand"><value>Last command sent</value></data>
+  <data name="WgCommandFailed"><value>The router did not confirm the import command. Check the running and saved configurations before retrying.</value></data>
+  <data name="WgVerificationFailed"><value>The router configuration differs from the plan. Import stopped during verification. Check the running and saved configurations before retrying.</value></data>
+  <data name="WgCheckSetting"><value>Check settings</value></data>
   <data name="SavedLoginReady"><value>Your password is saved. Select Connect to try again.</value></data>
   <data name="UseSavedPassword"><value>Saved password</value></data>
   <data name="NamedService"><value>Service</value></data>
@@ -238,6 +241,12 @@
   <data name="VpnRecheck"><value>Test {1} via {0} before transfer and before saving. Add the new path first. On failure the app checks the configuration before attempting to restore the original rules.</value></data>
   <data name="VpnUnavailable"><value>Transfer paused. The probe did not pass the preflight check. The plan is available for retry.</value></data>
   <data name="WgImport"><value>Add tunnel from file…</value></data>
+  <data name="JournalTunnel"><value>Found an unsaved disabled tunnel. In VPN connections, select the original file again to verify the settings. Other changes are blocked.</value></data>
+  <data name="WgResumeTitle"><value>Finish tunnel import</value></data>
+  <data name="WgResumeFile"><value>Verify against file…</value></data>
+  <data name="WgResumeMismatch"><value>The tunnel differs from the file or there are other changes. Saving is blocked. Reload the snapshot and check both router configurations.</value></data>
+  <data name="WgResumeSummary"><value>All visible settings match the file. The router may hide secret keys. Save the current configuration without reconfiguring or enabling the tunnel?</value></data>
+  <data name="WgResumePriority"><value>Internet access is enabled with priority {0}.</value></data>
   <data name="WgEnableOption"><value>Enable the new tunnel after configuration</value></data>
   <data name="WgImportHint"><value>Open a WireGuard or AmneziaWG profile with one IPv4 address and one peer, then review the commands in the plan.</value></data>
   <data name="WgSeparate"><value>Import has a separate approval. Apply or discard the current plan first.</value></data>

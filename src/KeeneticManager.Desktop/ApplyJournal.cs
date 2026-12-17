@@ -5,7 +5,8 @@ using Microsoft.Data.Sqlite;
 
 namespace KeeneticManager.Desktop;
 
-internal sealed record ApplyReview(string Message, string? Id = null, string[]? Commands = null, string? Snapshot = null)
+internal sealed record ApplyReview(string Message, string? Id = null, string[]? Commands = null, string? Snapshot = null,
+    PendingTunnel? Tunnel = null)
 {
     internal bool Blocks => Message is not ("JournalOriginal" or "JournalSaved" or "JournalClosed");
 }
@@ -15,7 +16,7 @@ internal sealed record ApplyReview(string Message, string? Id = null, string[]? 
 internal sealed class ApplyJournal : IDisposable
 {
     private readonly SqliteConnection database;
-    private readonly string id = Guid.NewGuid().ToString("N");
+    private string id = Guid.NewGuid().ToString("N");
 
     internal static string FileFor(string settings, Uri address)
     {
@@ -65,10 +66,22 @@ internal sealed class ApplyJournal : IDisposable
 
     internal void Begin(RouteDraft draft)
     {
+        var original = new RouterClient.ConfigurationState(draft.Baseline).Fingerprint();
+        if (draft.Import?.Pending is { } pending)
+        {
+            // Под эксклюзивной блокировкой проверяем, что операция по-прежнему ждёт сохранения.
+            using var check = database.CreateCommand();
+            check.CommandText = "SELECT 1 FROM pending WHERE slot=1 AND id=$id AND original=$original AND steps='' AND saving IS NULL";
+            check.Parameters.AddWithValue("$id", pending.Operation);
+            check.Parameters.AddWithValue("$original", original);
+            if (check.ExecuteScalar() == null) throw new InvalidDataException("Pending tunnel operation changed.");
+            id = pending.Operation;
+            return;
+        }
         using var insert = database.CreateCommand();
         insert.CommandText = "INSERT INTO pending(slot,id,original,steps) VALUES(1,$id,$original,$steps)";
         insert.Parameters.AddWithValue("$id", id);
-        insert.Parameters.AddWithValue("$original", new RouterClient.ConfigurationState(draft.Baseline).Fingerprint());
+        insert.Parameters.AddWithValue("$original", original);
         insert.Parameters.AddWithValue("$steps", string.Join('\n', RouterClient.RouteStepHashes(draft)));
         insert.ExecuteNonQuery();
     }
@@ -112,7 +125,7 @@ internal sealed class ApplyJournal : IDisposable
                 journal.Finish(journal.id);
                 return saved;
             }
-            catch (RouterException ex) when (!started || ex.Kind is RouterError.RoutesRestored or
+            catch (RouterException ex) when ((!started && draft.Import?.Pending == null) || ex.Kind is RouterError.RoutesRestored or
                 RouterError.ResolverRestored or RouterError.TransferRestored or RouterError.ZoneRestored)
             {
                 journal.Finish(journal.id);
@@ -156,7 +169,16 @@ internal sealed class ApplyJournal : IDisposable
         }
 
         // После отправки save старый startup-config ещё не доказывает, что сохранение не выполняется.
-        if (saving != null || fingerprint != original || steps.Length == 0) return new("JournalConflict");
+        if (saving != null || fingerprint != original) return new("JournalConflict");
+        if (steps.Length == 0)
+        {
+            var known = WireGuardTunnel.Read(saved).Select(t => t.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var added = WireGuardTunnel.Read(running).Where(t => !known.Contains(t.Name)).ToArray();
+            if (added is [{ Enabled: false } tunnel])
+                return new("JournalTunnel", Tunnel: new(operation, tunnel.Name,
+                    new RouterClient.ConfigurationState(running).Fingerprint(), tunnel.IgnoresDns));
+            return new("JournalConflict");
+        }
         var hashes = steps.Split('\n');
         var commands = RouterClient.PreviewInterruptedRoutes(saved, running, hashes);
         if (commands == null) return new("JournalConflict");

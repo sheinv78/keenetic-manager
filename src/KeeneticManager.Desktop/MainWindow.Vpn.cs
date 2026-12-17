@@ -128,18 +128,20 @@ public partial class MainWindow
         VpnState.Text = T(enabled switch { true => "VpnEnabled", false => "VpnDisabled", null => "VpnUnknownState" });
         VpnToggle.IsVisible = enabled.HasValue;
         VpnToggle.Content = T(enabled == true ? "VpnDisable" : "VpnEnable");
-        VpnImportTitle.Text = T("VpnImportTitle");
+        var resuming = journalReview?.Tunnel != null;
+        VpnImportTitle.Text = T(resuming ? "WgResumeTitle" : "VpnImportTitle");
         InternetImportedLabel.Text = T("WgInternet");
         AutomationProperties.SetName(InternetImported, InternetImportedLabel.Text);
         VpnImport.IsVisible = online;
         VpnTransfer.IsVisible = count >= 2;
         VpnTransferTitle.Text = T("VpnTransferTitle");
         VpnFrom.PlaceholderText = VpnTo.PlaceholderText = T("VpnChoose");
-        ImportWireGuard.Content = T("WgImport");
+        ImportWireGuard.Content = T(resuming ? "WgResumeFile" : "WgImport");
+        EnableImported.IsVisible = !resuming;
         EnableImported.Content = T("WgEnableOption");
         ToolTip.SetTip(ImportWireGuard, T("WgImportHint"));
         ImportWireGuard.IsEnabled = connected && session != null && draft?.PlanCount == 0 && !openingFile &&
-            connectionCancellation == null && applyCancellation == null && vpnProbe == null;
+            connectionCancellation == null && applyCancellation == null && vpnProbe == null && (!JournalBlocked || resuming);
         VpnToggle.IsEnabled = enabled.HasValue && ImportWireGuard.IsEnabled && !JournalBlocked && !recoveryPending && !Observing;
         VpnFromLabel.Text = T("VpnFrom");
         VpnToLabel.Text = T("VpnTo");
@@ -207,7 +209,16 @@ public partial class MainWindow
             int count = await stream.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false);
             if (count == buffer.Length) { vpnMessage = "WgTooLarge"; return; }
             if (session == null || !connected || draft != snapshot || currentPage != "vpn") return;
+            var pending = journalReview?.Tunnel;
+            string? running = null;
             var dns = dnsStatus;
+            if (pending != null)
+            {
+                try { running = await session.ReadCurrentConfigurationAsync(CancellationToken.None); }
+                catch (RouterException) { vpnMessage = "JournalReadFailed"; return; }
+                catch (ObjectDisposedException) when (draft != snapshot || !connected) { return; }
+                if (session == null || !connected || draft != snapshot || currentPage != "vpn" || journalReview?.Tunnel != pending) return;
+            }
             if (LocalDns && snapshot.Baseline.Contains(" upstream ", StringComparison.Ordinal))
             {
                 try { dns = await session.ReadDnsStatusAsync(snapshot, CancellationToken.None); }
@@ -218,9 +229,16 @@ public partial class MainWindow
                 }
                 catch (RouterException) { dns = null; }
                 catch (ObjectDisposedException) when (draft != snapshot || !connected) { return; }
-                if (session == null || !connected || draft != snapshot || currentPage != "vpn") return;
+                if (session == null || !connected || draft != snapshot || currentPage != "vpn" || journalReview?.Tunnel != pending) return;
             }
-            vpnMessage = snapshot.StageWireGuardFile(new UTF8Encoding(false, true).GetString(buffer, 0, count).TrimStart('\uFEFF'), enable, dns);
+            vpnMessage = snapshot.StageWireGuardFile(new UTF8Encoding(false, true).GetString(buffer, 0, count).TrimStart('\uFEFF'),
+                enable && pending == null, dns);
+            if (vpnMessage == null && pending != null &&
+                (dns?.Mode == DnsMode.Strict && !pending.IgnoreDns || !snapshot.Import!.Resume(pending, running!, new(snapshot.Baseline))))
+            {
+                snapshot.Undo(0);
+                vpnMessage = "WgResumeMismatch";
+            }
             vpnDetail = null;
             if (vpnMessage == null) OpenDraft();
         }
@@ -234,6 +252,10 @@ public partial class MainWindow
 
     private PlanRow FormatImportRow(WireGuardImport profile)
     {
+        if (profile.Pending != null)
+            return new PlanRow(0, $"{T("WgResumeTitle")} · {profile.Name}\n{profile.Address} → {profile.Endpoint}\n" +
+                T("WgResumeSummary") + "\n" + string.Format(culture, T("WgResumePriority"), profile.InternetPriority) +
+                (profile.IgnoreDns ? "\n" + T("VpnDnsOff") : ""), "system configuration save", T("Undo"));
         var description = $"{T("Planned")} · {T("WgCreate")} · {profile.Name}\n{profile.Address} → {profile.Endpoint}\n" +
             T(profile.Enable ? "WgOnSummary" : "WgOffSummary") + "\n" + T("WgRoutesSummary");
         description += "\n" + string.Format(culture, T("WgInternetSummary"), profile.InternetPriority);

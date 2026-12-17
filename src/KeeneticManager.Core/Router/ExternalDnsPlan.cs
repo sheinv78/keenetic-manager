@@ -162,7 +162,7 @@ internal sealed class ExternalDnsPlan
         }
     }
 
-    private static string Canonical(string line)
+    internal static string Canonical(string line)
     {
         if (line is "ipv6 no name-servers auto" or "ipv6 no name-servers" or "no ipv6 name-servers")
             return "no ipv6 name-servers auto";

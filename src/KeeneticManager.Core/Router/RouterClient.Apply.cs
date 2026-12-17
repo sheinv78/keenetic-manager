@@ -46,9 +46,13 @@ public sealed partial class RouterClient
 
             deadline.CancelAfter(timeout);
             var expected = new ConfigurationState(draft.Baseline);
-            if (!expected.Matches(await DownloadStartupAsync(deadline.Token)) ||
-                !expected.Matches(await ReadRunningAsync(deadline.Token)))
-                throw Changed();
+            if (!expected.Matches(await DownloadStartupAsync(deadline.Token))) throw Changed();
+            var initialRunning = await ReadRunningAsync(deadline.Token);
+            if (draft.Import is { Pending: { } pendingTunnel } existing)
+            {
+                if (!existing.MatchesPending(pendingTunnel, initialRunning, expected)) throw Changed();
+            }
+            else if (!expected.Matches(initialRunning)) throw Changed();
 
             if (merge != null)
             {
@@ -84,7 +88,7 @@ public sealed partial class RouterClient
                 await ExecuteAsync(toggle.Command, deadline.Token);
             }
 
-            if (draft.Import is { } import)
+            if (draft.Import is { Pending: null } import)
             {
                 if (import.Asc != null)
                     await CheckAscVersionAsync(import.Asc.Extended, deadline.Token);
@@ -95,16 +99,16 @@ public sealed partial class RouterClient
                     {
                         // Роутер может подтвердить команду и проигнорировать часть настроек.
                         var configured = await ReadRunningAsync(deadline.Token);
-                        if (import.VerifyAndRemoveInterface(configured, beforeEnable: true) is not { } prior ||
-                            !expected.Matches(prior)) throw Changed();
+                        if (import.VerifyAndRemoveInterface(configured, out var mismatch, beforeEnable: true) is not { } prior ||
+                            !expected.Matches(prior)) throw Changed(mismatch);
                     }
-                    executing?.Invoke(step.Preview);
+                    executing?.Invoke(step.Preview.Replace(import.PeerKey, "•••", StringComparison.Ordinal));
                     await ExecuteAsync(step.Command, deadline.Token);
                     if (step.Purpose == "WgCreate")
                     {
                         var created = await ReadRunningAsync(deadline.Token);
-                        var prior = import.VerifyAndRemoveInterface(created, justCreated: true);
-                        if (!expected.Matches(prior ?? created)) throw Changed();
+                        var prior = import.VerifyAndRemoveInterface(created, out var mismatch, justCreated: true);
+                        if (prior == null || !expected.Matches(prior)) throw Changed(mismatch);
                     }
                 }
             }
@@ -148,10 +152,11 @@ public sealed partial class RouterClient
                 deadline.Token.ThrowIfCancellationRequested();
                 await TransferTunnelAsync(draft, changes, expected, executing, token);
             }
+            string? importMismatch = null;
             bool MatchesResult(string config) => dnsPlan != null ? dnsPlan.Matches(config, dnsPlan.Steps.Count, expected) :
                 zone != null ? ZoneState(zone, config, expected) == 2 :
                 draft.Import is { } wg
-                ? wg.VerifyAndRemoveInterface(config) is { } rest && expected.Matches(rest) : expected.Matches(config);
+                ? wg.VerifyAndRemoveInterface(config, out importMismatch) is { } rest && expected.Matches(rest) : expected.Matches(config);
             var original = new ConfigurationState(draft.Baseline);
 
             bool pending = false;
@@ -223,7 +228,9 @@ public sealed partial class RouterClient
                 {
                     if (!original.Matches(await DownloadStartupAsync(deadline.Token))) throw Changed();
                     verified = await ReadRunningAsync(deadline.Token);
-                    if (!MatchesResult(verified)) throw Changed();
+                    if (!MatchesResult(verified)) throw Changed(importMismatch);
+                    if (draft.Import?.Pending is { } resume &&
+                        resume.Fingerprint != new ConfigurationState(verified).Fingerprint()) throw Changed();
                     if (draft.Import is { IgnoreDns: true })
                     {
                         var secure = ResolverConfiguration.Read(draft.Baseline).Resolvers;
@@ -255,7 +262,7 @@ public sealed partial class RouterClient
                 var saved = await DownloadStartupAsync(deadline.Token);
                 if (MatchesResult(saved))
                 {
-                    if (!MatchesResult(await ReadRunningAsync(deadline.Token))) throw Changed();
+                    if (!MatchesResult(await ReadRunningAsync(deadline.Token))) throw Changed(importMismatch);
                     if (dnsPlan != null && !dnsPlan.Accepts(await ReadProxyAsync(dnsPlan.Resolvers, deadline.Token)))
                         throw Changed();
                     if (zone != null && !await zone.VerifyAsync(draft, this, true, deadline.Token)) throw Changed();
@@ -263,7 +270,7 @@ public sealed partial class RouterClient
                     if (cleanup != null || rebuild != null) VerifyPaths(expectedPaths!, await ReadActiveRoutesAsync(deadline.Token));
                     return saved;
                 }
-                if (!original.Matches(saved)) throw Changed();
+                if (!original.Matches(saved)) throw Changed(importMismatch);
                 if (attempt < maxAttempts) await Task.Delay(500, deadline.Token);
             }
             throw Changed();
@@ -329,7 +336,8 @@ public sealed partial class RouterClient
         return true;
     }
 
-    private static RouterException Changed() => new(RouterError.StateMismatch, "Configuration differs from the expected state.");
+    private static RouterException Changed(string? setting = null) =>
+        new(RouterError.StateMismatch, "Configuration differs from the expected state.") { WireGuardSetting = setting };
 
     private async Task CheckAscVersionAsync(bool extended, CancellationToken token)
     {

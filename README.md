@@ -306,7 +306,9 @@ Open **VPN connections** and select a WireGuard or AmneziaWG tunnel. **Enable tu
 
 AmneziaWG profiles can include Jc, Jmin, Jmax, S1–S4, H1–H4 numbers or ranges, and I1–I5 packets with `b`, `r`, `rc`, `rd` and `t` tags. Extended parameters require [KeeneticOS 5.1](https://support.keenetic.com/carrier/kn-1721/en/100607-os-5-1.html) or [NDMS 5.1](https://support.netcraze.ru/speedster/nc-3013/en/100616-os-5-1.html) or later. The app checks the firmware version before creating the interface. Import and switching have been tested on a simulator.
 
-After saving, the app reads back the configuration. Once there are at least two tunnels you can transfer routes. The new tunnel appears in the **To** field. Enable it here before testing connectivity. If the connection drops during import, some commands may already have run. Check the named interface in the router's running configuration before retrying.
+If import stopped before saving, reconnect to the same router from the same computer and user account. When the journal detects a new disabled tunnel, open **VPN connections → Verify against file…** and select the original `.conf`. The app compares all visible tunnel settings and checks that the rest of the router configuration is unchanged. The router may hide secret keys. Only approve a tunnel you recognize. The plan contains only `system configuration save`. A mismatch or an unrelated change blocks saving.
+
+After saving, the app reads back the configuration. Once there are at least two tunnels you can transfer routes. The new tunnel appears in the **To** field. Enable it here before testing connectivity.
 
 Select the source tunnel under **From**. The app automatically selects the only other tunnel. If several destinations are available, select one under **To**. By default, the plan includes static IPv4 routes assigned to services. Select **Include manual routes on the current tunnel** to include manually configured routes through that interface. The default route keeps its existing destination. Select a service name to open its settings.
 

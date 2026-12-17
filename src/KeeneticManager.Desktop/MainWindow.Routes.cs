@@ -440,7 +440,7 @@ public partial class MainWindow
             _ => T(planMessage)
         };
         if (lastCommand != null)
-            result += $"\n{T("LastCommand")} · {lastCommand}";
+            result += $"\n{T(planMessage == "WgVerificationFailed" ? "WgCheckSetting" : "LastCommand")} · {lastCommand}";
         PlanSummary.Text = duplicatePreviews.Count > 0 ? T("DuplicatePreviewHint") : count > 0 && planMessage == null ? T(fileCommentPlan == null ? "SaveSummary" : "FileCommentPreview") : result.Length > 0 ? result : T("NoPlan");
         if (draft?.ReturningDns == true && planMessage == null) PlanSummary.Text = T("DnsReturnWarning");
         if (draft?.Rebuild != null && planMessage == null && duplicatePreviews.Count == 0)
@@ -461,7 +461,7 @@ public partial class MainWindow
         PlanPageButton.IsEnabled = !Observing;
         RenderJournal(busy, count);
         ApplyPlanButton.IsVisible = !JournalConfirm.IsVisible;
-        ApplyPlanButton.IsEnabled = !JournalBlocked && connected && duplicatePreviews.Count == 0 && draft != null && count > 0 && session != null && !busy && !recoveryPending;
+        ApplyPlanButton.IsEnabled = CanApplyPlan && connected && duplicatePreviews.Count == 0 && draft != null && count > 0 && session != null && !busy && !recoveryPending;
         UpdateNotice.IsEnabled = UpdatesPageButton.IsEnabled = ResolverPageButton.IsEnabled = ZonesPageButton.IsEnabled = VpnPageButton.IsEnabled = ServicesPageButton.IsEnabled = RoutesPageButton.IsEnabled = RouterPageButton.IsEnabled = ConfigurationPageButton.IsEnabled = !busy;
         bool replaceable = !busy && !openingFile && (count == 0 || VisiblePlan == null);
         OpenFile.IsEnabled = replaceable && connectionCancellation == null;
@@ -483,7 +483,7 @@ public partial class MainWindow
 
     private async Task ApplyPlanAsync()
     {
-        if (!connected || Observing || recoveryPending || JournalBlocked || session == null || draft == null || draft.PlanCount == 0 || duplicatePreviews.Count > 0 || applyCancellation != null)
+        if (!connected || Observing || recoveryPending || !CanApplyPlan || session == null || draft == null || draft.PlanCount == 0 || duplicatePreviews.Count > 0 || applyCancellation != null)
             return;
         using var cancellation = new CancellationTokenSource();
         updateRequest?.Cancel();
@@ -590,9 +590,18 @@ public partial class MainWindow
         catch (RouterException ex)
         {
             var importedName = draft.Import?.Name;
-            lastCommand = importedName != null && command != null ? $"{importedName} · {command}" : command;
+            lastCommand = command;
             planMessage = ex.Kind == RouterError.StateMismatch && command == null ? (draft.Cleanup == null && draft.Rebuild == null ? "PlanStale" : "CleanupStale") :
                 command != null ? "PlanInterrupted" : "PlanPreflightFailed";
+            if (importedName != null && command != null)
+            {
+                if (ex.Kind == RouterError.CommandFailed) planMessage = "WgCommandFailed";
+                if (ex.Kind == RouterError.StateMismatch)
+                {
+                    planMessage = "WgVerificationFailed";
+                    lastCommand = ex.WireGuardSetting == null ? importedName : $"{importedName} · {ex.WireGuardSetting}";
+                }
+            }
             session.Dispose();
             session = null;
             draft.Undo(0);

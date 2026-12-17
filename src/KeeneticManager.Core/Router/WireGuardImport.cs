@@ -7,6 +7,8 @@ namespace KeeneticManager.Core.Router;
 
 public enum WireGuardFileError { Incomplete, InvalidLine, UnsupportedField, DuplicateField, InvalidValue, TooLarge, AscIncomplete, AscOverlap }
 
+internal sealed record PendingTunnel(string Operation, string Name, string Fingerprint, bool IgnoreDns);
+
 public sealed class WireGuardFileException(int line, WireGuardFileError kind, string? field = null)
     : FormatException("Invalid or unsupported WireGuard client profile.")
 {
@@ -37,6 +39,21 @@ public sealed class WireGuardImport
     public int InternetPriority { get; internal set; }
     public bool MayBecomePrimary { get; internal set; }
     public bool IgnoreDns { get; internal set; }
+    internal PendingTunnel? Pending { get; private set; }
+
+    internal bool Resume(PendingTunnel pending, string running, RouterClient.ConfigurationState baseline)
+    {
+        if (Enable || Name != pending.Name || IgnoreDns && !pending.IgnoreDns) return false;
+        IgnoreDns = pending.IgnoreDns;
+        if (!MatchesPending(pending, running, baseline)) return false;
+        Pending = pending;
+        return true;
+    }
+
+    internal bool MatchesPending(PendingTunnel pending, string running, RouterClient.ConfigurationState baseline) =>
+        pending.Fingerprint == new RouterClient.ConfigurationState(running).Fingerprint() &&
+        VerifyAndRemoveInterface(running, out _) is { } rest && baseline.Matches(rest);
+
     private WireGuardImport(string name, bool enable) { Name = name; Enable = enable; }
 
     internal static WireGuardImport Parse(string text, string name, bool enable)
@@ -181,10 +198,33 @@ public sealed class WireGuardImport
         if (Enable) yield return new("WgUp", $"{iface} up");
     }
 
-    public IEnumerable<(string Purpose, string Command)> Preview => Steps().Select(s => (s.Purpose, s.Preview));
+    public IEnumerable<(string Purpose, string Command)> Preview =>
+        Pending == null ? Steps().Select(s => (s.Purpose, s.Preview)) : [];
 
-    internal string? VerifyAndRemoveInterface(string configuration, bool justCreated = false, bool beforeEnable = false)
+    // В диагностику попадают только известные названия, без значений и ключей из конфигурации.
+    private static string Setting(string command, bool peer)
     {
+        if (command.StartsWith("wireguard peer ", StringComparison.Ordinal)) return "PublicKey";
+        if (command.StartsWith("wireguard private-key ", StringComparison.Ordinal)) return "PrivateKey";
+        if (command.StartsWith("wireguard listen-port ", StringComparison.Ordinal)) return "ListenPort";
+        if (command.StartsWith("wireguard asc ", StringComparison.Ordinal)) return "AmneziaWG (ASC)";
+        if (command.StartsWith("ip address ", StringComparison.Ordinal)) return "Address";
+        if (command.StartsWith("ip global ", StringComparison.Ordinal)) return "ip global";
+        if (command.StartsWith("ip mtu ", StringComparison.Ordinal)) return "MTU";
+        if (command.StartsWith("security-level ", StringComparison.Ordinal)) return "security-level";
+        if (command is "no ip name-servers" or "ip name-servers") return "DNS";
+        if (command is "up" or "down") return "up/down";
+        if (command.StartsWith("endpoint ", StringComparison.Ordinal)) return "Endpoint";
+        if (command.StartsWith("preshared-key ", StringComparison.Ordinal)) return "PresharedKey";
+        if (command.StartsWith("keepalive-interval ", StringComparison.Ordinal)) return "PersistentKeepalive";
+        if (command.StartsWith("allow-ips ", StringComparison.Ordinal)) return "AllowedIPs";
+        if (command is "connect" or "no connect" || command.StartsWith("connect via ", StringComparison.Ordinal)) return "connect";
+        return peer ? "[Peer]" : "[Interface]";
+    }
+
+    internal string? VerifyAndRemoveInterface(string configuration, out string? mismatch, bool justCreated = false, bool beforeEnable = false)
+    {
+        mismatch = "[Interface]";
         string prefix = $"interface {Name}";
         string peerHeader = $"wireguard peer {PeerKey}";
         var expected = Steps().Where(s => s.Purpose is not ("WgCreate" or "WgPrivate" or "WgPsk" or "WgDown"))
@@ -193,7 +233,8 @@ public sealed class WireGuardImport
         if (beforeEnable) expected.Remove("up");
         if (!Enable || beforeEnable) expected.Add("down");
         var other = new System.Text.StringBuilder();
-        bool found = false, inside = false, peer = false;
+        bool found = false, inside = false, peer = false, peerConnect = false;
+        int peerIndent = 0;
         using var reader = new StringReader(configuration);
         while (reader.ReadLine() is { } line)
         {
@@ -203,7 +244,7 @@ public sealed class WireGuardImport
                 peer = false;
                 if (inside)
                 {
-                    if (found) return null;
+                    if (found) { mismatch = "[Interface]"; return null; }
                     found = true;
                     continue;
                 }
@@ -219,19 +260,45 @@ public sealed class WireGuardImport
             }
             if (command.StartsWith("wireguard peer ", StringComparison.Ordinal))
             {
-                if (command.Split(" !", 2)[0] != peerHeader || !expected.Remove(peerHeader)) return null;
+                if (command.Split(" !", 2)[0] != peerHeader || !expected.Remove(peerHeader))
+                {
+                    mismatch = "PublicKey";
+                    return null;
+                }
                 peer = true;
+                peerIndent = line.Length - line.TrimStart().Length;
+                continue;
+            }
+            // Keenetic может явно записать стандартное подключение пира через любой интерфейс.
+            // Привязку «connect via …» и «no connect» план не задавал.
+            if (peer && !peerConnect && command == "connect" && line.Length - line.TrimStart().Length > peerIndent)
+            {
+                peerConnect = true;
                 continue;
             }
             if (!peer && command == "wireguard private-key " + fields["PrivateKey"]) continue;
             if (peer && fields.TryGetValue("PresharedKey", out var psk) && command == "preshared-key " + psk) continue;
             if (!peer && command == "ip tcp adjust-mss pmtu") continue;
+            if (!peer) command = ExternalDnsPlan.Canonical(command);
             if (peer && command.StartsWith("allow-ips ") && TryCidr(command[10..], out _, out _))
                 command = "allow-ips " + WithMask(command[10..]);
             if (!peer && command.StartsWith("ip address ") && TryCidr(command[11..], out _, out _))
                 command = "ip address " + WithMask(command[11..]);
-            if (!expected.Remove(peer ? peerHeader + " " + command : command)) return null;
+            if (!expected.Remove(peer ? peerHeader + " " + command : command))
+            {
+                mismatch = Setting(command, peer);
+                return null;
+            }
         }
-        return found && (justCreated || expected.Count == 0) ? other.ToString() : null;
+        if (!found) return null;
+        if (!justCreated && expected.Count > 0)
+        {
+            var missing = expected.First();
+            bool peerSetting = missing.StartsWith(peerHeader + " ", StringComparison.Ordinal);
+            mismatch = Setting(peerSetting ? missing[(peerHeader.Length + 1)..] : missing, peerSetting);
+            return null;
+        }
+        mismatch = null;
+        return other.ToString();
     }
 }

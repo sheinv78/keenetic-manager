@@ -6,6 +6,8 @@ public partial class MainWindow
 {
     private ApplyReview? journalReview;
     private bool JournalBlocked => journalReview?.Blocks == true;
+    private bool CanApplyPlan => !JournalBlocked ||
+        journalReview?.Tunnel is { } pending && draft?.Import?.Pending == pending;
 
     private async Task<ApplyReview?> InspectJournalAsync(RouterClient client, Uri address, string configuration,
         CancellationToken token, ApplyReview? approved = null)

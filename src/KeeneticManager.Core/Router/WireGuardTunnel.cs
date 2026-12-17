@@ -66,7 +66,7 @@ public sealed class WireGuardTunnel(string name)
             if (indent == 0) indent = depth;
             if (depth == indent && (command == "ip global" || command.StartsWith("ip global ", StringComparison.Ordinal)))
                 current.InternetAccess = true;
-            if (depth == indent && command == "no ip name-servers") current.IgnoresDns = true;
+            if (depth == indent && ExternalDnsPlan.Canonical(command) == "no ip name-servers") current.IgnoresDns = true;
             if (depth == indent && command is "up" or "down")
             {
                 current.StateLine = current.StateLine == 0 ? number : -1;
