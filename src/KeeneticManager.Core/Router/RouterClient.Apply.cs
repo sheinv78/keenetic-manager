@@ -22,6 +22,7 @@ public sealed partial class RouterClient
             var dnsPlan = draft.DnsPlan;
             var resolver = dnsPlan?.Resolver;
             var zone = draft.Zone;
+            var dnsRoutes = draft.DnsRoutes;
             var rebuild = draft.Rebuild;
             var cleanup = draft.Cleanup;
             var merge = draft.Merge;
@@ -172,6 +173,7 @@ public sealed partial class RouterClient
             }
             string? importMismatch = null;
             bool MatchesResult(string config) => dnsPlan != null ? dnsPlan.Matches(config, dnsPlan.Steps.Count, expected) :
+                dnsRoutes != null ? dnsRoutes.Matches(config, dnsRoutes.After) :
                 zone != null ? ZoneState(zone, config, expected) == 2 :
                 draft.Rename is { } edit ? edit.Matches(config, expected) :
                 draft.Import is { } wg
@@ -193,8 +195,21 @@ public sealed partial class RouterClient
             }
 
             const string save = "system configuration save";
+            int dnsSent = 0;
             try
             {
+                if (dnsRoutes != null)
+                {
+                    foreach (var step in dnsRoutes.Steps)
+                    {
+                        deadline.CancelAfter(timeout);
+                        deadline.Token.ThrowIfCancellationRequested();
+                        executing?.Invoke(step.Command);
+                        dnsSent++;
+                        await ExecuteAsync(step.Command, deadline.Token, dnsRoutes: dnsRoutes);
+                        if (!dnsRoutes.MatchesProgress(await ReadRunningAsync(deadline.Token), dnsSent)) throw Changed();
+                    }
+                }
                 for (int i = 0; !transfer && i < changes.Length; i++)
                 {
                     var change = changes[i];
@@ -264,6 +279,12 @@ public sealed partial class RouterClient
                 if (beforeSave != null) beforeSave(verified!);
                 executing?.Invoke(save);
                 deadline.Token.ThrowIfCancellationRequested();
+            }
+            catch (Exception ex) when (dnsRoutes != null && dnsSent > 0 && IsRouteFailure(ex))
+            {
+                await RestoreDnsRoutesAsync(dnsRoutes, dnsSent, original, executing);
+                token.ThrowIfCancellationRequested();
+                throw new RouterException(RouterError.DnsRoutesRestored, "Original DNS routes verified.");
             }
             catch (Exception ex) when (undo is { Count: > 0 } && IsRouteFailure(ex))
             {
@@ -422,9 +443,9 @@ public sealed partial class RouterClient
         if (remaining.Count != 0) throw Changed();
     }
 
-    private async Task ExecuteAsync(string command, CancellationToken token, ResolverPlan? plan = null)
+    private async Task ExecuteAsync(string command, CancellationToken token, ResolverPlan? plan = null, DnsRoutePlan? dnsRoutes = null)
     {
-        using var response = await SendLiveCommandAsync(command, token, plan);
+        using var response = await SendLiveCommandAsync(command, token, plan, dnsRoutes);
         EnsureSuccess(response);
         using var result = await response.Content.ReadFromJsonAsync<JsonDocument>(token);
         if (result?.RootElement.ValueKind != JsonValueKind.Object ||
@@ -439,6 +460,19 @@ public sealed partial class RouterClient
     {
         private readonly List<string> other = [];
         private readonly Dictionary<(string Network, string Parameters), int> routes = [];
+
+        private ConfigurationState(ConfigurationState source)
+        {
+            other = source.other;
+            routes = new(source.routes);
+        }
+
+        internal ConfigurationState WithSteps(IEnumerable<TransferStep> steps)
+        {
+            var copy = new ConfigurationState(this);
+            foreach (var step in steps) step.Apply(copy);
+            return copy;
+        }
 
         public ConfigurationState(string configuration)
         {
@@ -455,7 +489,7 @@ public sealed partial class RouterClient
         }
 
         // В startup-config ссылки могут использовать rename, а в running-config — имя интерфейса.
-        private static IEnumerable<string> ResolveInterfaces(List<string> lines)
+        internal static Dictionary<string, string?> ReadAliases(IReadOnlyList<string> lines)
         {
             var interfaces = lines.Where(line => line.StartsWith("interface ", StringComparison.Ordinal))
                 .Select(line => line[10..]).ToHashSet(StringComparer.Ordinal);
@@ -474,10 +508,27 @@ public sealed partial class RouterClient
                         aliases[name] = null;
             }
 
+            return aliases;
+        }
+
+        private static IEnumerable<string> ResolveInterfaces(List<string> lines)
+        {
+            var aliases = ReadAliases(lines);
             string section = "";
             foreach (var line in lines)
             {
                 if (!line.StartsWith(' ')) section = line;
+                if (line.StartsWith("dns-proxy route object-group ", StringComparison.Ordinal) ||
+                    section == "dns-proxy" && line.StartsWith("    route object-group ", StringComparison.Ordinal))
+                {
+                    var start = line.IndexOf("object-group ", StringComparison.Ordinal) + "object-group ".Length;
+                    int end = line.IndexOf(' ', start);
+                    if (end > start && DnsRouteBinding.Parse(line[(end + 1)..], aliases) is { } binding)
+                    {
+                        yield return line[..(end + 1)] + binding;
+                        continue;
+                    }
+                }
                 var prefix = line switch
                 {
                     _ when line.StartsWith("ip nat ", StringComparison.Ordinal) => "ip nat ",

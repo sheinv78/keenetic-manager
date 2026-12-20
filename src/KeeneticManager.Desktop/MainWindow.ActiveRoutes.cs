@@ -20,10 +20,13 @@ public partial class MainWindow
     private void InitializeActiveRoutes()
     {
         InitializeActiveRouteOrder();
+        RouteTabs.SizeChanged += (_, _) => RouteTabs.Classes.Set("compact", RouteTabs.Bounds.Width < 540);
         RouteTabs.SelectionChanged += async (_, args) =>
         {
             if (args.Source != RouteTabs) return;
             navigationRevision++;
+            if (RouteTabs.SelectedItem == DnsRoutesTab) ExitRouteSelection();
+            RenderDnsRoutes();
             if (RouteTabs.SelectedItem == DetailedAnalysisTab)
                 analysisOrigin = args.RemovedItems.OfType<TabItem>().FirstOrDefault();
             if (RouteTabs.SelectedItem != ConfiguredTab) CancelGroupDestination();

@@ -64,6 +64,7 @@ public partial class MainWindow
     private void InitializeRouteActions()
     {
         InitializeRouteGroups();
+        RouteTableView.SizeChanged += (_, _) => ArrangeRouteSelection();
         PlanPageButton.Click += (_, _) => ShowPage("plan");
         RouteGroup.SelectionChanged += (_, _) => RefreshRows();
         RouteOrder.SelectionChanged += (_, _) => RefreshRows();
@@ -155,12 +156,13 @@ public partial class MainWindow
         SetRouteOptions(RouteGroup, [T("None"), T("Exit"), T("Comment"), T("ServiceGroup")], GroupByService);
         SetRouteOptions(RouteOrder, [T("Line"), T("Network"), T("Prefix"), T("Exit")]);
         Descending.Content = T("Descending");
-        StageRemoval.Content = T("StageRemoval");
-        SelectVisible.Content = T("SelectVisible");
-        StageMove.Content = T("StageMove");
+        ToolTip.SetTip(StageRemoval, T("StageRemoval"));
+        ToolTip.SetTip(StageMove, T("StageMove"));
+        ToolTip.SetTip(SelectVisible, T("SelectVisible"));
+        SelectedToDns.Content = T("RoutesToDns");
         NewNetwork.Watermark = T("NewNetwork");
         StageAddition.Content = T("StageAddition");
-        ShowAllRouteExits.Content = ShowAllServiceExits.Content = T("ShowAllInterfaces");
+        ShowAllServiceExits.Content = T("ShowAllInterfaces");
         TargetExit.PlaceholderText = T("NewExit");
         UpdatePlanView();
     }
@@ -304,13 +306,44 @@ public partial class MainWindow
             bool returnToVpn = !row.IsDuplicatePreview && row.Line == 0 &&
                 (draft?.Import != null || draft?.DiscardImport != null || draft?.Removal != null ||
                  draft?.TunnelState != null || draft?.Rename != null);
+            var dns = !row.IsDuplicatePreview && row.Line == 0 ? draft?.DnsRoutes : null;
             comparisonLanguage = null;
             if (row.IsDuplicatePreview) duplicatePreviews.Remove(row.Line);
             else VisiblePlan?.Undo(row.Line);
             RenderRouteAnalysis();
             UpdatePlanView();
             if (returnToVpn) ShowPage("vpn");
+            if (dns != null)
+            {
+                if (dns.Move is { ToDns: true } move)
+                {
+                    RouteTabs.SelectedItem = ConfiguredTab;
+                    if (showRouteTable)
+                    {
+                        selectingRoutes = true;
+                        markedRoutes.UnionWith(move.Steps.Select(step => step.Route));
+                        RefreshRows();
+                    }
+                }
+                else RouteTabs.SelectedItem = DnsRoutesTab;
+                ShowPage("routes");
+            }
         }
+    }
+
+    private void ArrangeRouteSelection()
+    {
+        var compact = RouteTableView.Bounds.Width < 720 || RouteTableView.Bounds.Height < 460;
+        var shortLabels = selectingRoutes && compact;
+        RouteTableInfo.IsVisible = !shortLabels;
+        NewNetwork.IsVisible = StageAddition.IsVisible = !selectingRoutes;
+        ChooseRoutes.Content = T(!selectingRoutes ? "ChooseRoutes" : shortLabels ? "SelectionDone" : "FinishRouteSelection");
+        MarkedCount.Text = shortLabels ? $"{T("ServiceRule")} · {markedRoutes.Count}" :
+            string.Format(culture, T("MarkedCount"), markedRoutes.Count);
+        SelectVisible.Content = T(shortLabels ? "SelectionVisible" : "SelectVisible");
+        StageRemoval.Content = T(shortLabels ? "SelectionDelete" : "StageRemoval");
+        StageMove.Content = T(shortLabels ? "SelectionMove" : "StageMove");
+        ShowAllRouteExits.Content = T(shortLabels ? "SelectionAllExits" : "ShowAllInterfaces");
     }
 
     private void UpdateRouteButtons()
@@ -318,12 +351,13 @@ public partial class MainWindow
         var editable = draft is { HasExclusivePlan: false } && session != null && connected && !openingFile && connectionCancellation == null;
         UpdateGroupActions();
         EditActions.IsVisible = editable && !GroupView.IsVisible;
-        ChooseRoutes.Content = T(selectingRoutes ? "FinishRouteSelection" : "ChooseRoutes");
-        MarkedCount.Text = string.Format(culture, T("MarkedCount"), markedRoutes.Count);
+        ArrangeRouteSelection();
         MarkColumnHeader.IsVisible = selectingRoutes;
         SelectVisible.IsVisible = MarkedCount.IsVisible = StageRemoval.IsVisible = StageMove.IsVisible = selectingRoutes;
         SelectVisible.IsEnabled = Routes.ItemCount > 0;
         StageRemoval.IsEnabled = editable && selectingRoutes && markedRoutes.Count > 0;
+        SelectedToDns.IsVisible = selectingRoutes;
+        SelectedToDns.IsEnabled = StageRemoval.IsEnabled && CanChangeDnsList;
         StageMove.IsEnabled = StageRemoval.IsEnabled && TargetExit.SelectedItem is string;
         StageAddition.IsEnabled = editable && TargetExit.SelectedItem is string && !string.IsNullOrWhiteSpace(NewNetwork.Text);
     }
@@ -441,6 +475,7 @@ public partial class MainWindow
             string.Join("\n", draft.ResolverCommands) + "\n" +
             T(draft.ReturningDns ? "DnsReturnWarning" : draft.SecureDnsOnly ? "ResolverStrictWarning" : "ResolverWarning"), T("Undo")) } :
             draft?.Zone is { } zone ? new[] { FormatZone(zone) } :
+            draft?.DnsRoutes is { } dnsRoutes ? new[] { FormatDnsList(dnsRoutes) } :
             draft?.Rebuild is { } rebuild ? new[] { FormatServiceRebuild(rebuild) } :
             draft?.Cleanup is { } cleanup ? cleanup.Items.Select(FormatCleanupRow).ToArray() :
             draft?.Merge is { } merge ? new[] { FormatMergeRow(merge, draft.MergeSteps) } :
@@ -479,6 +514,12 @@ public partial class MainWindow
             result += $"\n{T(planMessage == "WgVerificationFailed" ? "WgCheckSetting" : "LastCommand")} · {lastCommand}";
         PlanSummary.Text = duplicatePreviews.Count > 0 ? T("DuplicatePreviewHint") : count > 0 && planMessage == null ? T(fileCommentPlan == null ? "SaveSummary" : "FileCommentPreview") : result.Length > 0 ? result : T("NoPlan");
         if (draft?.ReturningDns == true && planMessage == null) PlanSummary.Text = T("DnsReturnWarning");
+        if (draft?.DnsRoutes is { } dns && planMessage == null)
+        {
+            PlanSummary.Text = T(dns.Move == null ? "DnsListPlan" : "DnsMoveSummary");
+            if (dns.Before?.Route is { } from && dns.After?.Route is { } to && from.Interface != to.Interface)
+                PlanSummary.Text += "\n" + T("DnsListSwitch");
+        }
         if (draft?.DiscardImport is { } discard && planMessage == null)
             PlanSummary.Text = string.Format(culture, T("WgCancelSummary"), discard.Label);
         if (draft?.Removal is { } deletion && planMessage == null)
@@ -524,6 +565,7 @@ public partial class MainWindow
         SessionPlanHint.IsVisible = connected && count > 0;
         RenderCacheButton();
         UpdateRouteButtons();
+        if (OnDnsTab) RenderDnsRows();
     }
 
     private async Task ApplyPlanAsync()
@@ -570,6 +612,11 @@ public partial class MainWindow
             RefreshExitPickers();
             planMessage = UpdateDnsReturn(approved, newDraft) ? "PlanApplied" : "DnsStorageError";
             lastCommand = null;
+            if (approved.DnsRoutes is { } dnsRoutes && planMessage == "PlanApplied")
+            {
+                if (dnsRoutes.Move is { ToDns: false }) ReturnToStaticRoutes(dnsRoutes);
+                else ReturnToDnsLists(newDraft, dnsRoutes);
+            }
             if (approved.Removal is { } removed)
             {
                 ShowPage("vpn");
@@ -631,7 +678,7 @@ public partial class MainWindow
             planMessage = "ZoneRestored";
             ResetActiveRoutes();
         }
-        catch (RouterException ex) when (ex.Kind is RouterError.RoutesRestored or RouterError.RouteCommandUnsupported)
+        catch (RouterException ex) when (ex.Kind is RouterError.RoutesRestored or RouterError.RouteCommandUnsupported or RouterError.DnsRoutesRestored)
         {
             planMessage = ex.Kind.ToString();
             ResetActiveRoutes();

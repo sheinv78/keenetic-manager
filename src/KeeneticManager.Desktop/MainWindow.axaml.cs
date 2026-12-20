@@ -82,6 +82,7 @@ public partial class MainWindow : Window
         ConfigurationPageButton.Click += (_, _) => ShowPage("configuration");
         InitializeRouteActions();
         InitializeActiveRoutes();
+        InitializeDnsRoutes();
         InitializeRouteAnalysis();
         InitializeOptimization();
         CheckNested.Click += async (_, _) => await ToggleRangesAsync(adjacent: false);
@@ -144,6 +145,7 @@ public partial class MainWindow : Window
             registryRequest?.Cancel();
             matchingRequest?.Cancel();
             CancelActiveRead();
+            CancelDnsListRead();
             labelRead?.Cancel();
             groupingRead?.Cancel();
             CancelGroupDestination();
@@ -309,6 +311,7 @@ public partial class MainWindow : Window
         RenderUpdates();
         TranslateActiveRouteOrder();
         RenderActiveRoutes();
+        RenderDnsRoutes();
         RenderRouteAnalysis();
         RefreshRows();
     }
@@ -446,6 +449,7 @@ public partial class MainWindow : Window
             RenderServices();
         }
         RoutesPage.IsVisible = page == "routes";
+        RenderDnsRoutes();
         if (page == "routes") UpdateGroupActions();
         if (page == "routes" && routeAnalysis != null) RenderRouteAnalysis();
         if (page == "routes" && RouteTabs.SelectedIndex == 2) RenderAnalysis();

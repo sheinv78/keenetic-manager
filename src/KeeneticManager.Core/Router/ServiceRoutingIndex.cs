@@ -32,6 +32,7 @@ public sealed class ServiceRoutingIndex
     }
 
     public IEnumerable<string> Owners => owners.Keys;
+    internal int BoundNetworkCount(string name) => owners.TryGetValue(name, out var binding) ? binding.Networks.Count : 0;
     public string[] BoundExits(string name) => owners.TryGetValue(name, out var binding)
         ? binding.Exits.Order(StringComparer.Ordinal).ToArray() : [];
     public ServiceProfile AssignedProfile(string owner) => ServiceProfile.FromAssignedNetworks(owner, owners[owner].Networks);

@@ -2,8 +2,10 @@ namespace KeeneticManager.Core.Router;
 
 public sealed partial class RouterClient
 {
-    private sealed record TransferStep(StaticRoute Route, bool Adding)
+    internal sealed record TransferStep(StaticRoute Route, bool Adding)
     {
+        internal bool Reversible => SupportsLiveCommand(Command) && SupportsLiveCommand(Reverse().Command);
+
         public string Command => Adding ? $"ip route {Route.Network} {Route.Parameters}" :
             $"no ip route {Route.Network} {Route.Fields.Exit}";
 

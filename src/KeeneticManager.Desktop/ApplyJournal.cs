@@ -128,7 +128,7 @@ internal sealed class ApplyJournal : IDisposable
                 return saved;
             }
             catch (RouterException ex) when ((!started && draft.PendingImport == null) || ex.Kind is RouterError.RoutesRestored or
-                RouterError.ResolverRestored or RouterError.TransferRestored or RouterError.ZoneRestored)
+                RouterError.ResolverRestored or RouterError.TransferRestored or RouterError.ZoneRestored or RouterError.DnsRoutesRestored)
             {
                 journal.Finish(journal.id);
                 throw;

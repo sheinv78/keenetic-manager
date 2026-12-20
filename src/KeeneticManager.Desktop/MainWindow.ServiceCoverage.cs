@@ -28,7 +28,11 @@ public partial class MainWindow
         var exits = SelectedExits(name);
         var label = exits.Length == 0 ? T("RouteAutomatic") : string.Join(", ", exits.Select(ExitLabel));
         if (PendingServices.Any(s => s.Name == name)) return T("ServicePlanned") + " · " + label;
-        return exits.Length == 0 ? label : T("ServiceRule") + " · " + label;
+        if (exits.Length == 0) return label;
+        var count = routingIndex?.BoundNetworkCount(name);
+        var saved = count > 0 && (catalogProfiles.ContainsKey(name) || customProfiles.ContainsKey(name))
+            ? string.Format(culture, T("ServiceSavedNetworks"), count) : T("ServiceSavedExit");
+        return saved + " · " + label;
     }
 
     private RouteReport? coverageReport;

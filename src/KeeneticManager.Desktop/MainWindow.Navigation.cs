@@ -16,7 +16,7 @@ public partial class MainWindow
         NavigateBack.Click += (_, _) => GoBack();
         KeyDown += (_, args) =>
         {
-            if (args.Handled || args.Key != Key.Escape || !NavigateBack.IsEffectivelyVisible ||
+            if (args.Handled || args.Key != Key.Escape || (!NavigateBack.IsEffectivelyVisible && !DnsClose.IsEffectivelyVisible) ||
                 !NavigateBack.IsEnabled || this.GetVisualDescendants().OfType<ComboBox>().Any(box => box.IsDropDownOpen))
                 return;
             args.Handled = GoBack();
@@ -45,6 +45,8 @@ public partial class MainWindow
                 var title = page == "routes" && RouteTabs.SelectedItem is TabItem tab
                     ? ReturnToTabLabel(tab) : string.Format(culture, T("BackToPage"), PageTitle(page));
                 return new(title, () => ShowPage(page), !Observing);
+            case "routes" when RouteTabs.SelectedItem == DnsRoutesTab && DnsListEditor.IsVisible:
+                return new(ReturnToTabLabel(DnsRoutesTab), RequestDnsClose);
             case "routes" when RouteTabs.SelectedItem == DetailedAnalysisTab:
                 var target = analysisOrigin ?? ConfiguredTab;
                 return new(ReturnToTabLabel(target), () => RouteTabs.SelectedItem = target);
@@ -77,7 +79,7 @@ public partial class MainWindow
     private void RenderBackButton()
     {
         var step = CurrentBackStep();
-        NavigateBack.IsVisible = step != null;
+        NavigateBack.IsVisible = step != null && !OnDnsTab;
         NavigateBack.Content = step?.Label;
         NavigateBack.IsEnabled = step?.Enabled == true && applyCancellation == null;
     }

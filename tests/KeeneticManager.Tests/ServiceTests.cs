@@ -689,6 +689,8 @@ public class ServiceTests
             while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, timeout.Token);
             Click("ServicesPageButton");
             Find<ListBox>("CatalogService").SelectedItem = "Work";
+            while (!Find<ComboBox>("CoverageFilter").IsEnabled) await Task.Delay(10, timeout.Token);
+            Assert.Equal("Только сети с роутера (1)", Find<TextBlock>("ServiceScope").Text);
             var picker = Find<ComboBox>("ServiceTunnel");
             Assert.True(picker.IsVisible);
             Assert.Equal(["Wireguard0", "Wireguard1"], picker.Items.Cast<string>());
@@ -745,7 +747,7 @@ public class ServiceTests
     }
 
     [AvaloniaFact]
-    public async Task Configured_groups_offer_direct_or_another_tunnel_without_selecting_routes()
+    public async Task Saved_networks_can_be_found_and_moved_through_one_interface_menu()
     {
         const string config = """
             interface Wireguard1
@@ -776,6 +778,12 @@ public class ServiceTests
             return groups.GetVisualDescendants().OfType<Button>().Single(b =>
                 b.Name == action && b.DataContext is RouteGroupRow row && row.Title == title);
         }
+        MenuFlyout OpenExits()
+        {
+            var button = ActionFor("YouTube", "GroupExit");
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            return Assert.IsType<MenuFlyout>(FlyoutBase.GetAttachedFlyout(button));
+        }
         window.Show();
         try
         {
@@ -783,22 +791,53 @@ public class ServiceTests
             Find<TextBox>("Address").Text = Address.ToString();
             Find<TextBox>("Password").Text = "example";
             Click("ConnectButton");
-            while (!Find<Grid>("GroupView").IsVisible || !groups.IsEnabled) await Task.Delay(10, timeout.Token);
+            while (!Find<Grid>("GroupView").IsVisible || groups.Classes.Contains("readOnly")) await Task.Delay(10, timeout.Token);
             Assert.False(Find<Grid>("RouteTableView").IsVisible);
             Assert.Equal(["GitHub", "Microsoft", "Work", "YouTube", "Facebook+YouTube"],
                 groups.Items.Cast<RouteGroupRow>().Select(r => r.Title));
+            Assert.Equal("Правила IPv4", Find<TabItem>("ConfiguredTab").Header);
+            var search = Find<TextBox>("GroupSearch");
+            search.Text = "192.0.2.128";
+            while (groups.ItemCount != 1) await Task.Delay(10, timeout.Token);
+            var found = Assert.Single(groups.Items.Cast<RouteGroupRow>());
+            Assert.Equal("YouTube", found.Title);
+            Assert.Equal(2, found.Count);
+            Assert.Equal("192.0.2.128/25", found.Preview);
+            search.Text = "amsterdam";
+            while (groups.Items.OfType<RouteGroupRow>().FirstOrDefault()?.Title != "GitHub") await Task.Delay(10, timeout.Token);
+            Assert.Single(groups.Items.Cast<RouteGroupRow>());
             Click("ShowRouteTable");
             Assert.True(Find<Grid>("RouteTableView").IsVisible);
             Click("NavigateBack");
             Find<TextBox>("GroupSearch").Text = "you";
             while (groups.ItemCount != 2) await Task.Delay(10, timeout.Token);
-            ActionFor("YouTube", "GroupDirect").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var exits = OpenExits();
+            Assert.Contains("Сохранённых сетей — 2", exits.Items.Cast<MenuItem>().First().Header!.ToString());
+            Assert.DoesNotContain(exits.Items.Cast<MenuItem>(), m => m.Header!.ToString()!.Contains("Wireguard1"));
+            exits.Items.Cast<MenuItem>().Single(m => m.Header!.ToString()!.Contains("PPPoE0"))
+                .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            exits.Hide();
             var plans = Find<ListBox>("PlanList");
             while (plans.ItemCount == 0) await Task.Delay(10, timeout.Token);
             var row = Assert.Single(plans.Items.Cast<PlanRow>());
             Assert.Contains("YouTube → Напрямую · PPPoE0", row.Description);
             Assert.DoesNotContain("Facebook", row.Commands);
             Assert.Empty(device.Commands);
+            Click("RoutesPageButton");
+            Assert.False(ActionFor("YouTube", "GroupExit").IsEffectivelyEnabled);
+            Assert.False(ActionFor("YouTube", "GroupToDns").IsEffectivelyEnabled);
+            var networks = ActionFor("YouTube", "GroupNetworks");
+            Assert.True(networks.IsEffectivelyEnabled);
+            networks.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var details = Assert.IsType<Flyout>(FlyoutBase.GetAttachedFlyout(networks));
+            var content = Assert.IsType<StackPanel>(details.Content);
+            var scroll = Assert.Single(content.Children.OfType<ScrollViewer>());
+            var text = Assert.IsType<SelectableTextBlock>(scroll.Content).Text!;
+            Assert.Contains("192.0.2.0/25", text);
+            Assert.Contains("192.0.2.128/25", text);
+            Assert.DoesNotContain("198.51.100.0/24", text);
+            details.Hide();
+            Click("PlanPageButton");
             Click("ApplyPlanButton");
             while (plans.ItemCount > 0) await Task.Delay(10, timeout.Token);
             Assert.Contains("ip route default Wireguard1", device.Saved);
@@ -806,10 +845,8 @@ public class ServiceTests
             Assert.Contains("ip route 192.0.2.128/25 PPPoE0 auto !YouTube", device.Saved);
             Assert.Contains("ip route 198.51.100.0/24 Wireguard1 auto !Facebook+YouTube", device.Saved);
             Click("RoutesPageButton");
-            Assert.False(ActionFor("YouTube", "GroupDirect").IsVisible);
-            var button = ActionFor("YouTube", "GroupTunnel");
-            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            var menu = Assert.IsType<MenuFlyout>(FlyoutBase.GetAttachedFlyout(button));
+            var menu = OpenExits();
+            Assert.DoesNotContain(menu.Items.Cast<MenuItem>(), m => m.Header!.ToString()!.Contains("PPPoE0"));
             var item = menu.Items.Cast<MenuItem>().Single(m => m.Header!.ToString()!.Contains("Amsterdam"));
             item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             menu.Hide();
@@ -865,6 +902,8 @@ public class ServiceTests
         var saved = await client.ApplyRoutesAsync(draft, null, default);
         Assert.Contains("ip route 198.51.100.0/24 ISP !KM:D", saved);
         draft = new RouteDraft(Address, saved);
+        Assert.Equal(left, Assert.Single(draft.ConfiguredGroups.Single(g => g.Key == "A").Members).Network);
+        Assert.Equal(right, Assert.Single(draft.ConfiguredGroups.Single(g => g.Key == "B").Members).Network);
         paths = await client.ReadActiveRoutesAsync();
         Assert.Equal(new ServicePlanResult(0, null), draft.StageServiceSelections([a, b, c, d], paths));
         var blocked = draft.StageServiceSelections([Choice("A", left, "ISP")], paths);

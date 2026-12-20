@@ -281,6 +281,8 @@
                     </Grid>
                     <TextBlock Name="ServiceSetting" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}"/>
                   </StackPanel>
+                  <TextBlock Name="ServiceScope" FontWeight="SemiBold" TextWrapping="Wrap"
+                             Foreground="{DynamicResource KmLink}" IsVisible="{Binding IsVisible, ElementName=ServiceActions}"/>
                   <Grid Name="ServiceActions" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" RowSpacing="10" ColumnSpacing="10">
                     <Button Name="RouteViaTunnel" Classes="accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
                     <TextBlock Name="TunnelCaption" Grid.Column="1" VerticalAlignment="Center" TextWrapping="Wrap"/>
@@ -731,62 +733,110 @@
       </ScrollViewer>
       <Grid Grid.Row="1" Name="RoutesPage">
         <TabControl Name="RouteTabs" SelectedIndex="0">
+          <TabControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></TabControl.ItemsPanel>
           <TabControl.Styles>
             <Style Selector="TabItem">
               <Setter Property="FontSize" Value="16"/>
               <Setter Property="Padding" Value="10,8"/>
             </Style>
+            <Style Selector="TabControl.compact TabItem">
+              <Setter Property="FontSize" Value="14"/>
+              <Setter Property="Padding" Value="6,6"/>
+            </Style>
+            <Style Selector="Button#GroupToDns">
+              <Setter Property="Grid.Column" Value="3"/>
+              <Setter Property="HorizontalAlignment" Value="Right"/>
+            </Style>
+            <Style Selector="TabControl.compact Button#GroupToDns">
+              <Setter Property="Grid.Column" Value="0"/>
+              <Setter Property="Grid.Row" Value="1"/>
+              <Setter Property="Grid.ColumnSpan" Value="2"/>
+              <Setter Property="HorizontalAlignment" Value="Left"/>
+              <Setter Property="Margin" Value="0,6,0,0"/>
+            </Style>
+            <Style Selector="Border.groupActionSpace">
+              <Setter Property="Grid.Column" Value="3"/>
+              <Setter Property="Width" Value="0"/>
+            </Style>
+            <Style Selector="TabControl:not(.compact) Grid.hasDnsAction Border.groupActionSpace">
+              <Setter Property="Width" Value="118"/>
+            </Style>
+            <Style Selector="Border.savedGroup:pointerover">
+              <Setter Property="Background" Value="{DynamicResource KmHover}"/>
+            </Style>
+            <Style Selector="Button.groupName:pointerover /template/ ContentPresenter">
+              <Setter Property="Background" Value="Transparent"/>
+            </Style>
+            <Style Selector="ItemsControl.readOnly Button.editGroup, Button.noAlternative">
+              <Setter Property="IsEnabled" Value="False"/>
+            </Style>
           </TabControl.Styles>
           <TabItem Name="ConfiguredTab">
             <Grid Margin="0,10,0,0">
-              <Grid Name="GroupView" RowDefinitions="Auto,Auto,*" IsVisible="False">
+              <Grid Name="GroupView" RowDefinitions="Auto,Auto,Auto,*" IsVisible="False">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,0,0,12">
                   <TextBox Name="GroupSearch"/>
                   <Button Name="ShowRouteTable" Grid.Column="1"/>
                 </Grid>
-                <TextBlock Name="GroupStatus" Grid.Row="1" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}"
+                <TextBlock Name="GroupScope" Grid.Row="1" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}" Margin="2,0,2,10"/>
+                <TextBlock Name="GroupStatus" Grid.Row="2" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}"
                            Margin="2,0,2,12" AutomationProperties.LiveSetting="Polite" IsVisible="False"/>
-                <ScrollViewer Name="GroupScroll" Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
-                  <ItemsControl Name="RouteGroupList">
-                    <ItemsControl.Styles>
-                      <Style Selector="Button">
-                        <Setter Property="Background" Value="{DynamicResource KmPanel}"/>
-                        <Setter Property="Foreground" Value="{DynamicResource KmLink}"/>
-                        <Setter Property="BorderBrush" Value="{DynamicResource KmDivider}"/>
-                        <Setter Property="CornerRadius" Value="6"/>
-                        <Setter Property="HorizontalContentAlignment" Value="Center"/>
-                        <Setter Property="VerticalAlignment" Value="Center"/>
-                      </Style>
-                      <Style Selector="Button:disabled /template/ ContentPresenter">
-                        <Setter Property="Background" Value="Transparent"/>
-                        <Setter Property="BorderBrush" Value="Transparent"/>
-                      </Style>
-                    </ItemsControl.Styles>
-                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate DataType="{x:Type desktop:RouteGroupRow}">
-                        <Border Padding="12,12" Margin="0,0,0,8" Background="{DynamicResource KmCard}" CornerRadius="9"
-                                BorderBrush="{DynamicResource KmDivider}" BorderThickness="1">
-                          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
-                            <StackPanel Spacing="3" VerticalAlignment="Center">
-                              <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="16" Foreground="{DynamicResource KmHeading}"
-                                         TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}"/>
-                              <TextBlock Text="{Binding Current}" Foreground="{DynamicResource KmMuted}" FontSize="13"
-                                         TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Current}"/>
-                            </StackPanel>
-                            <Button Name="GroupDirect" Grid.Column="1" Click="ChooseGroupProvider" IsVisible="{Binding ShowDirect}"
-                                    Content="{Binding DirectLabel}" IsEnabled="{Binding CanGoDirect}" ToolTip.Tip="{Binding DirectHint}"/>
-                            <Button Name="GroupTunnel" Grid.Column="2" Click="ChooseGroupTunnel" MinWidth="144"
-                                    Content="{Binding TunnelLabel}" IsEnabled="{Binding CanUseTunnel}" ToolTip.Tip="{Binding TunnelHint}"/>
-                          </Grid>
-                        </Border>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
-                </ScrollViewer>
+                <Border Name="GroupTable" Grid.Row="3" CornerRadius="9" ClipToBounds="True" Background="{DynamicResource KmCard}"
+                        BorderThickness="1" BorderBrush="{DynamicResource KmDivider}">
+                  <Grid RowDefinitions="Auto,*">
+                    <Border Background="{DynamicResource KmGroup}" Padding="14,10">
+                      <Grid ColumnDefinitions="1.35*,68,*,Auto" ColumnSpacing="10">
+                        <TextBlock Name="GroupNameHeader" FontWeight="SemiBold"/>
+                        <TextBlock Name="GroupCountHeader" Grid.Column="1" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                        <TextBlock Name="GroupExitHeader" Grid.Column="2" FontWeight="SemiBold" Margin="10,0,0,0"/>
+                        <Border Classes="groupActionSpace"/>
+                      </Grid>
+                    </Border>
+                    <ScrollViewer Name="GroupScroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+                      <ItemsControl Name="RouteGroupList">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate DataType="{x:Type desktop:RouteGroupRow}">
+                            <Border Classes="savedGroup" Padding="14,7" BorderBrush="{DynamicResource KmSubtle}" BorderThickness="0,0,0,1">
+                              <Grid ColumnDefinitions="1.35*,68,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="10">
+                                <Button Name="GroupNetworks" Classes="groupName" Click="ShowGroupNetworks" Padding="0,3" Cursor="Hand"
+                                        Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                        ToolTip.Tip="{Binding DetailsHint}" AutomationProperties.Name="{Binding DetailsHint}">
+                                  <StackPanel Spacing="2">
+                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="15" Foreground="{DynamicResource KmHeading}"
+                                               TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Text="{Binding Preview}" Foreground="{DynamicResource KmMuted}" FontSize="13" TextWrapping="Wrap" MaxLines="2"
+                                               TextTrimming="CharacterEllipsis"/>
+                                  </StackPanel>
+                                </Button>
+                                <TextBlock Grid.Column="1" Text="{Binding Count}" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                                <Button Name="GroupExit" Grid.Column="2" Click="ChooseGroupExit" Classes="editGroup" Classes.noAlternative="{Binding !CanChangeExit}"
+                                        Background="{DynamicResource KmPanel}" Foreground="{DynamicResource KmLink}" CornerRadius="6"
+                                        ToolTip.Tip="{Binding ExitHint}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="{Binding ExitHint}"
+                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalAlignment="Center" Padding="9,6">
+                                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="7">
+                                    <TextBlock Text="{Binding Current}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+                                    <PathIcon Grid.Column="1" Width="10" Height="6" IsVisible="{Binding CanChangeExit}"
+                                              Data="M0 1.4 L1.4 0 L6 4.6 L10.6 0 L12 1.4 L6 7.4 Z"/>
+                                  </Grid>
+                                </Button>
+                                <Border Classes="groupActionSpace"/>
+                                <Button Name="GroupToDns" Classes="editGroup" Click="ChooseDnsList" IsVisible="{Binding CanConvert}" VerticalAlignment="Center"
+                                        Content="{Binding DnsLabel}" CornerRadius="6" Foreground="{DynamicResource KmLink}"
+                                        Background="Transparent" BorderBrush="{DynamicResource KmDivider}"/>
+                              </Grid>
+                            </Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </ScrollViewer>
+                  </Grid>
+                </Border>
               </Grid>
-              <Grid Name="RouteTableView" RowDefinitions="Auto,Auto,Auto,*,Auto,Auto">
-              <StackPanel Margin="0,0,0,10">
+              <ScrollViewer Name="RouteTableScroll" HorizontalScrollBarVisibility="Disabled">
+              <Grid Name="RouteTableView" RowDefinitions="Auto,Auto,Auto,*,Auto,Auto" MinHeight="408"
+                    Height="{Binding Bounds.Height, ElementName=RouteTableScroll}">
+              <StackPanel Name="RouteTableInfo" Margin="0,0,0,10">
                   <TextBlock Name="SnapshotLabel" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}"/>
                   <TextBlock Name="ServiceGroupingHint" TextWrapping="Wrap" IsVisible="False" Foreground="{DynamicResource KmMuted}"/>
               </StackPanel>
@@ -848,6 +898,7 @@
                 <Button Name="ChooseRoutes" Margin="0,0,8,4"/>
                 <TextBlock Name="MarkedCount" VerticalAlignment="Center" Margin="0,0,8,4"/>
                 <Button Name="SelectVisible" Margin="0,0,8,4"/>
+                <Button Name="SelectedToDns" Click="ChooseDnsList" Margin="0,0,8,4" Classes="primary" CornerRadius="6"/>
                 <Button Name="StageRemoval" Margin="0,0,8,4"/>
                 <ComboBox Name="TargetExit" MinWidth="130" MaxWidth="320" Margin="0,0,6,4"/>
                 <CheckBox Name="ShowAllRouteExits" Margin="0,0,8,4"/>
@@ -857,6 +908,7 @@
               </WrapPanel>
               <TextBlock Name="Status" Grid.Row="5" Margin="0,8,0,0" TextWrapping="Wrap"/>
               </Grid>
+              </ScrollViewer>
             </Grid>
           </TabItem>
           <TabItem Name="ActiveTab">
@@ -1063,6 +1115,247 @@
                 </ScrollViewer>
               </Border>
             </Grid>
+            </Grid>
+          </TabItem>
+          <TabItem Name="DnsRoutesTab">
+            <Grid Name="DnsWorkspace" Margin="0,10,0,0" RowDefinitions="Auto,*,Auto" ColumnDefinitions="*,Auto">
+              <Grid.Styles>
+                <Style Selector="Button.dnsSort">
+                  <Setter Property="Background" Value="Transparent"/>
+                  <Setter Property="Foreground" Value="{DynamicResource KmSecondary}"/>
+                  <Setter Property="FontSize" Value="13"/>
+                  <Setter Property="FontWeight" Value="SemiBold"/>
+                  <Setter Property="Padding" Value="0,6"/>
+                  <Setter Property="BorderThickness" Value="0"/>
+                  <Setter Property="HorizontalAlignment" Value="Stretch"/>
+                  <Setter Property="HorizontalContentAlignment" Value="Left"/>
+                </Style>
+                <Style Selector="Button.dnsSort.numeric">
+                  <Setter Property="HorizontalContentAlignment" Value="Center"/>
+                </Style>
+                <Style Selector="Grid.dnsCounts">
+                  <Setter Property="Width" Value="218"/>
+                  <Setter Property="Margin" Value="4,0,14,0"/>
+                </Style>
+                <Style Selector="Grid.narrow Grid.dnsCounts">
+                  <Setter Property="Width" Value="157"/>
+                  <Setter Property="Margin" Value="2,0,6,0"/>
+                </Style>
+                <Style Selector="Grid.split Grid.dnsCounts">
+                  <Setter Property="IsVisible" Value="False"/>
+                </Style>
+                <Style Selector="TextBlock.dnsPreview">
+                  <Setter Property="IsVisible" Value="False"/>
+                  <Setter Property="Width" Value="210"/>
+                  <Setter Property="Foreground" Value="{DynamicResource KmMuted}"/>
+                  <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                  <Setter Property="VerticalAlignment" Value="Center"/>
+                  <Setter Property="FontSize" Value="13"/>
+                </Style>
+                <Style Selector="Grid.preview TextBlock.dnsPreview">
+                  <Setter Property="IsVisible" Value="True"/>
+                </Style>
+                <Style Selector="Grid.wide TextBlock.dnsPreview">
+                  <Setter Property="Width" Value="315"/>
+                </Style>
+                <Style Selector="Grid.preview Border.dnsMatch">
+                  <Setter Property="IsVisible" Value="False"/>
+                </Style>
+                <Style Selector="Grid.dnsExitSlot">
+                  <Setter Property="Width" Value="206"/>
+                </Style>
+                <Style Selector="Grid.narrow Grid.dnsExitSlot, Grid.split Grid.dnsExitSlot">
+                  <Setter Property="Width" Value="135"/>
+                </Style>
+                <Style Selector="Grid.dnsCounts TextBlock">
+                  <Setter Property="HorizontalAlignment" Value="Center"/>
+                  <Setter Property="Foreground" Value="{DynamicResource KmSecondary}"/>
+                </Style>
+                <Style Selector="Border.dnsRow:pointerover">
+                  <Setter Property="Background" Value="{DynamicResource KmHover}"/>
+                </Style>
+                <Style Selector="Border.dnsRow.chosen">
+                  <Setter Property="Background" Value="{DynamicResource KmSelectedCard}"/>
+                </Style>
+                <Style Selector="Button.dnsOpen:pointerover /template/ ContentPresenter">
+                  <Setter Property="Background" Value="Transparent"/>
+                </Style>
+                <Style Selector="Border.dnsBadge">
+                  <Setter Property="Background" Value="{DynamicResource KmNeutralBadge}"/>
+                  <Setter Property="CornerRadius" Value="6"/>
+                  <Setter Property="Padding" Value="9,4"/>
+                </Style>
+                <Style Selector="Border.dnsBadge.vpn">
+                  <Setter Property="Background" Value="{DynamicResource KmTunnelTile}"/>
+                </Style>
+                <Style Selector="Border.dnsBadge.direct">
+                  <Setter Property="Background" Value="{DynamicResource KmDirectTile}"/>
+                </Style>
+                <Style Selector="Border.dnsBadge.vpn TextBlock">
+                  <Setter Property="Foreground" Value="{DynamicResource KmSuccess}"/>
+                </Style>
+                <Style Selector="Border.dnsBadge.direct TextBlock">
+                  <Setter Property="Foreground" Value="{DynamicResource KmInfo}"/>
+                </Style>
+                <Style Selector="Button.dnsSegment">
+                  <Setter Property="HorizontalAlignment" Value="Stretch"/>
+                  <Setter Property="HorizontalContentAlignment" Value="Center"/>
+                  <Setter Property="Background" Value="Transparent"/>
+                  <Setter Property="BorderThickness" Value="0"/>
+                  <Setter Property="Padding" Value="4,6"/>
+                  <Setter Property="FontSize" Value="13"/>
+                  <Setter Property="CornerRadius" Value="5"/>
+                </Style>
+                <Style Selector="Button.dnsSegment.active">
+                  <Setter Property="Background" Value="{DynamicResource KmCard}"/>
+                  <Setter Property="Foreground" Value="{DynamicResource KmLink}"/>
+                  <Setter Property="FontWeight" Value="SemiBold"/>
+                </Style>
+              </Grid.Styles>
+              <Grid Name="DnsToolbar" Grid.ColumnSpan="2" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8" Margin="0,0,0,12">
+                <TextBox Name="DnsListSearch" VerticalContentAlignment="Center" CornerRadius="6">
+                  <TextBox.InnerLeftContent>
+                    <PathIcon Width="15" Height="15" Foreground="{DynamicResource KmMuted}" Margin="10,0,0,0"
+                              Data="M 10,2 A 8,8 0 1 0 15,16.25 L 21,22.25 L 22.5,20.75 L 16.5,14.75 A 8,8 0 0 0 10,2 Z M 10,4 A 6,6 0 1 1 10,16 A 6,6 0 1 1 10,4 Z"/>
+                  </TextBox.InnerLeftContent>
+                </TextBox>
+                <ComboBox Name="DnsRouteFilter" Grid.Column="1" Width="172" CornerRadius="6"/>
+                <Button Name="DnsListRefresh" Grid.Column="2" CornerRadius="6" VerticalAlignment="Stretch" Padding="10,4">
+                  <StackPanel Orientation="Horizontal" Spacing="7">
+                    <PathIcon Width="15" Height="15" Data="M17.65 6.35A8 8 0 1 0 20 12H18A6 6 0 1 1 16.24 7.76L13 11H21V3Z"/>
+                    <TextBlock Name="DnsRefreshLabel" VerticalAlignment="Center"/>
+                  </StackPanel>
+                </Button>
+                <Button Name="DnsListAdd" Grid.Column="3" Classes="primary" CornerRadius="6" FontWeight="SemiBold" VerticalAlignment="Stretch" Padding="13,4"/>
+              </Grid>
+              <Border Name="DnsListsView" Grid.Row="1" Background="{DynamicResource KmCard}" BorderBrush="{DynamicResource KmDivider}"
+                      BorderThickness="1" CornerRadius="9" ClipToBounds="True">
+                <Grid RowDefinitions="Auto,*">
+                  <Border Background="{DynamicResource KmTableHeader}" Padding="14,3" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource KmDivider}">
+                    <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+                      <Button Name="DnsListNameTitle" Classes="dnsSort"/>
+                      <TextBlock Name="DnsPreviewTitle" Grid.Column="1" Classes="dnsPreview" FontWeight="SemiBold"/>
+                      <Grid Grid.Column="2" Classes="dnsCounts" ColumnDefinitions="1.55*,*,*">
+                        <Button Name="DnsListDomainTitle" Classes="dnsSort numeric"/>
+                        <Button Name="DnsSortIPv4" Grid.Column="1" Classes="dnsSort numeric"/>
+                        <Button Name="DnsSortIPv6" Grid.Column="2" Classes="dnsSort numeric"/>
+                      </Grid>
+                      <Grid Grid.Column="3" Classes="dnsExitSlot">
+                        <Button Name="DnsListExitTitle" Classes="dnsSort"/>
+                      </Grid>
+                    </Grid>
+                  </Border>
+                  <ScrollViewer Grid.Row="1" Name="DnsListScroll" HorizontalScrollBarVisibility="Disabled">
+                    <ItemsControl Name="DnsListRows">
+                      <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                          <Border Classes="dnsRow" Classes.chosen="{Binding Selected}" BorderBrush="{DynamicResource KmSubtle}" BorderThickness="0,0,0,1">
+                            <Grid ColumnDefinitions="*,Auto" Margin="0,0,14,0" MinHeight="44">
+                              <Border Width="3" CornerRadius="2" Background="{DynamicResource KmSelectedBorder}" HorizontalAlignment="Left" IsVisible="{Binding Selected}"/>
+                              <Button Name="DnsOpen" Classes="dnsOpen" Click="OpenDnsList" HorizontalAlignment="Stretch"
+                                      HorizontalContentAlignment="Stretch" VerticalAlignment="Stretch" Background="Transparent" BorderThickness="0"
+                                      Padding="14,6,0,6" AutomationProperties.Name="{Binding Name}">
+                                <Grid ColumnDefinitions="*,Auto,Auto">
+                                  <StackPanel VerticalAlignment="Center" Margin="0,0,6,0">
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource KmHeading}"
+                                               ToolTip.Tip="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                                    <Border Classes="dnsMatch">
+                                      <TextBlock IsVisible="{Binding HasMatch}" Text="{Binding Match}" FontSize="12" Foreground="{DynamicResource KmLink}"
+                                                 ToolTip.Tip="{Binding Match}" TextTrimming="CharacterEllipsis"/>
+                                    </Border>
+                                  </StackPanel>
+                                  <TextBlock Grid.Column="1" Classes="dnsPreview" Text="{Binding Preview}" ToolTip.Tip="{Binding Preview}"/>
+                                  <Grid Grid.Column="2" Classes="dnsCounts" ColumnDefinitions="1.55*,*,*" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Count}"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding IPv4}"/>
+                                    <TextBlock Grid.Column="2" Text="{Binding IPv6}"/>
+                                  </Grid>
+                                </Grid>
+                              </Button>
+                              <Grid Grid.Column="1" Classes="dnsExitSlot">
+                                <Button Name="DnsQuickRoute" Click="ChooseDnsRoute" Background="Transparent" CornerRadius="6"
+                                        Padding="0" BorderThickness="0" HorizontalAlignment="Left" ToolTip.Tip="{Binding Exit}"
+                                        AutomationProperties.Name="{Binding Exit}">
+                                  <Border Classes="dnsBadge" Classes.vpn="{Binding Tunnel}" Classes.direct="{Binding Direct}">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                      <TextBlock Text="{Binding Caption}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Exit}"/>
+                                      <PathIcon Grid.Column="1" Width="10" Height="6" Margin="8,0,0,0" IsVisible="{Binding CanPick}"
+                                                Data="M0 1.5 L1.5 0 L6 4.5 L10.5 0 L12 1.5 L6 7.5 Z"/>
+                                    </Grid>
+                                  </Border>
+                                </Button>
+                              </Grid>
+                            </Grid>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </ScrollViewer>
+                  <StackPanel Name="DnsEmptyState" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="10" Spacing="8">
+                    <TextBlock Name="DnsListEmpty" Foreground="{DynamicResource KmMuted}" TextWrapping="Wrap" TextAlignment="Center"/>
+                    <Button Name="DnsFromSearch" Classes="primary" HorizontalAlignment="Center" IsVisible="False"/>
+                  </StackPanel>
+                </Grid>
+              </Border>
+              <Grid Name="DnsListEditor" Grid.Row="1" Grid.Column="1" IsVisible="False">
+                <Border Background="{DynamicResource KmCard}" BorderBrush="{DynamicResource KmDivider}" BorderThickness="1" CornerRadius="9" Padding="14">
+                  <Grid RowDefinitions="*,Auto" RowSpacing="10">
+                    <ScrollViewer Name="DnsEditorScroll" HorizontalScrollBarVisibility="Disabled">
+                      <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto" RowSpacing="8">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                          <TextBox Name="DnsListName" FontSize="17" FontWeight="SemiBold" CornerRadius="5" VerticalContentAlignment="Center"/>
+                          <Button Name="DnsClose" Grid.Column="1" Background="Transparent" Padding="9" CornerRadius="6">
+                            <PathIcon Width="13" Height="13" Data="M0 1.5 L1.5 0 L7 5.5 L12.5 0 L14 1.5 L8.5 7 L14 12.5 L12.5 14 L7 8.5 L1.5 14 L0 12.5 L5.5 7 Z"/>
+                          </Button>
+                        </Grid>
+                        <Grid Name="DnsDestination" Grid.Row="1" ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                          <TextBlock Name="DnsListExitLabel" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                          <ComboBox Name="DnsListExit" Grid.Column="1" HorizontalAlignment="Stretch" CornerRadius="5"
+                                    AutomationProperties.Name="{Binding Text, ElementName=DnsListExitLabel}"/>
+                        </Grid>
+                        <WrapPanel Grid.Row="2" Name="DnsListFlags">
+                          <CheckBox Name="DnsListAuto" Margin="0,0,16,0" FontSize="13"/>
+                          <CheckBox Name="DnsListReject" FontSize="13"/>
+                        </WrapPanel>
+                        <Border Grid.Row="3" Background="{DynamicResource KmPanel}" CornerRadius="7" Padding="3">
+                          <Grid ColumnDefinitions="*,1.15*,*">
+                            <Button Name="DnsShowIncludes" Classes="dnsSegment"/>
+                            <Button Name="DnsShowExcludes" Classes="dnsSegment" Grid.Column="1"/>
+                            <Button Name="DnsShowAddresses" Classes="dnsSegment" Grid.Column="2"/>
+                          </Grid>
+                        </Border>
+                        <Grid Grid.Row="4" MinHeight="100">
+                          <TextBox Name="DnsIncludes" AcceptsReturn="True" TextWrapping="Wrap" CornerRadius="6" Padding="10,8"
+                                   ScrollViewer.VerticalScrollBarVisibility="Auto"/>
+                          <TextBox Name="DnsExcludes" AcceptsReturn="True" TextWrapping="Wrap" CornerRadius="6" Padding="10,8"
+                                   ScrollViewer.VerticalScrollBarVisibility="Auto" IsVisible="False"/>
+                          <ScrollViewer Name="DnsAddressView" HorizontalScrollBarVisibility="Disabled" IsVisible="False">
+                            <SelectableTextBlock Name="DnsListDetails" TextWrapping="Wrap" Margin="5,2,12,0" LineHeight="22"/>
+                          </ScrollViewer>
+                        </Grid>
+                        <TextBlock Name="DnsListHint" Grid.Row="5" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}" FontSize="12"/>
+                      </Grid>
+                    </ScrollViewer>
+                    <StackPanel Grid.Row="1" Spacing="8">
+                      <TextBlock Name="DnsListIssue" TextWrapping="Wrap" Foreground="{DynamicResource KmWarning}" AutomationProperties.LiveSetting="Polite"/>
+                      <Grid Name="DnsListActions" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                        <Button Name="DnsListDelete" Classes="danger" Foreground="{DynamicResource KmError}" Background="Transparent" CornerRadius="6" Padding="4,6"/>
+                        <Button Name="DnsReset" Grid.Column="1" CornerRadius="6"/>
+                        <Button Name="DnsToRoutes" Grid.Column="2" Click="MoveDnsToRoutes" CornerRadius="6" Padding="10,6"
+                                ToolTip.ShowOnDisabled="True"/>
+                        <Button Name="DnsListStage" Grid.Column="2" Classes="primary" CornerRadius="6" FontWeight="SemiBold" Padding="12,6"/>
+                      </Grid>
+                      <StackPanel Name="DnsDiscardActions" IsVisible="False" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                        <Button Name="DnsKeepEditing"/>
+                        <Button Name="DnsDiscard" Classes="danger" Foreground="{DynamicResource KmError}"/>
+                      </StackPanel>
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </Grid>
+              <TextBlock Grid.Row="2" Name="DnsListsStatus" Grid.ColumnSpan="2" Margin="0,9,0,0" TextWrapping="Wrap"
+                         Foreground="{DynamicResource KmMuted}" AutomationProperties.LiveSetting="Polite"/>
             </Grid>
           </TabItem>
           <TabItem Name="DetailedAnalysisTab">

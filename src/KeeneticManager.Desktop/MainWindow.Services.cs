@@ -284,6 +284,17 @@ public partial class MainWindow
             picker.SelectedItem != null && ServiceActions.IsVisible;
     }
 
+    private string ServiceDestinationScope(string name)
+    {
+        // Выбор выхода использует профиль целиком. Без него доступны только привязки роутера.
+        var profile = serviceProfile?.Name == name ? serviceProfile : localProfiles.GetValueOrDefault(name);
+        if (profile != null)
+            return $"{T(profile.IsCatalog ? "ServiceCatalogScope" : "ServiceLocalScope")} ({profile.Networks.Count})";
+        if (customProfiles.ContainsKey(name)) return T("ServiceLocalScope");
+        var count = routingIndex?.BoundNetworkCount(name);
+        return T("ServiceSavedScope") + (count > 0 ? $" ({count})" : "");
+    }
+
     private bool CanChangeDestination => (draft is { PlanCount: 0 } || PendingServices.Count > 0) &&
         !Observing && !recoveryPending && connected && session != null && applyCancellation == null &&
         connectionCancellation == null && !openingFile && serviceRead == null && refreshSource == null && duplicatePreviews.Count == 0;
@@ -424,6 +435,7 @@ public partial class MainWindow
         ServiceNetworks.IsVisible = name != null;
         ServiceActions.IsVisible = connected && draft != null && name != null &&
             (serviceProfile != null || customProfiles.ContainsKey(name) || boundServices.Contains(name));
+        ServiceScope.Text = ServiceActions.IsVisible ? ServiceDestinationScope(name!) : "";
         RenderServiceRefresh();
         RenderDestination(ServiceTunnel, TunnelCaption, RouteViaTunnel, "RouteViaTunnel", "NoServiceTunnel");
         RenderDestination(ServiceProvider, ProviderCaption, RouteDirect, "RouteDirect", "NoServiceProvider");

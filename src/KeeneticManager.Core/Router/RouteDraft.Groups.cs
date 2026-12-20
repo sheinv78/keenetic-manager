@@ -3,6 +3,12 @@ namespace KeeneticManager.Core.Router;
 public sealed record ConfiguredRouteGroup(string Key, bool Managed, IReadOnlyList<StaticRoute> Routes)
 {
     public string Name => Managed ? ServiceProfile.DisplayLabel(Key) : RouterText.ForDisplay(Key);
+
+    // У объединённого маршрута владельцу может принадлежать только часть сети.
+    internal IReadOnlyList<(string Network, string Exit)> Members { get; } = Managed
+        ? Routes.SelectMany(route => ServiceOwnership.Read(route).Where(part => part.Owner == Key)
+            .Select(part => (part.Network.ToString(), route.Fields.Exit))).Distinct().ToArray()
+        : Routes.Select(route => (route.Network, route.Fields.Exit)).ToArray();
 }
 
 public sealed partial class RouteDraft

@@ -32,6 +32,13 @@ public sealed partial class RouterClient
 
     internal static IEnumerable<string> RouteStepHashes(RouteDraft draft)
     {
+        // До первой правки DNS возможен обычный откат добавленных IPv4-маршрутов.
+        // После изменения списка сверка всей конфигурации запретит частичный откат.
+        if (draft.DnsRoutes?.Move is { ToDns: false } move)
+        {
+            foreach (var step in move.Steps) yield return StepHash(step);
+            yield break;
+        }
         var transfer = draft.IsTunnelTransfer;
         if (draft.Transfer?.TemporaryRoute is { } temporary) yield return "probe:" + StepHash(new(temporary, true));
         foreach (var change in draft.Merge == null ? draft.Changes.SelectMany(c => c.Steps()) : draft.MergeSteps)

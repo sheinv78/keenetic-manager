@@ -99,6 +99,8 @@ public class DocumentationTests
                 row => row.Title == "Google");
             Assert.Equal("192.0.2.80/29", Assert.Single(google.Group.Routes).Network);
             Assert.Contains("Amsterdam (Wireguard0)", google.Current);
+            Assert.Equal(1, google.Count);
+            Assert.Equal("192.0.2.80/29", google.Preview);
             await CaptureAsync("routes");
             Click("VpnPageButton");
             await WaitFor(() => window.TunnelCard("Wireguard0").Toggle.IsVisible);
@@ -112,6 +114,9 @@ public class DocumentationTests
                 Find<ListBox>("DirectNetworks").ItemCount == 2 && Find<Button>("RouteViaTunnel").IsEnabled);
             var tunnel = Find<ListBox>("TunnelNetworks");
             var direct = Find<ListBox>("DirectNetworks");
+            Assert.Contains(language == "ru" ? "Сохранённых сетей — 1" : "Saved networks — 1", Find<TextBlock>("ServiceSetting").Text);
+            Assert.Equal(language == "ru" ? "Все сети сервиса из каталога (3)" : "All networks in this catalog profile (3)",
+                Find<TextBlock>("ServiceScope").Text);
             Assert.True(tunnel.IsEffectivelyVisible && direct.IsEffectivelyVisible);
             Assert.Equal("192.0.2.80/29", Assert.Single(tunnel.Items.Cast<ServiceNetworkRow>()).Network);
             Assert.Equal(["198.51.100.0/29", "203.0.113.0/29"], direct.Items.Cast<ServiceNetworkRow>().Select(r => r.Network));

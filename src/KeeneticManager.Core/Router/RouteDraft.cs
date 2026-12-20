@@ -100,8 +100,9 @@ public sealed partial class RouteDraft
     public bool IsTunnelTransfer => Transfer != null;
     internal TunnelTransfer? Transfer { get; private set; }
     private bool HasTunnelEdit => TunnelState != null || Rename != null || Removal != null || DiscardImport != null;
-    public bool HasExclusivePlan => Resolver != null || Zone != null || IsTunnelTransfer || Rebuild != null || Import != null || HasTunnelEdit || Merge != null || Cleanup != null;
-    public int PlanCount => Rebuild != null ? 1 : changes.Count + (Resolver == null && Zone == null && Import == null && !HasTunnelEdit && Merge == null ? 0 : 1);
+    private bool HasDnsChange => Resolver != null || Zone != null || DnsRoutes != null;
+    public bool HasExclusivePlan => HasDnsChange || IsTunnelTransfer || Rebuild != null || Import != null || HasTunnelEdit || Merge != null || Cleanup != null;
+    public int PlanCount => Rebuild != null ? 1 : changes.Count + (!HasDnsChange && Import == null && !HasTunnelEdit && Merge == null ? 0 : 1);
 
     public bool StageCleanup(IReadOnlyCollection<int> lines, IReadOnlyList<ActiveRoute> active, bool includeParentLabels = false)
     {
@@ -162,7 +163,7 @@ public sealed partial class RouteDraft
             if (line == 0) Rebuild = null;
             return;
         }
-        if (line == 0) { PreviousResolvers = []; DnsPlan = null; Zone = null; Import = null; DiscardImport = null; TunnelState = null; Rename = null; Removal = null; Merge = null; }
+        if (line == 0) { PreviousResolvers = []; DnsPlan = null; Zone = null; DnsRoutes = null; Import = null; DiscardImport = null; TunnelState = null; Rename = null; Removal = null; Merge = null; }
         else if (Cleanup != null && changes.ContainsKey(line))
         {
             var remaining = changes.Keys.Where(key => key != line).ToArray();

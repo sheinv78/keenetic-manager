@@ -16,6 +16,7 @@ public enum RouterError
     TransferRestored,
     ZonePreflight,
     ZoneRestored,
+    DnsRoutesRestored,
     ResolverUnsupported,
     ResolverPreflight,
     ResolverNoChanges,
