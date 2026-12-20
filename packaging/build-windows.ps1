@@ -36,6 +36,7 @@ foreach ($file in 'ARCHITECTURE.md','ROADMAP.md','ROADMAP.ru.md','assets/keeneti
     'assets/routes-en.png','assets/routes-ru.png','assets/services-en.png','assets/services-ru.png','assets/plan-en.png','assets/plan-ru.png',
     'assets/vpn-cards-en.png','assets/vpn-cards-ru.png','assets/vpn-transfer-en.png','assets/vpn-transfer-ru.png',
     'assets/vpn-plan-en.png','assets/vpn-plan-ru.png','assets/dns-en.png','assets/dns-ru.png',
+    'assets/dns-workspace-en.png','assets/dns-workspace-ru.png',
     'assets/editor-dark-en.png','assets/editor-dark-ru.png','assets/comments-en.png','assets/comments-ru.png',
     'src/KeeneticManager.Desktop/Assets/keenetic-manager.png','design/workspace.html') {
     $destination = Join-Path $publish $file

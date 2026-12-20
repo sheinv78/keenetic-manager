@@ -4,39 +4,39 @@
 
 ![Keenetic Manager for Windows and Linux — a router with two traffic paths](assets/keenetic-manager.jpg)
 
-Keenetic Manager is a Windows and Linux desktop app for managing IPv4 routes on Keenetic and Netcraze routers. Check which service networks use a VPN, choose a direct connection or move routes to another tunnel. Review the commands in the change plan before applying route changes. Use the menu in the upper right to switch between English and Russian.
+Keenetic Manager is a Windows and Linux desktop app for managing IPv4 and DNS routes on Keenetic and Netcraze routers. Check which service networks use a VPN, choose an interface for a domain list or move routes to another tunnel. Review the commands in the change plan before applying route changes. Use the menu in the upper right to switch between English and Russian.
 
 The app and configuration editor follow the system theme by default. Select the light or dark theme at the bottom of the sidebar or on the editor toolbar. Both windows share this setting and remember it after restart. Select **System theme** to resume automatic switching.
 
-**[Release 0.3.0](https://github.com/sheinv78/keenetic-manager/releases/tag/v0.3.0)**
+**[Release 0.4.0](https://github.com/sheinv78/keenetic-manager/releases/tag/v0.4.0)**
 
-[Windows x64 installer](https://github.com/sheinv78/keenetic-manager/releases/download/v0.3.0/KeeneticManager-0.3.0-win-x64-setup.exe) · [Windows x64 ZIP](https://github.com/sheinv78/keenetic-manager/releases/download/v0.3.0/KeeneticManager-0.3.0-win-x64.zip) · [Debian and Ubuntu x64](https://github.com/sheinv78/keenetic-manager/releases/download/v0.3.0/keenetic-manager_0.3.0_amd64.deb)
+[Windows x64 installer](https://github.com/sheinv78/keenetic-manager/releases/download/v0.4.0/KeeneticManager-0.4.0-win-x64-setup.exe) · [Windows x64 ZIP](https://github.com/sheinv78/keenetic-manager/releases/download/v0.4.0/KeeneticManager-0.4.0-win-x64.zip) · [Debian and Ubuntu x64](https://github.com/sheinv78/keenetic-manager/releases/download/v0.4.0/keenetic-manager_0.4.0_amd64.deb)
 
 All three packages include .NET. Download the matching `.sha256` file from the release page to verify your package.
 
-**Upgrading from 0.2.0.** Quit the app, including the tray icon. On Windows, run the new installer over the existing installation or extract the ZIP into a separate folder. On Debian or Ubuntu, install the new DEB using the command below. You can keep the previous installation in place during the upgrade. The **List updates** page checks the RockBlack catalog. For app updates, visit [GitHub Releases](https://github.com/sheinv78/keenetic-manager/releases).
+**Upgrading from 0.3.0.** Quit the app, including the tray icon. On Windows, run the new installer over the existing installation or extract the ZIP into a separate folder. On Debian or Ubuntu, install the new DEB using the command below. You can keep the previous installation in place during the upgrade. The **List updates** page checks the RockBlack catalog. For app updates, visit [GitHub Releases](https://github.com/sheinv78/keenetic-manager/releases).
 
 [Windows setup](#windows-x64-installer) · [ZIP](#windows-x64-zip) · [Linux setup](#linux-x64-deb) · [Run from source](#run-from-source)
 
-[Connect](#connect-to-a-router) · [Work offline](#work-offline) · [Routes](#inspect-and-edit-routes) · [Services](#route-a-service-through-an-interface) · [Updates](#list-updates-and-background-mode) · [DNS](#encrypted-dns) · [Domain zones](#domain-zones) · [VPN](#move-routes-to-another-wireguard-tunnel) · [Optimization](#optimize-routes) · [Recovery](#recover-an-interrupted-plan)
+[Connect](#connect-to-a-router) · [Work offline](#work-offline) · [Routes](#inspect-and-edit-routes) · [Services](#route-a-service-through-an-interface) · [Updates](#list-updates-and-background-mode) · [DNS](#encrypted-dns) · [DNS routes](#dns-routes) · [Domain zones](#domain-zones) · [VPN](#move-routes-to-another-wireguard-tunnel) · [Optimization](#optimize-routes) · [Recovery](#recover-an-interrupted-plan)
 
 ## Check a service’s routes and choose a VPN
 
-The screenshots show Keenetic Manager 0.3.0 with a simulated router and a sample catalog. Networks, addresses and connection names are examples.
+The screenshots show Keenetic Manager 0.4.0 with a simulated router and a sample catalog. In version 0.3.0, the **IPv4 rules** tab was called **Configured**.
 
 Open **Router**, enter the address, username and password, then click **Connect** or press Enter in the password field.
 
-### 1. Inspect the configured routes
+### 1. Inspect the saved IPv4 rules
 
-After connecting, open **Routes → Configured** and find Google. The group shows the Amsterdam tunnel. This view includes only networks that already have routing rules.
+Open **Routes → IPv4 rules** and find Google. This group has one saved network, `192.0.2.80/29`. Changing the interface in this row affects only that network.
 
-![Configured routes showing Google on the Amsterdam tunnel and Microsoft on the direct Ethernet connection](assets/routes-en.png)
+![IPv4 rules showing one saved Google network routed through Amsterdam](assets/routes-en.png)
 
 ### 2. Compare the full set of service networks
 
 Open **Services**. On first launch the app tries to download the RockBlack catalog automatically. If the catalog is missing, click **Download RockBlack catalog**. Select Google.
 
-In this example, one of three equally sized networks uses the tunnel. The other two use the direct default route, so the tile is orange. The 33.33% and 66.67% figures count IPv4 addresses. They do not measure traffic volume or confirm that a site is reachable.
+The label above the routing buttons shows that your choice covers all three Google networks in the catalog. One already uses the tunnel. The other two use the direct default route, so the tile is orange. Each network is the same size. The 33.33% and 66.67% figures count IPv4 addresses. They do not measure traffic volume or confirm that a site is reachable.
 
 ![Google service details showing one network via Wireguard0 and two via ISP](assets/services-en.png)
 
@@ -50,9 +50,9 @@ Before your first change, back up the settings using **Configuration → Export 
 
 ## Windows x64 installer
 
-In PowerShell, run `Get-FileHash .\KeeneticManager-0.3.0-win-x64-setup.exe -Algorithm SHA256` and compare the result with the checksum in the `.sha256` file. For the ZIP, substitute the archive name.
+In PowerShell, run `Get-FileHash .\KeeneticManager-0.4.0-win-x64-setup.exe -Algorithm SHA256` and compare the result with the checksum in the `.sha256` file. For the ZIP, substitute the archive name.
 
-Run `KeeneticManager-0.3.0-win-x64-setup.exe`. Setup adds a Start menu shortcut for the current user and offers an optional desktop shortcut. It includes .NET and requires no administrator privileges. Start the app manually after installation. Saved credentials may reconnect automatically.
+Run `KeeneticManager-0.4.0-win-x64-setup.exe`. Setup adds a Start menu shortcut for the current user and offers an optional desktop shortcut. It includes .NET and requires no administrator privileges. Start the app manually after installation. Saved credentials may reconnect automatically.
 
 Close the app before updating. If background mode is enabled, choose **Exit** from the tray menu. Run the new installer. If a portable copy starts at login, enable that option again in the installed app.
 
@@ -68,7 +68,7 @@ To create a local build, use Windows x64, PowerShell 7.2 or newer and the .NET 1
 
 ## Linux x64 DEB
 
-Place the package and its `.sha256` file in the same folder. In that folder, run `sha256sum -c keenetic-manager_0.3.0_amd64.deb.sha256`. If verification succeeds, run `sudo apt install ./keenetic-manager_0.3.0_amd64.deb`. Start **Keenetic Manager** from the application menu or run `keenetic-manager`. The .NET runtime is included. Run `keenetic-manager --check-startup` to check both interface languages without connecting to a router.
+Place the package and its `.sha256` file in the same folder. In that folder, run `sha256sum -c keenetic-manager_0.4.0_amd64.deb.sha256`. If verification succeeds, run `sudo apt install ./keenetic-manager_0.4.0_amd64.deb`. Start **Keenetic Manager** from the application menu or run `keenetic-manager`. The .NET runtime is included. Run `keenetic-manager --check-startup` to check both interface languages without connecting to a router.
 
 To build locally, run `bash packaging/build-linux.sh` from the repository root on Debian or Ubuntu amd64 with a graphical session (including WSLg), .NET 11 SDK, Python 3, dpkg and desktop-file-utils. The script validates the desktop entry, compares the extracted files and checks startup before writing the DEB and SHA-256 file to `bin/releases`.
 
@@ -152,7 +152,7 @@ A local SQLite journal per router address stores an operation ID and hashes of t
 
 ## Inspect and edit routes
 
-When connected, open **Routes → Configured** to find a group by name and see its configured connection. Use **Active** to check the current path. Choose **Direct** to use your provider or **Switch tunnel** (**Via tunnel** for a direct connection). If multiple connections are available, choose one by name. Review and confirm the plan.
+Open **Routes → IPv4 rules** and search by group name, network or interface. Click the group name to see all saved networks and their interfaces. To switch the entire group, click the current connection in the **Next hop** column and choose a provider or tunnel. Review and confirm the plan. Use **Active** to check the current path.
 
 A group contains only the networks already assigned to a service or routes with the same comment. Switching YouTube leaves the separate Facebook+YouTube group on its current connection. If a shared network cannot be split safely, the app stops before staging any changes.
 
@@ -168,7 +168,7 @@ Route tables, analysis, change descriptions and the DNS observation device list 
 
 ### Edit routes
 
-Connect to the router and open **Routes → Configured → All routes**.
+Connect to the router and open **Routes → IPv4 rules → All routes**.
 
 - To add a route, select an interface, enter an IPv4 host address or network in CIDR notation and choose **Add to plan**.
 - To move or delete routes, choose **Select routes**. Select individual rows, a group or the entire filtered result. Choose **Plan removal** or select a destination interface and choose **Plan move**. **Finish selection** clears the checkmarks.
@@ -181,13 +181,15 @@ Edits support global routes with one rule per network and an outgoing interface 
 
 The app reads the Global directory of one [RockBlack](https://github.com/RockBlack-VPN/ip-address) ZIP snapshot as data. The catalog shows its service count, date and revision above the search box. **Refresh catalog** checks for changes. The accepted snapshot stays available across restarts and failed downloads.
 
+The label above the routing buttons shows how many networks your choice covers. When you have a catalog or local profile, your choice applies to the whole profile. Without a profile, you can switch only the networks assigned to this service on the router.
+
 Choose **Via tunnel** or **Direct**. Direct uses the provider connection even when the default route uses a VPN. If several connections are available, pick one next to the button. A single connection is selected automatically.
 
 Choose **Add another service** to adjust several services in one plan. The app rebuilds the plan from the saved snapshot, combines compatible networks and preserves each service’s ranges. If two services require different exits for a shared range, the app shows the network and both assignments and leaves your previous plan intact.
 
 Review the number of IPv4 addresses that would change exit and the other RockBlack profiles sharing them. The app compares the active IPv4 table with the proposed routes. The commands appear directly below the plan description. The app writes to the router only after you confirm.
 
-Find route comments under **Routes → Configured → All routes**. A plain comment such as `!ChatGPT` does not create a service profile. The app checks coverage against the catalog networks.
+Find route comments under **Routes → IPv4 rules → All routes**. A plain comment such as `!ChatGPT` does not create a service profile. The app checks coverage against the catalog networks.
 
 Service tiles show the paths to service addresses in the routing table. Green means VPN, blue means direct, and orange means some addresses use the VPN while others go directly. Tiles stay gray while routes load or the path is unknown. The same colors apply to services without a separate rule. A dark outline marks the selected service.
 
@@ -309,13 +311,38 @@ Recovery can proceed when an encrypted server is down. Before saving, the app ch
 
 On a local Keenetic already in strict mode, we observed DNS proxy counters without changing settings. Concurrent queries prevented us from attributing replies to the probes. We tested computer checks with local TLS servers and configuration changes and recovery on a simulator. Device compatibility needs separate verification. This workflow does not guarantee strict isolation across policies, cold starts or protection for clients using their own DNS. Missing diagnostics block changes.
 
+## DNS routes
+
+Open **Routes → DNS routes**. Press **Ctrl+F** and enter a domain or list name. Press Enter to open a single match. Use **All routes** to filter by interface or click a column heading to sort.
+
+**To enable routing for an existing list**, click **No route** in the **Route** column, choose a VPN or provider and confirm the plan. The domains and exclusions stay in place.
+
+To switch interfaces, click the current connection and choose another one. The automatic and exclusive routing options stay in place. Select **No route** to remove the binding and keep the list.
+
+![DNS routes showing five domains and one exclusion for ChatGPT through Amsterdam. Claude has no route.](assets/dns-workspace-en.png)
+
+1. Click a list name to edit its domains. On wide screens, the editor opens alongside the table. Choose **+ New list** or **+ Add** on a narrow screen. If a domain search finds no matches, you can create a list directly from the search result.
+2. Enter a list name and one entry per line. Subdomains are included automatically. IP addresses and CIDR networks are also accepted. Use the **Exclusions** tab to specify exceptions. Select a VPN or ISP interface. With automatic addition enabled, choose **Exclusive route** to block fallback when the interface is unavailable.
+3. Choose **Add to plan**, or **Delete list** to remove the entire list and its route. Review the commands and confirm the plan. Switching interfaces briefly removes the old rule before installing the new one.
+
+The lists come from the saved configuration. **Refresh IPs** reads address data from the router. Zero is a reported count and a dash means unavailable. The **DNS cache** tab shows results per domain. Files support read-only inspection of configured lists.
+
+Each plan changes one list. Lists with multiple routes, an explicit gateway, other policy references or unknown settings are read-only. The app verifies the configuration after each command and after saving. Tested on a simulator. Check the [actual traffic path](https://support.keenetic.com/skipper/kn-1910/en/51150-dns-based-routes.html) from a client using the default policy and the router’s DNS.
+
+### Move between IPv4 and DNS routes
+
+- **Move to DNS.** On the **IPv4 rules** tab, click **Move to DNS** on a group or open **All routes → Select routes** and mark individual rows. Use the suggested name, enter a new one or choose a list with the same interface and flags. Click **Add to plan**. Individual DNS entries cannot store separate route comments.
+- **Move to IPv4.** Open a list on the **DNS routes** tab and click **Move to IPv4**. The number on the button counts configured IPv4 addresses and networks. The app uses the list name as a comment when valid. Domains, IPv6 entries and their exclusions stay in the list. If all entries move, the plan removes the empty list and its rule. DNS cache addresses never become static routes.
+
+Routes must use one interface and the same `auto` and `reject` settings. Default routes, metrics, explicit gateways, managed service assignments, duplicates and overlapping IP exclusions block the move. Review the plan before applying it. The app adds and verifies the destination rules before removing the originals. Traffic paths may change for clients with custom policies.
+
 ## Domain zones
 
 If the only active default exit already uses WireGuard covering all IPv4 addresses, open **Domain zones** to add an ISP exception such as `.ru`. The app selects a single tunnel or provider automatically. If the ISP is already the default, the page identifies that connection and explains why an exception is unavailable. Clients on the default policy must use [router DNS](https://support.keenetic.com/skipper/kn-1910/en/51150-dns-based-routes.html). The suffix includes deep subdomains. External resources use their own domain names.
 
 Enter real hostnames inside and outside the zone, one per line. Confirm that the rule affects all default-policy clients and choose **Check and prepare plan**. Run this check from the intended network because the app uses computer DNS. Review the addresses, expected exits and commands. Repeat the preview if IP addresses change. A shared IP with different destinations, a static route covering a sample, overlapping zones or unrecognized DNS routes block the plan.
 
-After approval the app creates a domain group and a DNS route. It verifies the running configuration and active IPv4 paths for the samples before saving. On verification failure it attempts to remove only its own changes in a known configuration state. After lost connectivity, reconnect and inspect both configurations. Remove saved rules through the router's DNS-based routes page.
+After approval the app creates a domain group and a DNS route. It verifies the running configuration and active IPv4 paths for the samples before saving. On verification failure it attempts to remove only its own changes in a known configuration state. After lost connectivity, reconnect and inspect both configurations. Remove saved rules from **DNS routes** or the router's web interface.
 
 Tested on a simulator. Single-label support for `ru` needs device verification. DNS caches and encrypted DNS on clients may prevent validation. The checks do not establish actual client egress, IPv6 behavior or coverage of other sites sharing an IP. The default connection and VPN failover settings remain unchanged.
 
