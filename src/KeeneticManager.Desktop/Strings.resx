@@ -874,7 +874,6 @@
   <data name="DnsRouteLabel"><value>Route</value></data>
   <data name="DnsNewList"><value>+ New list</value></data>
   <data name="DnsSearchShort"><value>Search</value></data>
-  <data name="DnsOtherExits"><value>Other interfaces</value></data>
   <data name="DnsAutoHint"><value>Add the route when the gateway becomes available.</value></data>
   <data name="DnsRejectHint"><value>Block fallback to other connections if this interface is unavailable.</value></data>
   <data name="DnsReset"><value>Reset</value></data>

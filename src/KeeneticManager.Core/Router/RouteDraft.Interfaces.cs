@@ -16,7 +16,7 @@ public sealed partial class RouteDraft
         private static readonly string[] TunnelTypes =
             ["Wireguard", "OpenVPN", "PPTP", "L2TP", "SSTP", "IPsec", "IKEv1", "IKEv2", "IKEv1Client", "IKEv2Client", "VPN"];
 
-        private static bool IsTunnelOrDialUp(string id) => IsTunnel(id) || IsDialUp(id);
+        public static bool IsTunnelOrDialUp(string id) => IsTunnel(id) || IsDialUp(id);
         public static bool IsDialUp(string id) => Matches(id, "PPPoE") || Matches(id, "PPP");
         public static bool IsTunnel(string id) => TunnelTypes.Any(type => Matches(id, type));
         private static bool Matches(string id, string type) =>
@@ -28,6 +28,24 @@ public sealed partial class RouteDraft
 
     public IEnumerable<string> ServiceTunnels => OutboundInterfaces.Where(InterfaceInfo.IsTunnel);
     public IEnumerable<string> ServiceProviders => OutboundInterfaces.Where(name => !InterfaceInfo.IsTunnel(name));
+
+    public IReadOnlyList<string> GetExitChoices(bool showAll = false, string? current = null)
+    {
+        var choices = showAll ? Interfaces : OutboundInterfaces;
+        if (Address == null && (showAll || Interfaces.Count == 0))
+        {
+            // В файле из одних команд ip route нет описаний интерфейсов.
+            var referenced = Report.Routes
+                .Select(route => (route.Network, Exit: route.Fields.Exit.Split(' ')[^1]))
+                .Where(route => IsInterface(route.Exit) &&
+                    (showAll || route.Network == "0.0.0.0/0" || InterfaceInfo.IsTunnelOrDialUp(route.Exit)))
+                .Select(route => route.Exit);
+            choices = choices.Concat(referenced).Distinct().Order().ToArray();
+        }
+
+        // Нестандартный выход сохраняем только в редактируемой привязке.
+        return !string.IsNullOrEmpty(current) && !choices.Contains(current) ? [.. choices, current] : choices;
+    }
 
     private static Dictionary<string, InterfaceInfo> ReadInterfaces(string baseline, RouteReport report)
     {

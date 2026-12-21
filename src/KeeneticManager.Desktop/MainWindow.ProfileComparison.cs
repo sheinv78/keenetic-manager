@@ -15,7 +15,6 @@ public sealed record DroppedBindingRow(int Line, string Owner, string Descriptio
 public partial class MainWindow
 {
     private readonly Dictionary<string, AssignedProfile> assignments = new(StringComparer.Ordinal);
-    private string[] fileComparisonExits = [];
     private int comparisonRevision;
     private bool comparingProfiles;
     private IReadOnlyList<ProfileRange>? profileDifferences;
@@ -98,9 +97,6 @@ public partial class MainWindow
     private void ResetProfileComparison()
     {
         assignments.Clear();
-        fileComparisonExits = fileCommentPlan == null ? [] : fileCommentPlan.Interfaces
-            .Concat(report!.Routes.Select(r => r.Fields.Exit.Split(' ')[^1]).Where(RouteDraft.IsInterface))
-            .Distinct().Order().ToArray();
         UpdateComparisonSelection();
     }
 

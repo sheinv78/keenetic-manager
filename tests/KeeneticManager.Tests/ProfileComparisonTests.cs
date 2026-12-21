@@ -80,6 +80,41 @@ public class ProfileComparisonTests
     }
 
     [AvaloniaFact]
+    public async Task File_comparison_filters_interfaces_and_resets_explicit_choices_when_switching_files()
+    {
+        var window = new MainWindow(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString()));
+        window.Show();
+        try
+        {
+            using var file = new MemoryStream("""
+                interface Bridge0
+                    description Home
+                interface WifiMaster0
+                interface PPPoE0
+                    description ISP
+                interface Wireguard1
+                ip route 192.0.2.0/24 Bridge0
+                """u8.ToArray());
+            await window.ReadConfigurationAsync("full.txt", file);
+            var picker = window.FindControl<ComboBox>("ServiceExit")!;
+            var showAll = window.FindControl<CheckBox>("ShowAllServiceExits")!;
+            Assert.Equal(["PPPoE0", "Wireguard1"], picker.Items.Cast<string>());
+            Assert.Equal("ISP (PPPoE0)", Assert.IsType<TextBlock>(picker.ItemTemplate!.Build("PPPoE0")).Text);
+            showAll.IsChecked = true;
+            Assert.Equal(["Bridge0", "PPPoE0", "WifiMaster0", "Wireguard1"], picker.Items.Cast<string>());
+            picker.SelectedItem = "Bridge0";
+            using var routes = new MemoryStream("ip route default ISP\nip route 192.0.2.0/24 Bridge0\nip route 203.0.113.0/24 VPN"u8.ToArray());
+            await window.ReadConfigurationAsync("routes.txt", routes);
+            Assert.False(showAll.IsChecked);
+            Assert.Null(picker.SelectedItem);
+            Assert.Equal(["ISP", "VPN"], picker.Items.Cast<string>());
+            showAll.IsChecked = true;
+            Assert.Contains("Bridge0", picker.Items.Cast<string>());
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public async Task File_snapshot_compares_multiple_loaded_profiles_and_invalidates_changed_selection()
     {
         var path = Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt");

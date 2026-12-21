@@ -379,6 +379,7 @@ public partial class MainWindow : Window
         Search.Text = "";
         Duplicates.IsChecked = false;
         snapshotMessage = "FromFile";
+        RefreshExitPickers();
         RouteTabs.SelectedIndex = 0;
         if (currentPage != "configuration") ShowPage("routes");
         Translate();

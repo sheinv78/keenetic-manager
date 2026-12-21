@@ -8,13 +8,13 @@ Keenetic Manager is a Windows and Linux desktop app for managing IPv4 and DNS ro
 
 The app and configuration editor follow the system theme by default. Select the light or dark theme at the bottom of the sidebar or on the editor toolbar. Both windows share this setting and remember it after restart. Select **System theme** to resume automatic switching.
 
-**[Release 0.4.1](https://github.com/sheinv78/keenetic-manager/releases/tag/v0.4.1)**
+**[Release 0.4.2](https://github.com/sheinv78/keenetic-manager/releases/tag/v0.4.2)**
 
-[Windows x64 installer](https://github.com/sheinv78/keenetic-manager/releases/download/v0.4.1/KeeneticManager-0.4.1-win-x64-setup.exe) · [Windows x64 ZIP](https://github.com/sheinv78/keenetic-manager/releases/download/v0.4.1/KeeneticManager-0.4.1-win-x64.zip) · [Debian and Ubuntu x64](https://github.com/sheinv78/keenetic-manager/releases/download/v0.4.1/keenetic-manager_0.4.1_amd64.deb)
+[Windows x64 installer](https://github.com/sheinv78/keenetic-manager/releases/download/v0.4.2/KeeneticManager-0.4.2-win-x64-setup.exe) · [Windows x64 ZIP](https://github.com/sheinv78/keenetic-manager/releases/download/v0.4.2/KeeneticManager-0.4.2-win-x64.zip) · [Debian and Ubuntu x64](https://github.com/sheinv78/keenetic-manager/releases/download/v0.4.2/keenetic-manager_0.4.2_amd64.deb)
 
 All three packages include .NET. Download the matching `.sha256` file from the release page to verify your package.
 
-**Upgrading from 0.3.0 or 0.4.0.** These versions only check RockBlack lists. Download 0.4.1 above and quit the app, including the tray icon. On Windows, run the installer over the existing installation or extract the ZIP into a separate folder. On Debian or Ubuntu, install the new DEB using the command below. You can keep the previous installation in place during the upgrade. Starting with 0.4.1, the app will offer an update when a new stable release is available.
+**Upgrading to 0.4.2.** In version 0.4.1, select **Updates → Check for app updates** and open the release page. Versions 0.3.0 and 0.4.0 only check RockBlack lists, so use the download links above. Quit the app, including the tray icon. On Windows, run the installer over the existing installation or extract the ZIP into a separate folder. On Debian or Ubuntu, install the new DEB using the command below. You can keep the previous installation in place during the upgrade.
 
 [Windows setup](#windows-x64-installer) · [ZIP](#windows-x64-zip) · [Linux setup](#linux-x64-deb) · [Run from source](#run-from-source)
 
@@ -50,9 +50,9 @@ Before your first change, back up the settings using **Configuration → Export 
 
 ## Windows x64 installer
 
-In PowerShell, run `Get-FileHash .\KeeneticManager-0.4.1-win-x64-setup.exe -Algorithm SHA256` and compare the result with the checksum in the `.sha256` file. For the ZIP, substitute the archive name.
+In PowerShell, run `Get-FileHash .\KeeneticManager-0.4.2-win-x64-setup.exe -Algorithm SHA256` and compare the result with the checksum in the `.sha256` file. For the ZIP, substitute the archive name.
 
-Run `KeeneticManager-0.4.1-win-x64-setup.exe`. Setup adds a Start menu shortcut for the current user and offers an optional desktop shortcut. It includes .NET and requires no administrator privileges. Start the app manually after installation. Saved credentials may reconnect automatically.
+Run `KeeneticManager-0.4.2-win-x64-setup.exe`. Setup adds a Start menu shortcut for the current user and offers an optional desktop shortcut. It includes .NET and requires no administrator privileges. Start the app manually after installation. Saved credentials may reconnect automatically.
 
 Close the app before updating. If background mode is enabled, choose **Exit** from the tray menu. Run the new installer. If a portable copy starts at login, enable that option again in the installed app.
 
@@ -68,7 +68,7 @@ To create a local build, use Windows x64, PowerShell 7.2 or newer and the .NET 1
 
 ## Linux x64 DEB
 
-Place the package and its `.sha256` file in the same folder. In that folder, run `sha256sum -c keenetic-manager_0.4.1_amd64.deb.sha256`. If verification succeeds, run `sudo apt install ./keenetic-manager_0.4.1_amd64.deb`. Start **Keenetic Manager** from the application menu or run `keenetic-manager`. The .NET runtime is included. Run `keenetic-manager --check-startup` to check both interface languages without connecting to a router.
+Place the package and its `.sha256` file in the same folder. In that folder, run `sha256sum -c keenetic-manager_0.4.2_amd64.deb.sha256`. If verification succeeds, run `sudo apt install ./keenetic-manager_0.4.2_amd64.deb`. Start **Keenetic Manager** from the application menu or run `keenetic-manager`. The .NET runtime is included. Run `keenetic-manager --check-startup` to check both interface languages without connecting to a router.
 
 To build locally, run `bash packaging/build-linux.sh` from the repository root on Debian or Ubuntu amd64 with a graphical session (including WSLg), .NET 11 SDK, Python 3, dpkg and desktop-file-utils. The script validates the desktop entry, compares the extracted files and checks startup before writing the DEB and SHA-256 file to `bin/releases`.
 
@@ -318,6 +318,8 @@ On a local Keenetic already in strict mode, we observed DNS proxy counters witho
 Open **Routes → DNS routes**. Press **Ctrl+F** and enter a domain or list name. Press Enter to open a single match. Use **All routes** to filter by interface or click a column heading to sort.
 
 **To enable routing for an existing list**, click **No route** in the **Route** column, choose a VPN or provider and confirm the plan. The domains and exclusions stay in place.
+
+The quick menu and editor offer the same outbound connections as IPv4 rules. If a list already uses another interface, the editor keeps it available for that list so you can edit domains without changing the route.
 
 To switch interfaces, click the current connection and choose another one. The automatic and exclusive routing options stay in place. Select **No route** to remove the binding and keep the list.
 

@@ -428,8 +428,7 @@ public partial class MainWindow
         LoadService.IsEnabled = !Observing && serviceRead == null && LoadService.IsVisible;
         ServiceExit.PlaceholderText = T("ChooseExit");
         ShowAllServiceExits.IsEnabled = serviceRead == null;
-        if (fileCommentPlan != null) ServiceExit.ItemsSource = fileComparisonExits;
-        ShowAllServiceExits.IsVisible = draft != null;
+        ShowAllServiceExits.IsVisible = VisiblePlan != null;
         CustomServiceDetails.Header = T("CustomServiceDetails");
         ServiceExit.IsEnabled = serviceRead == null;
         ServiceNetworks.IsVisible = name != null;

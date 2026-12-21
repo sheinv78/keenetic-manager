@@ -35,7 +35,7 @@ public partial class MainWindow
     private void RefreshExits(ComboBox picker, CheckBox showAll)
     {
         var selected = picker.SelectedItem as string;
-        var names = showAll.IsChecked == true ? draft?.Interfaces : draft?.OutboundInterfaces;
+        var names = VisiblePlan?.GetExitChoices(showAll.IsChecked == true);
         picker.SelectedIndex = -1;
         picker.ItemsSource = names;
         if (selected != null && names?.Contains(selected) == true) picker.SelectedItem = selected;
@@ -51,7 +51,7 @@ public partial class MainWindow
 
     private TextBlock InterfaceItem(string name, string? caption = null)
     {
-        var label = draft?.InterfaceLabels.GetValueOrDefault(name) ?? name;
+        var label = ExitLabel(name);
         var item = new TextBlock
         {
             Text = caption ?? label, MaxWidth = 276, TextWrapping = TextWrapping.Wrap,

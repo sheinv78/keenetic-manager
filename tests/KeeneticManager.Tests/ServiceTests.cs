@@ -611,6 +611,13 @@ public class ServiceTests
             Assert.Equal("GigabitEthernet0", services.SelectedItem);
             allServices.IsChecked = false;
             Assert.Null(services.SelectedItem);
+
+            window.FindControl<TabControl>("RouteTabs")!.SelectedItem = window.FindControl<TabItem>("DnsRoutesTab");
+            window.FindControl<Button>("DnsListAdd")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var dns = window.FindControl<ComboBox>("DnsListExit")!;
+            Assert.Equal(["", "PPPoE0", "Wireguard1"], dns.Items.Cast<string>());
+            Assert.Equal("", dns.SelectedItem);
+            Assert.Equal("Ростелеком (PPPoE0)", Assert.IsType<TextBlock>(dns.ItemTemplate!.Build("PPPoE0")).Text);
         }
         finally { window.Close(); File.Delete(settings); }
     }

@@ -285,7 +285,7 @@ public partial class MainWindow
             var preview = match ?? string.Join(", ", list.Includes.Take(3)) + (list.Includes.Count > 3 ? "…" : "");
             rows.Add(new(list.Id, list.Name, domains, status?.IPv4?.ToString(culture) ?? "—", status?.IPv6?.ToString(culture) ?? "—",
                 exit, caption, preview, match, editingList?.Id == list.Id, !advanced && tunnel, !advanced && !tunnel && via != null,
-                !DnsListEditor.IsVisible && DnsReadOnly(list) == null && (via != null || dnsListSnapshot!.Interfaces.Count > 0)));
+                !DnsListEditor.IsVisible && DnsReadOnly(list) == null && (via != null || dnsListSnapshot!.GetExitChoices().Count > 0)));
         }
 
         IOrderedEnumerable<DnsListRow> Sort<TKey>(Func<DnsListRow, TKey> key, IComparer<TKey>? comparer = null) =>
@@ -357,14 +357,7 @@ public partial class MainWindow
             };
             return item;
         }
-        foreach (var target in source.OutboundInterfaces) menu.Items.Add(Choice(target));
-        var other = source.Interfaces.Except(source.OutboundInterfaces).ToArray();
-        if (other.Length > 0)
-        {
-            var extra = new MenuItem { Header = T("DnsOtherExits") };
-            foreach (var target in other) extra.Items.Add(Choice(target));
-            menu.Items.Add(extra);
-        }
+        foreach (var target in source.GetExitChoices()) menu.Items.Add(Choice(target));
         menu.Items.Add(new Separator());
         menu.Items.Add(Choice(""));
         FlyoutBase.SetAttachedFlyout(button, menu);
@@ -410,8 +403,7 @@ public partial class MainWindow
         DnsIncludes.Text = list == null ? domain ?? "" : string.Join('\n', list.Includes);
         DnsExcludes.Text = list == null ? "" : string.Join('\n', list.Excludes);
         var destination = list?.Route?.Interface ?? "";
-        var interfaces = dnsListSnapshot!.OutboundInterfaces.Concat(dnsListSnapshot.Interfaces);
-        DnsListExit.ItemsSource = interfaces.Prepend("").Append(destination).Distinct().ToArray();
+        DnsListExit.ItemsSource = dnsListSnapshot!.GetExitChoices(current: destination).Prepend("").ToArray();
         DnsListExit.SelectedItem = destination;
         DnsListAuto.IsChecked = list?.Route?.Auto ?? true;
         DnsListReject.IsChecked = list?.Route?.Reject ?? false;

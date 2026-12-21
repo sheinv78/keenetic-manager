@@ -171,7 +171,7 @@ public partial class MainWindow
     }
 
     private string ExitLabel(string exit) =>
-        draft?.InterfaceLabels.GetValueOrDefault(exit) ?? RouterText.ForDisplay(exit);
+        VisiblePlan?.InterfaceLabels.GetValueOrDefault(exit) ?? RouterText.ForDisplay(exit);
 
     private void RenderCoverage(string? name)
     {

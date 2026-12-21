@@ -303,6 +303,52 @@ public partial class DnsRouteTests
     }
 
     [AvaloniaFact]
+    public async Task Saved_nonstandard_exit_is_only_offered_for_its_list_and_survives_domain_edits()
+    {
+        var config = Config(One, "Bridge0 auto") + "\ninterface Bridge0\n    description Home\ninterface WifiMaster0";
+        var device = new Device(config);
+        var directory = Directory.CreateTempSubdirectory();
+        var window = new MainWindow(Path.Combine(directory.FullName, "router.txt"), address => new RouterClient(address, device));
+        T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+        void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        void Open(string id)
+        {
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Click(Find<ItemsControl>("DnsListRows").GetVisualDescendants().OfType<Button>()
+                .Single(b => b.Name == "DnsOpen" && b.DataContext is DnsListRow row && row.Id == id));
+        }
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        window.Show();
+        try
+        {
+            Find<TextBox>("Address").Text = Address.ToString();
+            Find<TextBox>("Password").Text = "example";
+            Click(Find<Button>("ConnectButton"));
+            while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, timeout.Token);
+            Find<TabControl>("RouteTabs").SelectedItem = Find<TabItem>("DnsRoutesTab");
+            while (device.CounterReads == 0) await Task.Delay(10, timeout.Token);
+            var picker = Find<ComboBox>("DnsListExit");
+            Open(Id);
+            Assert.Equal(["", "ISP", "Wireguard0", "Bridge0"], picker.Items.Cast<string>());
+            Assert.Equal("Bridge0", picker.SelectedItem);
+            Click(Find<Button>("DnsClose"));
+            Open("News");
+            Assert.Equal(["", "ISP", "Wireguard0"], picker.Items.Cast<string>());
+            Assert.Equal("ISP", picker.SelectedItem);
+            Click(Find<Button>("DnsClose"));
+            Open(Id);
+            Find<TextBox>("DnsIncludes").Text += "\nexample.org";
+            Click(Find<Button>("DnsListStage"));
+            var plan = Assert.Single(Find<ListBox>("PlanList").Items.OfType<PlanRow>());
+            Assert.Contains($"{Group} include example.org", plan.Commands);
+            Assert.DoesNotContain("dns-proxy route", plan.Commands);
+            Assert.Empty(device.Commands);
+        }
+        finally { window.Close(); directory.Delete(true); }
+    }
+
+    [AvaloniaFact]
     public async Task File_shows_configured_lists_without_fabricating_addresses_or_allowing_writes()
     {
         var window = new MainWindow(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString()), _ => throw new InvalidOperationException());
@@ -421,6 +467,7 @@ public partial class DnsRouteTests
             "GitHub", "Google", "Notion", "Reddit", "Spotify", "Telegram", "YouTube"];
         string[] domains = ["chatgpt.com", "auth.openai.com", "cdn.oaistatic.com", "files.oaiusercontent.com", "openai.com"];
         var config = new StringBuilder(Base + "\ninterface Wireguard1\n    description London\n!\n");
+        config.AppendLine("interface Bridge0\ninterface WifiMaster0\ninterface GigabitEthernet0\n!");
         var counters = new List<Dictionary<string, object>>();
         for (int i = 0; i < names.Length; i++)
         {
@@ -479,6 +526,8 @@ public partial class DnsRouteTests
             Layout();
             Assert.True(Find<Border>("DnsListsView").IsEffectivelyVisible);
             Assert.True(Find<Grid>("DnsListEditor").IsEffectivelyVisible);
+            Assert.Equal(["", "ISP", "Wireguard0", "Wireguard1"], Find<ComboBox>("DnsListExit").Items.Cast<string>());
+            Assert.Equal("Wireguard0", Find<ComboBox>("DnsListExit").SelectedItem);
             Assert.False(Find<Button>("DnsListStage").IsEnabled);
             await DocumentationTests.CaptureAfterLayoutAsync(window, "dns-workspace-" + language);
             Click("DnsShowAddresses");
@@ -519,6 +568,8 @@ public partial class DnsRouteTests
             var button = RowButton("ChatGPT", "DnsQuickRoute");
             Press(button);
             var menu = Assert.IsType<MenuFlyout>(FlyoutBase.GetAttachedFlyout(button));
+            Assert.Equal(["ChatGPT", "ISP", "Amsterdam (Wireguard0)", "London (Wireguard1)",
+                language == "ru" ? "Без маршрута" : "No route"], menu.Items.OfType<MenuItem>().Select(i => i.Header));
             var item = menu.Items.OfType<MenuItem>().Single(i => i.Header?.ToString()?.Contains("London") == true);
             item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             menu.Hide();

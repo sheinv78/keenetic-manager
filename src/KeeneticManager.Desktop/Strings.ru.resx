@@ -874,7 +874,6 @@
   <data name="DnsRouteLabel"><value>Маршрут</value></data>
   <data name="DnsNewList"><value>+ Новый список</value></data>
   <data name="DnsSearchShort"><value>Поиск</value></data>
-  <data name="DnsOtherExits"><value>Другие интерфейсы</value></data>
   <data name="DnsAutoHint"><value>Добавлять маршрут при доступности шлюза.</value></data>
   <data name="DnsRejectHint"><value>Не отправлять трафик через другие подключения, если этот интерфейс недоступен.</value></data>
   <data name="DnsReset"><value>Сбросить</value></data>
