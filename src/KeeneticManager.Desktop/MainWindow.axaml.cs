@@ -39,7 +39,8 @@ public partial class MainWindow : Window
     private DateTimeOffset? snapshotTime;
     private string currentPage = "router";
 
-    public MainWindow() : this(AddressFile, reconnectStore: new ReconnectStore(AddressFile + ".resume"), loadCatalogOnStartup: true)
+    public MainWindow() : this(AddressFile, reconnectStore: new ReconnectStore(AddressFile + ".resume"),
+        loadCatalogOnStartup: true, getLatestRelease: AppRelease.GetLatestAsync)
     {
     }
 
@@ -47,7 +48,7 @@ public partial class MainWindow : Window
         Func<CancellationToken, Task<RockBlackCatalog>>? downloadCatalog = null,
         Func<string, CancellationToken, Task<System.Net.IPAddress[]>>? resolveDomain = null,
         Func<System.Net.IPNetwork, CancellationToken, Task<RipeNetworkInfo>>? lookupNetwork = null,
-        bool loadCatalogOnStartup = false)
+        bool loadCatalogOnStartup = false, Func<CancellationToken, Task<Version>>? getLatestRelease = null)
     {
         this.addressFile = addressFile;
         this.lookupNetwork = lookupNetwork ?? RipeNetworkInfo.LookupAsync;
@@ -58,7 +59,9 @@ public partial class MainWindow : Window
         this.createClient = createClient ?? (address => new RouterClient(address));
         InitializeComponent();
         InitializeNavigation();
-        Title = $"Keenetic Manager {typeof(MainWindow).Assembly.GetName().Version!.ToString(3)}";
+        Title = $"Keenetic Manager {AppRelease.Current}";
+        this.getLatestRelease = getLatestRelease;
+        CheckAppRelease.Click += async (_, _) => await CheckAppReleaseAsync();
         int selectedLanguage = 0;
         try
         {
@@ -132,6 +135,7 @@ public partial class MainWindow : Window
         async void OnFirstOpen(object? sender, EventArgs args)
         {
             Opened -= OnFirstOpen;
+            StartReleaseChecks();
             await RestoreConnectionOnOpenAsync();
             if (exiting || !CanCheck) return;
             if (preferences.Due <= DateTimeOffset.UtcNow)
@@ -142,6 +146,8 @@ public partial class MainWindow : Window
         Closed += (_, _) =>
         {
             exiting = true;
+            releaseTimer.Stop();
+            releaseRequest?.Cancel();
             registryRequest?.Cancel();
             matchingRequest?.Cancel();
             CancelActiveRead();
@@ -308,6 +314,7 @@ public partial class MainWindow : Window
         RenderVpn();
         RenderZones();
         RenderResolver();
+        RenderAppRelease();
         RenderUpdates();
         TranslateActiveRouteOrder();
         RenderActiveRoutes();

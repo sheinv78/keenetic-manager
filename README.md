@@ -8,17 +8,17 @@ Keenetic Manager is a Windows and Linux desktop app for managing IPv4 and DNS ro
 
 The app and configuration editor follow the system theme by default. Select the light or dark theme at the bottom of the sidebar or on the editor toolbar. Both windows share this setting and remember it after restart. Select **System theme** to resume automatic switching.
 
-**[Release 0.4.0](https://github.com/sheinv78/keenetic-manager/releases/tag/v0.4.0)**
+**[Release 0.4.1](https://github.com/sheinv78/keenetic-manager/releases/tag/v0.4.1)**
 
-[Windows x64 installer](https://github.com/sheinv78/keenetic-manager/releases/download/v0.4.0/KeeneticManager-0.4.0-win-x64-setup.exe) · [Windows x64 ZIP](https://github.com/sheinv78/keenetic-manager/releases/download/v0.4.0/KeeneticManager-0.4.0-win-x64.zip) · [Debian and Ubuntu x64](https://github.com/sheinv78/keenetic-manager/releases/download/v0.4.0/keenetic-manager_0.4.0_amd64.deb)
+[Windows x64 installer](https://github.com/sheinv78/keenetic-manager/releases/download/v0.4.1/KeeneticManager-0.4.1-win-x64-setup.exe) · [Windows x64 ZIP](https://github.com/sheinv78/keenetic-manager/releases/download/v0.4.1/KeeneticManager-0.4.1-win-x64.zip) · [Debian and Ubuntu x64](https://github.com/sheinv78/keenetic-manager/releases/download/v0.4.1/keenetic-manager_0.4.1_amd64.deb)
 
 All three packages include .NET. Download the matching `.sha256` file from the release page to verify your package.
 
-**Upgrading from 0.3.0.** Quit the app, including the tray icon. On Windows, run the new installer over the existing installation or extract the ZIP into a separate folder. On Debian or Ubuntu, install the new DEB using the command below. You can keep the previous installation in place during the upgrade. The **List updates** page checks the RockBlack catalog. For app updates, visit [GitHub Releases](https://github.com/sheinv78/keenetic-manager/releases).
+**Upgrading from 0.3.0 or 0.4.0.** These versions only check RockBlack lists. Download 0.4.1 above and quit the app, including the tray icon. On Windows, run the installer over the existing installation or extract the ZIP into a separate folder. On Debian or Ubuntu, install the new DEB using the command below. You can keep the previous installation in place during the upgrade. Starting with 0.4.1, the app will offer an update when a new stable release is available.
 
 [Windows setup](#windows-x64-installer) · [ZIP](#windows-x64-zip) · [Linux setup](#linux-x64-deb) · [Run from source](#run-from-source)
 
-[Connect](#connect-to-a-router) · [Work offline](#work-offline) · [Routes](#inspect-and-edit-routes) · [Services](#route-a-service-through-an-interface) · [Updates](#list-updates-and-background-mode) · [DNS](#encrypted-dns) · [DNS routes](#dns-routes) · [Domain zones](#domain-zones) · [VPN](#move-routes-to-another-wireguard-tunnel) · [Optimization](#optimize-routes) · [Recovery](#recover-an-interrupted-plan)
+[Connect](#connect-to-a-router) · [Work offline](#work-offline) · [Routes](#inspect-and-edit-routes) · [Services](#route-a-service-through-an-interface) · [Updates](#updates-and-background-mode) · [DNS](#encrypted-dns) · [DNS routes](#dns-routes) · [Domain zones](#domain-zones) · [VPN](#move-routes-to-another-wireguard-tunnel) · [Optimization](#optimize-routes) · [Recovery](#recover-an-interrupted-plan)
 
 ## Check a service’s routes and choose a VPN
 
@@ -50,9 +50,9 @@ Before your first change, back up the settings using **Configuration → Export 
 
 ## Windows x64 installer
 
-In PowerShell, run `Get-FileHash .\KeeneticManager-0.4.0-win-x64-setup.exe -Algorithm SHA256` and compare the result with the checksum in the `.sha256` file. For the ZIP, substitute the archive name.
+In PowerShell, run `Get-FileHash .\KeeneticManager-0.4.1-win-x64-setup.exe -Algorithm SHA256` and compare the result with the checksum in the `.sha256` file. For the ZIP, substitute the archive name.
 
-Run `KeeneticManager-0.4.0-win-x64-setup.exe`. Setup adds a Start menu shortcut for the current user and offers an optional desktop shortcut. It includes .NET and requires no administrator privileges. Start the app manually after installation. Saved credentials may reconnect automatically.
+Run `KeeneticManager-0.4.1-win-x64-setup.exe`. Setup adds a Start menu shortcut for the current user and offers an optional desktop shortcut. It includes .NET and requires no administrator privileges. Start the app manually after installation. Saved credentials may reconnect automatically.
 
 Close the app before updating. If background mode is enabled, choose **Exit** from the tray menu. Run the new installer. If a portable copy starts at login, enable that option again in the installed app.
 
@@ -68,7 +68,7 @@ To create a local build, use Windows x64, PowerShell 7.2 or newer and the .NET 1
 
 ## Linux x64 DEB
 
-Place the package and its `.sha256` file in the same folder. In that folder, run `sha256sum -c keenetic-manager_0.4.0_amd64.deb.sha256`. If verification succeeds, run `sudo apt install ./keenetic-manager_0.4.0_amd64.deb`. Start **Keenetic Manager** from the application menu or run `keenetic-manager`. The .NET runtime is included. Run `keenetic-manager --check-startup` to check both interface languages without connecting to a router.
+Place the package and its `.sha256` file in the same folder. In that folder, run `sha256sum -c keenetic-manager_0.4.1_amd64.deb.sha256`. If verification succeeds, run `sudo apt install ./keenetic-manager_0.4.1_amd64.deb`. Start **Keenetic Manager** from the application menu or run `keenetic-manager`. The .NET runtime is included. Run `keenetic-manager --check-startup` to check both interface languages without connecting to a router.
 
 To build locally, run `bash packaging/build-linux.sh` from the repository root on Debian or Ubuntu amd64 with a graphical session (including WSLg), .NET 11 SDK, Python 3, dpkg and desktop-file-utils. The script validates the desktop entry, compares the extracted files and checks startup before writing the DEB and SHA-256 file to `bin/releases`.
 
@@ -213,7 +213,7 @@ Replacing a route may briefly interrupt traffic. If a replacement, split or serv
 
 ### Compare service routes
 
-1. Connect to a router or open a configuration file. Go to **List updates → Compare service routes**.
+1. Connect to a router or open a configuration file. Go to **Updates → Compare service routes**.
 2. Select a service with a loaded network list and choose an interface. Choose **Add or update assignment**. Repeat for other services as needed.
 3. Choose **Compare with snapshot** to check coverage against configured routes. Select missing ranges and choose **Add selected ranges to plan**.
 4. If only part of a network remains in the profile, select the binding and choose **Preview replacement prefixes**. Review the remaining subnets and their services. If there are no conflicts, choose **Add split to plan**.
@@ -257,9 +257,11 @@ Table columns are client IP, domain and optional query type, separated by commas
 
 Domains missing from the idle log for that IP appear first. Counts show queries. A match does not establish which app issued a query. Caches or app-specific DNS may hide names. Check the desired domains and choose **Add selected**. Switching clients clears the selection. File import runs locally without router access or DNS lookups. Only selected names enter the form. The log data is cleared after transfer or when leaving Services.
 
-## List updates and background mode
+## Updates and background mode
 
-By default the app checks the RockBlack catalog at startup. Choose **List updates → Check now** to check manually. Fetching the catalog from GitHub works without a router connection. The first valid snapshot becomes the baseline. Identical networks and domains advance the revision silently. Open the in-app notification or the Windows tray menu to review changed services. Brackets show intersecting routes, interfaces and owners from the current snapshot.
+**App updates.** Keenetic Manager checks GitHub for the latest stable release at startup and every six hours while running, including in the Windows system tray. When a new version is available, choose **Get the update on GitHub** at the bottom of the window. On the release page, download the package for your system and install it manually. If a check fails, the app retries in 30 minutes. Choose **Updates → Check for app updates** to check at any time. These checks run independently of the list schedule and work without a router connection.
+
+**Service lists.** By default the app checks the RockBlack catalog at startup. Choose **Updates → Check lists** to check manually. Fetching the catalog from GitHub works without a router connection. The first valid snapshot becomes the baseline. Identical networks and domains advance the revision silently. Open the in-app notification or the Windows tray menu to review changed services. Brackets show intersecting routes, interfaces and owners from the current snapshot.
 
 **Accept entire RockBlack revision locally** replaces the whole catalog after you complete or undo any open plan. Separate ZIP files retain the accepted and pending versions across restarts. Missing lists and incomplete downloads prevent replacement. To update the routes, choose **Via tunnel** or **Direct** again in **Services**. Router changes require separate approval.
 

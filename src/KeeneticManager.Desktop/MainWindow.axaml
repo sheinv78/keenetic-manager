@@ -431,8 +431,16 @@
       </ScrollViewer>
       <ScrollViewer Grid.Row="1" Name="UpdatesPage" IsVisible="False" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Spacing="14" MaxWidth="780" HorizontalAlignment="Stretch">
+          <Border Classes="settingsCard">
+            <StackPanel Spacing="10">
+              <TextBlock Name="AppVersion" FontWeight="SemiBold" FontSize="16"/>
+              <TextBlock Name="AppReleaseStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+              <Button Name="CheckAppRelease"/>
+            </StackPanel>
+          </Border>
           <Border Background="{DynamicResource KmCard}" BorderBrush="{DynamicResource KmDivider}" BorderThickness="1" CornerRadius="10" Padding="20">
             <StackPanel Spacing="10">
+              <TextBlock Name="ListsHeading" FontWeight="SemiBold" FontSize="16"/>
               <TextBlock Name="UpdatesIntro" Foreground="{DynamicResource KmMuted}" TextWrapping="Wrap"/>
               <CheckBox Name="BackgroundMode"><TextBlock Name="BackgroundLabel" TextWrapping="Wrap"/></CheckBox>
               <CheckBox Name="StartAtLogin" IsVisible="False"/>
@@ -1457,6 +1465,13 @@
         <TextBlock Name="JournalNotice" Foreground="{DynamicResource KmWarning}" TextWrapping="Wrap" IsVisible="False" AutomationProperties.LiveSetting="Polite"/>
         <Button Name="JournalOpen" IsVisible="False"/>
         <TextBlock Name="RouteCacheWarning" IsVisible="False" TextWrapping="Wrap" Foreground="{DynamicResource KmWarning}"/>
+        <Border Name="AppReleaseNotice" IsVisible="False" Background="{DynamicResource KmSuccessBadge}" CornerRadius="8" Padding="14,6">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+            <TextBlock Name="AppReleaseMessage" Foreground="{DynamicResource KmSuccess}" VerticalAlignment="Center"
+                       FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+            <HyperlinkButton Name="AppReleaseLink" Grid.Column="1" Foreground="{DynamicResource KmLink}"/>
+          </Grid>
+        </Border>
         <Button Name="UpdateNotice" IsVisible="False" Background="{DynamicResource KmSuccessBadge}" AutomationProperties.LiveSetting="Polite"/>
         <TextBlock Name="Footer" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}"/>
         <ProgressBar Name="ReadProgress" Height="6" IsVisible="False"

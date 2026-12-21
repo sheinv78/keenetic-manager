@@ -45,6 +45,7 @@ public partial class MainWindow
             UpdatesPageButton.Content = T("Updates") + (UpdatesCount > 0 ? $" · {UpdatesCount}" : "");
             UpdateNotice.IsVisible = currentPage != "updates" && UpdatesCount > 0;
             UpdateNotice.Content = string.Format(culture, T("UpdatesFound"), UpdatesCount) + " →";
+            ListsHeading.Text = T("ListUpdates");
             UpdatesIntro.Text = T("UpdatesIntro");
             BackgroundLabel.Text = T("BackgroundLabel");
             StartAtLogin.Content = T("StartAtLogin");

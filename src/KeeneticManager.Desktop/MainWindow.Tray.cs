@@ -7,7 +7,7 @@ namespace KeeneticManager.Desktop;
 public partial class MainWindow
 {
     private TrayIcon? tray;
-    private NativeMenuItem? trayOpen, trayPlan, trayUpdates, trayCheck, trayExit;
+    private NativeMenuItem? trayOpen, trayPlan, trayUpdates, trayCheck, trayRelease, trayExit;
     private bool exiting;
     private bool TrayAvailable => tray != null;
     private const string StartupKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -84,6 +84,7 @@ public partial class MainWindow
         trayPlan = Add(() => RestoreMainWindow("plan"));
         trayUpdates = Add(() => RestoreMainWindow("updates"));
         trayCheck = Add(() => _ = CheckUpdatesAsync());
+        trayRelease = Add(() => RestoreMainWindow("updates"));
         menu.Items.Add(new NativeMenuItemSeparator());
         trayExit = Add(() =>
         {
@@ -94,7 +95,7 @@ public partial class MainWindow
             if (IsVisible && !Observing) exiting = false;
         });
         tray = new TrayIcon { Icon = Icon, Menu = menu, IsVisible = true };
-        tray.Clicked += (_, _) => RestoreMainWindow(UpdatesCount > 0 ? "updates" : null);
+        tray.Clicked += (_, _) => RestoreMainWindow(UpdatesCount > 0 || availableRelease != null ? "updates" : null);
         RenderTray();
     }
 
@@ -119,11 +120,14 @@ public partial class MainWindow
         if (tray == null) return;
         trayOpen!.Header = T("TrayOpen");
         trayPlan!.Header = T("Plan");
-        trayUpdates!.Header = $"{T("Updates")} · {UpdateResult} · {LocalTime(preferences.Last)}";
+        trayUpdates!.Header = $"{T("ListUpdates")} · {UpdateResult} · {LocalTime(preferences.Last)}";
         trayCheck!.Header = T("CheckUpdates");
         trayCheck.IsEnabled = updateRequest == null;
         trayExit!.Header = T("TrayExit");
-        tray.ToolTipText = $"Keenetic Manager\n{UpdateResult}\n{LocalTime(preferences.Last)}";
+        trayRelease!.IsVisible = availableRelease != null;
+        trayRelease.Header = AppReleaseMessage.Text;
+        var release = availableRelease == null ? "" : "\n" + AppReleaseMessage.Text;
+        tray.ToolTipText = $"Keenetic Manager{release}\n{UpdateResult}\n{LocalTime(preferences.Last)}";
     }
 
     private void DisposeTray()
