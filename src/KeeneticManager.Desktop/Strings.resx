@@ -885,7 +885,8 @@
   <data name="DnsListsNoMatches"><value>No matching lists.</value></data>
   <data name="DnsListOffline"><value>The file is read-only. Connect to the router to edit lists and retrieve IP addresses.</value></data>
   <data name="DnsListReading"><value>Reading addresses from the router…</value></data>
-  <data name="DnsListReadFailed"><value>Address data is unavailable. Lists are shown from the saved configuration.</value></data>
+  <data name="DnsListReadFailed"><value>Could not parse the router’s DNS address response. Showing lists from the saved configuration.</value></data>
+  <data name="DnsAddressUnavailable"><value>The router does not support this DNS list address request. Showing the saved configuration.</value></data>
   <data name="DnsListAdvanced"><value>Advanced rules</value></data>
   <data name="DnsListUnknown"><value>Read-only. This list contains unrecognized settings. Check the original configuration.</value></data>
   <data name="DnsListComplexRoute"><value>Read-only. This list has multiple routes, an explicit gateway, an unknown interface or references in other rules.</value></data>
@@ -939,9 +940,14 @@
   <data name="DnsMoveRemove"><value>All entries will become static routes. The empty DNS list and its routing rule will be removed.</value></data>
   <data name="DnsMoveKeep"><value>Only IPv4 addresses and subnets will become static routes. Other entries and the DNS rule will stay in place.</value></data>
   <data name="DnsMoveComments"><value>DNS entries have no individual comments. Check the shared list name.</value></data>
-  <data name="DnsAddressesHint"><value>Addresses from the router. A dash means no data is available.</value></data>
+  <data name="DnsAddressesHint"><value>DNS cache for the default policy.</value></data>
+  <data name="DnsTotal"><value>Total</value></data>
+  <data name="DnsUnnamedDomain"><value>Unspecified domain</value></data>
+  <data name="DnsCollapseAll"><value>Collapse all</value></data>
+  <data name="DnsExpandAll"><value>Expand all</value></data>
+  <data name="DnsCacheEmpty"><value>The DNS cache currently has no addresses for this list.</value></data>
   <data name="DnsExceptionsHint"><value>Names and addresses that the rule skips.</value></data>
-  <data name="DnsNoAddresses"><value>The router supplied no addresses for this list.</value></data>
+  <data name="DnsNoAddresses"><value>The router supplied no per-domain addresses for this list.</value></data>
   <data name="DnsRequired"><value>Add at least one domain, IP address or network.</value></data>
   <data name="DnsOverlap"><value>Line {0} is already included in this list.</value></data>
   <data name="DnsBadLine"><value>Check line {0}. Use a domain without https:// or wildcards, an IP address or a network.</value></data>

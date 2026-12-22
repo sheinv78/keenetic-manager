@@ -885,7 +885,8 @@
   <data name="DnsListsNoMatches"><value>По вашему запросу списков нет.</value></data>
   <data name="DnsListOffline"><value>Файл открыт для просмотра. Для изменений и чтения IP-адресов подключитесь к роутеру.</value></data>
   <data name="DnsListReading"><value>Чтение адресов с роутера…</value></data>
-  <data name="DnsListReadFailed"><value>Роутер не вернул данные об адресах. Показаны списки из сохранённой конфигурации.</value></data>
+  <data name="DnsListReadFailed"><value>Не удалось разобрать ответ роутера с адресами DNS. Показаны списки из сохранённой конфигурации.</value></data>
+  <data name="DnsAddressUnavailable"><value>На роутере недоступен запрос IP-адресов списков DNS. Показана сохранённая конфигурация.</value></data>
   <data name="DnsListAdvanced"><value>Особые правила</value></data>
   <data name="DnsListUnknown"><value>Только просмотр. Список содержит нераспознанные параметры. Проверьте исходную конфигурацию.</value></data>
   <data name="DnsListComplexRoute"><value>Только просмотр. У списка несколько маршрутов, явный шлюз, неизвестный интерфейс или привязка к другим правилам.</value></data>
@@ -939,9 +940,14 @@
   <data name="DnsMoveRemove"><value>Все записи станут статическими маршрутами. Пустой DNS-список и его правило будут удалены.</value></data>
   <data name="DnsMoveKeep"><value>В статические маршруты перейдут только IPv4-адреса и подсети. Остальные записи и правило DNS сохранятся.</value></data>
   <data name="DnsMoveComments"><value>У записей DNS нет отдельных комментариев. Проверьте общее имя списка.</value></data>
-  <data name="DnsAddressesHint"><value>Адреса из DNS роутера. Прочерк означает, что данных нет.</value></data>
+  <data name="DnsAddressesHint"><value>Кэш DNS для политики по умолчанию.</value></data>
+  <data name="DnsTotal"><value>Всего</value></data>
+  <data name="DnsUnnamedDomain"><value>Домен не указан</value></data>
+  <data name="DnsCollapseAll"><value>Свернуть все</value></data>
+  <data name="DnsExpandAll"><value>Развернуть все</value></data>
+  <data name="DnsCacheEmpty"><value>В кэше DNS сейчас нет адресов для этого списка.</value></data>
   <data name="DnsExceptionsHint"><value>Имена и адреса, для которых правило не действует.</value></data>
-  <data name="DnsNoAddresses"><value>Роутер не сообщил адреса для этого списка.</value></data>
+  <data name="DnsNoAddresses"><value>Роутер не передал адреса по доменам для этого списка.</value></data>
   <data name="DnsRequired"><value>Добавьте хотя бы один домен, IP-адрес или сеть.</value></data>
   <data name="DnsOverlap"><value>Строка {0} уже есть среди включённых адресов.</value></data>
   <data name="DnsBadLine"><value>Проверьте строку {0}. Укажите домен без https:// и звёздочек, IP-адрес или сеть.</value></data>

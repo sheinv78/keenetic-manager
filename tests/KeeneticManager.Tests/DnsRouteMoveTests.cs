@@ -402,6 +402,12 @@ public partial class DnsRouteTests
             Layout();
             Assert.Contains("2", Find<Button>("DnsToRoutes").Content?.ToString());
             await DocumentationTests.CaptureAfterLayoutAsync(window, "convert-dns-" + language);
+            Click("DnsShowAddresses");
+            Assert.False(Find<Button>("DnsToRoutes").IsVisible);
+            Click("DnsShowExcludes");
+            Assert.False(Find<Button>("DnsToRoutes").IsVisible);
+            Click("DnsShowIncludes");
+            Assert.True(Find<Button>("DnsToRoutes").IsEffectivelyVisible);
             Find<TextBox>("DnsIncludes").Text += "\nexample.com";
             Assert.False(Find<Button>("DnsToRoutes").IsVisible);
             Click("DnsReset");

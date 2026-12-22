@@ -1318,44 +1318,90 @@
               </Border>
               <Grid Name="DnsListEditor" Grid.Row="1" Grid.Column="1" IsVisible="False">
                 <Border Background="{DynamicResource KmCard}" BorderBrush="{DynamicResource KmDivider}" BorderThickness="1" CornerRadius="9" Padding="14">
-                  <Grid RowDefinitions="*,Auto" RowSpacing="10">
-                    <ScrollViewer Name="DnsEditorScroll" HorizontalScrollBarVisibility="Disabled">
-                      <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto" RowSpacing="8">
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                          <TextBox Name="DnsListName" FontSize="17" FontWeight="SemiBold" CornerRadius="5" VerticalContentAlignment="Center"/>
-                          <Button Name="DnsClose" Grid.Column="1" Background="Transparent" Padding="9" CornerRadius="6">
-                            <PathIcon Width="13" Height="13" Data="M0 1.5 L1.5 0 L7 5.5 L12.5 0 L14 1.5 L8.5 7 L14 12.5 L12.5 14 L7 8.5 L1.5 14 L0 12.5 L5.5 7 Z"/>
-                          </Button>
-                        </Grid>
-                        <Grid Name="DnsDestination" Grid.Row="1" ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                  <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                      <TextBox Name="DnsListName" FontSize="17" FontWeight="SemiBold" CornerRadius="5" VerticalContentAlignment="Center"/>
+                      <Button Name="DnsClose" Grid.Column="1" Padding="10,6" CornerRadius="6" VerticalAlignment="Stretch">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <PathIcon Width="12" Height="12" Data="M0 1.5 L1.5 0 L7 5.5 L12.5 0 L14 1.5 L8.5 7 L14 12.5 L12.5 14 L7 8.5 L1.5 14 L0 12.5 L5.5 7 Z"/>
+                          <TextBlock Name="DnsCloseLabel" VerticalAlignment="Center"/>
+                        </StackPanel>
+                      </Button>
+                    </Grid>
+                    <ScrollViewer Grid.Row="1" Name="DnsEditorScroll" HorizontalScrollBarVisibility="Disabled">
+                      <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="8" MinHeight="280"
+                            Height="{Binding #DnsEditorScroll.Bounds.Height}">
+                        <Grid Name="DnsDestination" ColumnDefinitions="Auto,*" ColumnSpacing="12">
                           <TextBlock Name="DnsListExitLabel" FontWeight="SemiBold" VerticalAlignment="Center"/>
                           <ComboBox Name="DnsListExit" Grid.Column="1" HorizontalAlignment="Stretch" CornerRadius="5"
                                     AutomationProperties.Name="{Binding Text, ElementName=DnsListExitLabel}"/>
                         </Grid>
-                        <WrapPanel Grid.Row="2" Name="DnsListFlags">
+                        <WrapPanel Grid.Row="1" Name="DnsListFlags">
                           <CheckBox Name="DnsListAuto" Margin="0,0,16,0" FontSize="13"/>
                           <CheckBox Name="DnsListReject" FontSize="13"/>
                         </WrapPanel>
-                        <Border Grid.Row="3" Background="{DynamicResource KmPanel}" CornerRadius="7" Padding="3">
+                        <Border Name="DnsEntryTabs" Grid.Row="2" Background="{DynamicResource KmPanel}" CornerRadius="7" Padding="3">
                           <Grid ColumnDefinitions="*,1.15*,*">
                             <Button Name="DnsShowIncludes" Classes="dnsSegment"/>
                             <Button Name="DnsShowExcludes" Classes="dnsSegment" Grid.Column="1"/>
                             <Button Name="DnsShowAddresses" Classes="dnsSegment" Grid.Column="2"/>
                           </Grid>
                         </Border>
-                        <Grid Grid.Row="4" MinHeight="100">
+                        <Grid Grid.Row="3" MinHeight="100">
                           <TextBox Name="DnsIncludes" AcceptsReturn="True" TextWrapping="Wrap" CornerRadius="6" Padding="10,8"
                                    ScrollViewer.VerticalScrollBarVisibility="Auto"/>
                           <TextBox Name="DnsExcludes" AcceptsReturn="True" TextWrapping="Wrap" CornerRadius="6" Padding="10,8"
                                    ScrollViewer.VerticalScrollBarVisibility="Auto" IsVisible="False"/>
-                          <ScrollViewer Name="DnsAddressView" HorizontalScrollBarVisibility="Disabled" IsVisible="False">
-                            <SelectableTextBlock Name="DnsListDetails" TextWrapping="Wrap" Margin="5,2,12,0" LineHeight="22"/>
-                          </ScrollViewer>
+                          <Grid Name="DnsAddressPane" RowDefinitions="Auto,*" RowSpacing="4" IsVisible="False">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6" Margin="5,0,0,0">
+                              <TextBlock Name="DnsAddressTotals" VerticalAlignment="Center" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                              <Button Name="DnsFoldAll" Grid.Column="1" Click="ToggleAllDnsDomains" FontSize="13" Padding="8,3"
+                                      Foreground="{DynamicResource KmLink}" Background="Transparent" BorderThickness="0" CornerRadius="5"/>
+                            </Grid>
+                            <ScrollViewer Name="DnsAddressView" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                              <StackPanel Margin="0,0,12,0">
+                                <SelectableTextBlock Name="DnsListDetails" TextWrapping="Wrap" Margin="5,2,0,4" LineHeight="22"/>
+                                <ItemsControl Name="DnsAddressGroups">
+                                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                  <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                      <StackPanel Margin="0,0,0,5">
+                                        <Button Name="DnsDomainHeader" Click="ToggleDnsDomain" Padding="9,5" CornerRadius="5"
+                                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" BorderThickness="0"
+                                                Background="{DynamicResource KmPanel}" AutomationProperties.Name="{Binding Domain}">
+                                          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                            <PathIcon Width="10" Height="6" IsVisible="{Binding Expanded}" Data="M0 1.5 L1.5 0 L6 4.5 L10.5 0 L12 1.5 L6 7.5 Z"/>
+                                            <PathIcon Width="6" Height="10" Margin="2,0" IsVisible="{Binding !Expanded}" Data="M1.5 0 L0 1.5 L4.5 6 L0 10.5 L1.5 12 L7.5 6 Z"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding Domain}" FontWeight="SemiBold" TextWrapping="Wrap"
+                                                       Foreground="{DynamicResource KmHeading}" VerticalAlignment="Center"/>
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" IsVisible="{Binding !Expanded}" VerticalAlignment="Center">
+                                              <TextBlock Text="{Binding IPv4Title}" IsVisible="{Binding HasIPv4}" FontSize="12" Foreground="{DynamicResource KmSecondary}"/>
+                                              <TextBlock Text="{Binding IPv6Title}" IsVisible="{Binding HasIPv6}" FontSize="12" Foreground="{DynamicResource KmSecondary}"/>
+                                            </StackPanel>
+                                          </Grid>
+                                        </Button>
+                                        <WrapPanel IsVisible="{Binding Expanded}" Margin="9,0,0,6">
+                                          <StackPanel IsVisible="{Binding HasIPv4}" MinWidth="132" Margin="0,4,8,0">
+                                            <TextBlock Text="{Binding IPv4Title}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource KmLink}"/>
+                                            <SelectableTextBlock Name="DnsIPv4" Text="{Binding IPv4}" FontFamily="Cascadia Mono,Consolas,monospace" FontSize="13" LineHeight="20"/>
+                                          </StackPanel>
+                                          <StackPanel IsVisible="{Binding HasIPv6}" Margin="0,4,0,0">
+                                            <TextBlock Text="{Binding IPv6Title}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource KmLink}"/>
+                                            <SelectableTextBlock Name="DnsIPv6" Text="{Binding IPv6}" FontFamily="Cascadia Mono,Consolas,monospace" FontSize="13" LineHeight="20" TextWrapping="Wrap"/>
+                                          </StackPanel>
+                                        </WrapPanel>
+                                      </StackPanel>
+                                    </DataTemplate>
+                                  </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                              </StackPanel>
+                            </ScrollViewer>
+                          </Grid>
                         </Grid>
-                        <TextBlock Name="DnsListHint" Grid.Row="5" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}" FontSize="12"/>
+                        <TextBlock Name="DnsListHint" Grid.Row="4" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}" FontSize="12"/>
                       </Grid>
                     </ScrollViewer>
-                    <StackPanel Grid.Row="1" Spacing="8">
+                    <StackPanel Grid.Row="2" Spacing="8">
                       <TextBlock Name="DnsListIssue" TextWrapping="Wrap" Foreground="{DynamicResource KmWarning}" AutomationProperties.LiveSetting="Polite"/>
                       <Grid Name="DnsListActions" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                         <Button Name="DnsListDelete" Classes="danger" Foreground="{DynamicResource KmError}" Background="Transparent" CornerRadius="6" Padding="4,6"/>

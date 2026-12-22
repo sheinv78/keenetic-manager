@@ -75,7 +75,10 @@ public partial class DnsRouteTests
         var data = DnsListStatus.Read(json.RootElement);
         Assert.Equal(0, data["News"].IPv4);
         Assert.Equal(2, data["News"].IPv6);
-        Assert.Equal("cdn.news.example · 2001:db8::1, 2001:db8::2", Assert.Single(data["News"].Entries));
+        var domain = Assert.Single(data["News"].Entries);
+        Assert.Equal("cdn.news.example", domain.Domain);
+        Assert.Empty(domain.IPv4);
+        Assert.Equal(["2001:db8::1", "2001:db8::2"], domain.IPv6);
         Assert.Null(data["Other"].IPv4);
         Assert.Null(data["Other"].IPv6);
     }
@@ -409,7 +412,8 @@ public partial class DnsRouteTests
             await DocumentationTests.CaptureAfterLayoutAsync(window, "dns-lists-" + language);
             rows.GetVisualDescendants().OfType<Button>().First(b => Equals(b.DataContext, news))
                 .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Assert.Contains("192.0.2.19", Find<SelectableTextBlock>("DnsListDetails").Text);
+            Assert.Equal("192.0.2.19", Assert.Single(Find<ItemsControl>("DnsAddressGroups").Items.Cast<DnsDomainRow>()).IPv4);
+            Assert.False(Find<Button>("DnsToRoutes").IsVisible);
             Assert.Equal("news.example", Find<TextBox>("DnsIncludes").Text);
             Click("DnsListDelete");
             var plan = Find<ListBox>("PlanList");
@@ -531,7 +535,10 @@ public partial class DnsRouteTests
             Assert.False(Find<Button>("DnsListStage").IsEnabled);
             await DocumentationTests.CaptureAfterLayoutAsync(window, "dns-workspace-" + language);
             Click("DnsShowAddresses");
-            Assert.Contains("192.0.2.18", Find<SelectableTextBlock>("DnsListDetails").Text);
+            Layout();
+            Assert.Contains(Find<ItemsControl>("DnsAddressGroups").GetVisualDescendants().OfType<SelectableTextBlock>(),
+                b => b.IsEffectivelyVisible && b.Text == "192.0.2.18");
+            Assert.False(Find<Button>("DnsFoldAll").IsVisible);
             Click("DnsShowExcludes");
             var exclusions = Find<TextBox>("DnsExcludes");
             exclusions.Text = "status.openai.com\nopenai.com";

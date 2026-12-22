@@ -8,13 +8,13 @@ Keenetic Manager is a Windows and Linux desktop app for managing IPv4 and DNS ro
 
 The app and configuration editor follow the system theme by default. Select the light or dark theme at the bottom of the sidebar or on the editor toolbar. Both windows share this setting and remember it after restart. Select **System theme** to resume automatic switching.
 
-**[Release 0.5.0](https://github.com/sheinv78/keenetic-manager/releases/tag/v0.5.0)**
+**[Release 0.5.1](https://github.com/sheinv78/keenetic-manager/releases/tag/v0.5.1)**
 
-[Windows x64 installer](https://github.com/sheinv78/keenetic-manager/releases/download/v0.5.0/KeeneticManager-0.5.0-win-x64-setup.exe) · [Windows x64 ZIP](https://github.com/sheinv78/keenetic-manager/releases/download/v0.5.0/KeeneticManager-0.5.0-win-x64.zip) · [Debian and Ubuntu x64](https://github.com/sheinv78/keenetic-manager/releases/download/v0.5.0/keenetic-manager_0.5.0_amd64.deb)
+[Windows x64 installer](https://github.com/sheinv78/keenetic-manager/releases/download/v0.5.1/KeeneticManager-0.5.1-win-x64-setup.exe) · [Windows x64 ZIP](https://github.com/sheinv78/keenetic-manager/releases/download/v0.5.1/KeeneticManager-0.5.1-win-x64.zip) · [Debian and Ubuntu x64](https://github.com/sheinv78/keenetic-manager/releases/download/v0.5.1/keenetic-manager_0.5.1_amd64.deb)
 
 All three packages include .NET. Download the matching `.sha256` file from the release page to verify your package.
 
-**Upgrading to 0.5.0.** In versions 0.4.1 and 0.4.2, select **Updates → Check for app updates** and open the release page. Versions 0.3.0 and 0.4.0 only check RockBlack lists, so use the download links above. Quit the app, including the tray icon. On Windows, run the installer over the existing installation or extract the ZIP into a separate folder. On Debian or Ubuntu, install the new DEB using the command below. You can keep the previous installation in place during the upgrade.
+**Upgrading to 0.5.1.** In version 0.4.1 or later, select **Updates → Check for app updates** and open the release page. Versions 0.3.0 and 0.4.0 only check RockBlack lists, so use the download links above. Quit the app, including the tray icon. On Windows, run the installer over the existing installation or extract the ZIP into a separate folder. On Debian or Ubuntu, install the new DEB using the command below. You can keep the previous installation in place during the upgrade.
 
 [Windows setup](#windows-x64-installer) · [ZIP](#windows-x64-zip) · [Linux setup](#linux-x64-deb) · [Run from source](#run-from-source)
 
@@ -22,7 +22,7 @@ All three packages include .NET. Download the matching `.sha256` file from the r
 
 ## Check a service’s routes and choose a VPN
 
-The screenshots show Keenetic Manager 0.5.0 with a simulated router and a sample catalog. In version 0.3.0, the **IPv4 rules** tab was called **Configured**.
+The screenshots show Keenetic Manager 0.5.1 with a simulated router and a sample catalog. In version 0.3.0, the **IPv4 rules** tab was called **Configured**.
 
 Open **Router**, enter the address, username and password, then click **Connect** or press Enter in the password field.
 
@@ -50,9 +50,9 @@ Before your first change, back up the settings using **Configuration → Export 
 
 ## Windows x64 installer
 
-In PowerShell, run `Get-FileHash .\KeeneticManager-0.5.0-win-x64-setup.exe -Algorithm SHA256` and compare the result with the checksum in the `.sha256` file. For the ZIP, substitute the archive name.
+In PowerShell, run `Get-FileHash .\KeeneticManager-0.5.1-win-x64-setup.exe -Algorithm SHA256` and compare the result with the checksum in the `.sha256` file. For the ZIP, substitute the archive name.
 
-Run `KeeneticManager-0.5.0-win-x64-setup.exe`. Setup adds a Start menu shortcut for the current user and offers an optional desktop shortcut. It includes .NET and requires no administrator privileges. Start the app manually after installation. Saved credentials may reconnect automatically.
+Run `KeeneticManager-0.5.1-win-x64-setup.exe`. Setup adds a Start menu shortcut for the current user and offers an optional desktop shortcut. It includes .NET and requires no administrator privileges. Start the app manually after installation. Saved credentials may reconnect automatically.
 
 Close the app before updating. If background mode is enabled, choose **Exit** from the tray menu. Run the new installer. If a portable copy starts at login, enable that option again in the installed app.
 
@@ -68,7 +68,7 @@ To create a local build, use Windows x64, PowerShell 7.2 or newer and the .NET 1
 
 ## Linux x64 DEB
 
-Place the package and its `.sha256` file in the same folder. In that folder, run `sha256sum -c keenetic-manager_0.5.0_amd64.deb.sha256`. If verification succeeds, run `sudo apt install ./keenetic-manager_0.5.0_amd64.deb`. Start **Keenetic Manager** from the application menu or run `keenetic-manager`. The .NET runtime is included. Run `keenetic-manager --check-startup` to check both interface languages without connecting to a router.
+Place the package and its `.sha256` file in the same folder. In that folder, run `sha256sum -c keenetic-manager_0.5.1_amd64.deb.sha256`. If verification succeeds, run `sudo apt install ./keenetic-manager_0.5.1_amd64.deb`. Start **Keenetic Manager** from the application menu or run `keenetic-manager`. The .NET runtime is included. Run `keenetic-manager --check-startup` to check both interface languages without connecting to a router.
 
 To build locally, run `bash packaging/build-linux.sh` from the repository root on Debian or Ubuntu amd64 with a graphical session (including WSLg), .NET 11 SDK, Python 3, dpkg and desktop-file-utils. The script validates the desktop entry, compares the extracted files and checks startup before writing the DEB and SHA-256 file to `bin/releases`.
 
@@ -329,14 +329,18 @@ To switch interfaces, click the current connection and choose another one. The a
 2. Enter a list name and one entry per line. Subdomains are included automatically. IP addresses and CIDR networks are also accepted. Use the **Exclusions** tab to specify exceptions. Select a VPN or ISP interface. With automatic addition enabled, choose **Exclusive route** to block fallback when the interface is unavailable.
 3. Choose **Add to plan**, or **Delete list** to remove the entire list and its route. Review the commands and confirm the plan. Switching interfaces briefly removes the old rule before installing the new one.
 
-The lists come from the saved configuration. **Refresh IPs** reads address data from the router. Zero is a reported count and a dash means unavailable. The **DNS cache** tab shows results per domain. Files support read-only inspection of configured lists.
+The lists come from the saved configuration. **Refresh IPs** reads address data from the router. If the router reports a separate cache for each connection policy, the app shows the default policy’s data. Zero is a reported count and a dash means the count is unavailable. Files support read-only inspection of configured lists.
+
+The **DNS cache** tab groups addresses by domain and separates IPv4 from IPv6. To find a domain in a long list, click **Collapse all**, then click the domain name to show its addresses. Several domains can share an IP address. **Total** shows the router’s counts for the whole list.
+
+Choose **Close** or press **Esc** to hide the editor. When the table is visible beside it, you can also click the selected list name again. The app asks before discarding unsaved edits.
 
 Each plan in the editor changes one list. To switch all lists assigned to a VPN, choose **VPN connections → Transfer routes…**. Lists with multiple routes, an explicit gateway, other policy references or unknown settings are read-only. The app verifies the configuration after each command and after saving. Tested on a simulator. Check the [actual traffic path](https://support.keenetic.com/skipper/kn-1910/en/51150-dns-based-routes.html) from a client using the default policy and the router’s DNS.
 
 ### Move between IPv4 and DNS routes
 
 - **Move to DNS.** On the **IPv4 rules** tab, click **Move to DNS** on a group or open **All routes → Select routes** and mark individual rows. Use the suggested name, enter a new one or choose a list with the same interface and flags. Click **Add to plan**. Individual DNS entries cannot store separate route comments.
-- **Move to IPv4.** Open a list on the **DNS routes** tab and click **Move to IPv4**. The number on the button counts configured IPv4 addresses and networks. The app uses the list name as a comment when valid. Domains, IPv6 entries and their exclusions stay in the list. If all entries move, the plan removes the empty list and its rule. DNS cache addresses never become static routes.
+- **Move to IPv4.** Open a list under **DNS routes** and select **Entries**. **Move to IPv4** appears when the list contains configured IPv4 addresses or networks. The number on the button shows how many. The list needs an assigned route before you can move them. The app uses the list name as a comment when valid. Domains, IPv6 entries and their exclusions stay in the list. If all entries move, the plan removes the empty list and its rule. DNS cache addresses never become static routes.
 
 Routes must use one interface and the same `auto` and `reject` settings. Default routes, metrics, explicit gateways, managed service assignments, duplicates and overlapping IP exclusions block the move. Review the plan before applying it. The app adds and verifies the destination rules before removing the originals. Traffic paths may change for clients with custom policies.
 

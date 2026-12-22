@@ -82,7 +82,7 @@ public partial class MainWindow
         DnsReset.Click += (_, _) => EditDnsList(editingList);
         DnsShowIncludes.Click += (_, _) => ShowDnsEntries(DnsIncludes);
         DnsShowExcludes.Click += (_, _) => ShowDnsEntries(DnsExcludes);
-        DnsShowAddresses.Click += (_, _) => ShowDnsEntries(DnsAddressView);
+        DnsShowAddresses.Click += (_, _) => ShowDnsEntries(DnsAddressPane);
         DnsListExit.SelectionChanged += (_, _) => DnsFieldsChanged();
         DnsListAuto.IsCheckedChanged += (_, _) => DnsFieldsChanged();
         DnsListReject.IsCheckedChanged += (_, _) => DnsFieldsChanged();
@@ -166,6 +166,7 @@ public partial class MainWindow
         ToolTip.SetTip(DnsListSearch, T("DnsListSearch") + "  (Ctrl+F)");
         DnsRefreshLabel.Text = T("DnsListRefresh");
         ToolTip.SetTip(DnsListRefresh, T("DnsListRefresh"));
+        DnsCloseLabel.Text = T("CloseComment");
         ToolTip.SetTip(DnsClose, T("CloseComment") + "  (Esc)");
         DnsListStage.Content = T("StageAddition");
         DnsListDelete.Content = T("DnsListDelete");
@@ -217,7 +218,16 @@ public partial class MainWindow
         catch (RouterException ex)
         {
             if (dnsListRead == read && session == client)
-                dnsListError = ex.Kind == RouterError.AuthenticationFailed ? "ActiveLoginRequired" : "DnsListReadFailed";
+                dnsListError = ex.Kind switch
+                {
+                    RouterError.AuthenticationFailed => "ActiveLoginRequired",
+                    RouterError.AccessDenied => "DnsAccessDenied",
+                    RouterError.Timeout => "TimeoutError",
+                    RouterError.Unreachable => "NetworkError",
+                    RouterError.CertificateError => "CertificateError",
+                    RouterError.UnsupportedProtocol => "DnsAddressUnavailable",
+                    _ => "DnsListReadFailed"
+                };
         }
         finally
         {
@@ -366,7 +376,9 @@ public partial class MainWindow
 
     private void OpenDnsList(object? sender, RoutedEventArgs args)
     {
-        if (sender is Button { DataContext: DnsListRow row }) RequestDnsEdit(row.Id);
+        if (sender is not Button { DataContext: DnsListRow row }) return;
+        if (DnsListEditor.IsVisible && editingList?.Id == row.Id) RequestDnsClose();
+        else RequestDnsEdit(row.Id);
     }
 
     private void RequestDnsEdit(string? id, string? domain = null)
@@ -378,7 +390,11 @@ public partial class MainWindow
         LeaveDnsList(() => EditDnsList(list, domain));
     }
 
-    private void RequestDnsClose() => LeaveDnsList(CloseDnsEditor);
+    private void RequestDnsClose() => LeaveDnsList(() =>
+    {
+        CloseDnsEditor();
+        DnsListSearch.Focus();
+    });
 
     private void LeaveDnsList(Action change)
     {
@@ -411,6 +427,7 @@ public partial class MainWindow
         ArrangeDnsRoutes();
         ShowDnsEntries(DnsIncludes);
         RenderDnsRows();
+        DnsAddressView.ScrollToHome();
         DnsEditorScroll.ScrollToHome();
         RenderBackButton();
         if (domain != null) DnsListExit.Focus();
@@ -425,6 +442,9 @@ public partial class MainWindow
         dnsListIssue = null;
         DnsListEditor.IsVisible = false;
         DnsListName.Text = DnsIncludes.Text = DnsExcludes.Text = DnsListDetails.Text = "";
+        DnsAddressGroups.ItemsSource = null;
+        DnsAddressTotals.Text = "";
+        displayedDns = default;
         DnsListExit.ItemsSource = null;
         ArrangeDnsRoutes();
         RenderDnsRows();
@@ -450,10 +470,18 @@ public partial class MainWindow
     {
         DnsIncludes.IsVisible = selected == DnsIncludes;
         DnsExcludes.IsVisible = selected == DnsExcludes;
-        DnsAddressView.IsVisible = selected == DnsAddressView;
+        DnsAddressPane.IsVisible = selected == DnsAddressPane;
+        // Пересчитываем высоту после обновления скрытой вкладки. В низком окне
+        // прокручиваем до переключателя вкладок, оставляя его доступным.
+        if (DnsAddressPane.IsVisible)
+        {
+            DnsAddressView.Presenter?.InvalidateMeasure();
+            DnsEditorScroll.Offset = new(0, DnsEntryTabs.Bounds.Y);
+        }
+        else DnsEditorScroll.ScrollToHome();
         DnsShowIncludes.Classes.Set("active", DnsIncludes.IsVisible);
         DnsShowExcludes.Classes.Set("active", DnsExcludes.IsVisible);
-        DnsShowAddresses.Classes.Set("active", DnsAddressView.IsVisible);
+        DnsShowAddresses.Classes.Set("active", DnsAddressPane.IsVisible);
         RenderDnsActions();
     }
 
@@ -466,22 +494,21 @@ public partial class MainWindow
         var readOnly = DnsReadOnly(editingList);
         bool dirty = fields != originalDnsFields;
         bool discard = afterDnsDiscard != null;
-        DnsListActions.IsVisible = readOnly == null && !discard;
+        DnsListActions.IsVisible = readOnly == null && !discard && (!DnsAddressPane.IsVisible || dirty);
         DnsListDelete.IsVisible = editingList != null && !dirty;
         DnsListStage.IsVisible = !DnsListDelete.IsVisible;
-        DnsToRoutes.IsVisible = DnsListDelete.IsVisible;
-        var count = editingList?.Includes.Count(DnsRouteMove.IsIPv4) ?? 0;
+        var count = DnsIncludes.IsVisible && !dirty ? editingList?.Includes.Count(DnsRouteMove.IsIPv4) ?? 0 : 0;
+        DnsToRoutes.IsVisible = count > 0;
         DnsToRoutes.Content = T("DnsToRoutes") + (count == 0 ? "" : $" · {count}");
         DnsToRoutes.IsEnabled = count > 0 && editingList?.Route != null;
-        ToolTip.SetTip(DnsToRoutes, T(count == 0 ? "DnsMoveNoIPv4" :
-            editingList?.Route == null ? "DnsMoveNoExit" : "DnsMoveIPv4Hint"));
+        ToolTip.SetTip(DnsToRoutes, T(editingList?.Route == null ? "DnsMoveNoExit" : "DnsMoveIPv4Hint"));
         DnsReset.IsVisible = dirty;
         DnsListStage.IsEnabled = dirty && readOnly == null && !discard;
         DnsDiscardActions.IsVisible = discard;
         DnsListIssue.Text = discard ? T("DnsDiscardQuestion") : readOnly != null ? T(readOnly) : dnsListIssue ?? "";
         DnsListIssue.IsVisible = DnsListIssue.Text.Length > 0;
         DnsListHint.IsVisible = !DnsListIssue.IsVisible;
-        DnsListHint.Text = T(DnsAddressView.IsVisible ? "DnsAddressesHint" :
+        DnsListHint.Text = T(DnsAddressPane.IsVisible ? "DnsAddressesHint" :
             DnsExcludes.IsVisible ? "DnsExceptionsHint" : "DnsListHint");
 
         static int Count(string text) => text.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Length;
@@ -498,13 +525,7 @@ public partial class MainWindow
         DnsDestination.IsVisible = editingList?.Unsupported != "DnsListComplexRoute";
         DnsListExit.IsEnabled = DnsListFlags.IsEnabled = editable;
         RenderDnsActions();
-        if (editingList == null) return;
-        var status = dnsListCounters?.GetValueOrDefault(editingList.Id);
-        DnsListDetails.Text = $"IPv4  {status?.IPv4?.ToString(culture) ?? "—"}   ·   IPv6  {status?.IPv6?.ToString(culture) ?? "—"}";
-        if (editingList.Unsupported == "DnsListComplexRoute" && editingList.RouteOptions.Count > 0)
-            DnsListDetails.Text += "\n" + string.Join('\n', editingList.RouteOptions);
-        if (status?.Entries.Count > 0) DnsListDetails.Text += "\n\n" + string.Join('\n', status.Entries);
-        else DnsListDetails.Text += "\n" + T(dnsListRead != null ? "DnsListReading" : dnsListError ?? "DnsNoAddresses");
+        if (editingList != null) RenderDnsAddresses(editingList, dnsListCounters?.GetValueOrDefault(editingList.Id));
     }
 
     private void StageDnsList(bool delete)

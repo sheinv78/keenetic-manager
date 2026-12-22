@@ -5,14 +5,40 @@ using System.Text.Json;
 
 namespace KeeneticManager.Core.Router;
 
-internal sealed record DnsListStatus(int? IPv4, int? IPv6, IReadOnlyList<string> Entries)
+internal sealed record DnsAddressEntry(string Domain, IReadOnlyList<string> IPv4, IReadOnlyList<string> IPv6);
+
+internal sealed record DnsListStatus(int? IPv4, int? IPv6, IReadOnlyList<DnsAddressEntry> Entries)
 {
+    // У глобального списка могут быть одноимённые группы с другим кэшем в политиках клиентов.
+    // Без выбора политики показываем только данные политики по умолчанию.
+    private static JsonElement ReadGroups(JsonElement root)
+    {
+        if (root.ValueKind == JsonValueKind.Array) return root;
+        if (root.ValueKind != JsonValueKind.Object) throw new JsonException();
+        if (root.TryGetProperty("group", out var direct)) return direct;
+        if (!root.TryGetProperty("policy", out var policies) || policies.ValueKind != JsonValueKind.Array)
+            throw new JsonException();
+
+        JsonElement groups = default;
+        foreach (var policy in policies.EnumerateArray())
+        {
+            if (policy.ValueKind != JsonValueKind.Object || !policy.TryGetProperty("policy-name", out var name) ||
+                name.ValueKind != JsonValueKind.String) throw new JsonException();
+            var id = RouterText.ReadString(name);
+            if (!id.Equals("default", StringComparison.OrdinalIgnoreCase) &&
+                !id.Equals("system", StringComparison.OrdinalIgnoreCase)) continue;
+            if (groups.ValueKind != JsonValueKind.Undefined || !policy.TryGetProperty("group", out groups))
+                throw new JsonException();
+        }
+        return groups;
+    }
+
     internal static Dictionary<string, DnsListStatus> Read(JsonElement root)
     {
-        if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("group", out var groups)) root = groups;
-        if (root.ValueKind != JsonValueKind.Array) throw new JsonException();
+        var groups = ReadGroups(root);
+        if (groups.ValueKind != JsonValueKind.Array) throw new JsonException();
         var result = new Dictionary<string, DnsListStatus>(StringComparer.Ordinal);
-        foreach (var group in root.EnumerateArray())
+        foreach (var group in groups.EnumerateArray())
         {
             if (group.ValueKind != JsonValueKind.Object || !group.TryGetProperty("group-name", out var key) ||
                 key.ValueKind != JsonValueKind.String) throw new JsonException();
@@ -22,34 +48,45 @@ internal sealed record DnsListStatus(int? IPv4, int? IPv6, IReadOnlyList<string>
                     return null;
                 return value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int n) && n >= 0 ? n : null;
             }
-            var entries = new List<string>();
-            if (group.TryGetProperty("entry", out var items) && items.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var entry in items.EnumerateArray())
-                {
-                    if (entry.ValueKind != JsonValueKind.Object) continue;
-                    var fqdn = entry.TryGetProperty("fqdn", out var name) && name.ValueKind == JsonValueKind.String ?
-                        RouterText.ReadString(name) : "";
-                    var addresses = new List<string>();
-                    foreach (var family in new[] { "ipv4", "ipv6" })
-                    {
-                        if (!entry.TryGetProperty(family, out var values) || values.ValueKind != JsonValueKind.Array) continue;
-                        foreach (var value in values.EnumerateArray())
-                        {
-                            var field = value.ValueKind == JsonValueKind.Object && value.TryGetProperty("address", out var address)
-                                ? address : value;
-                            if (field.ValueKind == JsonValueKind.String && IPAddress.TryParse(RouterText.ReadString(field), out var ip) &&
-                                ip.AddressFamily == (family == "ipv4" ? AddressFamily.InterNetwork : AddressFamily.InterNetworkV6))
-                                addresses.Add(ip.ToString());
-                        }
-                    }
-                    if (addresses.Count > 0) entries.Add((fqdn.Length == 0 ? "" : fqdn + " · ") + string.Join(", ", addresses));
-                }
-            }
-            if (!result.TryAdd(RouterText.ReadString(key), new(Count("ipv4-addresses"), Count("ipv6-addresses"), entries)))
+            if (!result.TryAdd(RouterText.ReadString(key), new(Count("ipv4-addresses"), Count("ipv6-addresses"), ReadEntries(group))))
                 throw new JsonException();
         }
         return result;
+    }
+
+    private static IReadOnlyList<DnsAddressEntry> ReadEntries(JsonElement group)
+    {
+        if (!group.TryGetProperty("entry", out var items) || items.ValueKind != JsonValueKind.Array) return [];
+        // Одно имя может встречаться в нескольких записях. Общий IP разных доменов
+        // сохраняем под каждым из них. Счётчики всего списка берём отдельно у роутера.
+        var domains = new Dictionary<string, (List<string> V4, List<string> V6)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in items.EnumerateArray())
+        {
+            if (entry.ValueKind != JsonValueKind.Object) continue;
+            var domain = entry.TryGetProperty("fqdn", out var name) && name.ValueKind == JsonValueKind.String
+                ? RouterText.ReadString(name).TrimEnd('.') : "";
+            if (!domains.TryGetValue(domain, out var addresses))
+                domains[domain] = addresses = ([], []);
+            ReadFamily("ipv4", AddressFamily.InterNetwork, addresses.V4);
+            ReadFamily("ipv6", AddressFamily.InterNetworkV6, addresses.V6);
+
+            void ReadFamily(string property, AddressFamily family, List<string> output)
+            {
+                if (!entry.TryGetProperty(property, out var values) || values.ValueKind != JsonValueKind.Array) return;
+                foreach (var value in values.EnumerateArray())
+                {
+                    var field = value.ValueKind == JsonValueKind.Object && value.TryGetProperty("address", out var address)
+                        ? address : value;
+                    if (field.ValueKind == JsonValueKind.String && IPAddress.TryParse(RouterText.ReadString(field), out var ip) &&
+                        ip.AddressFamily == family)
+                        output.Add(ip.ToString());
+                }
+            }
+        }
+        return domains.Where(d => d.Value.V4.Count > 0 || d.Value.V6.Count > 0)
+            .OrderBy(d => d.Key.Length == 0).ThenBy(d => d.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(d => new DnsAddressEntry(d.Key, d.Value.V4.Distinct().ToArray(), d.Value.V6.Distinct().ToArray()))
+            .ToArray();
     }
 }
 
@@ -68,7 +105,7 @@ public sealed partial class RouterClient
         }
         catch (JsonException)
         {
-            throw new RouterException(RouterError.UnsupportedProtocol, "Unknown FQDN group status.");
+            throw new RouterException(RouterError.InvalidResponse, "Unknown FQDN group status.");
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException ||
             ex is OperationCanceledException && !token.IsCancellationRequested)
