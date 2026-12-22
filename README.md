@@ -8,13 +8,13 @@ Keenetic Manager is a Windows and Linux desktop app for managing IPv4 and DNS ro
 
 The app and configuration editor follow the system theme by default. Select the light or dark theme at the bottom of the sidebar or on the editor toolbar. Both windows share this setting and remember it after restart. Select **System theme** to resume automatic switching.
 
-**[Release 0.4.2](https://github.com/sheinv78/keenetic-manager/releases/tag/v0.4.2)**
+**[Release 0.5.0](https://github.com/sheinv78/keenetic-manager/releases/tag/v0.5.0)**
 
-[Windows x64 installer](https://github.com/sheinv78/keenetic-manager/releases/download/v0.4.2/KeeneticManager-0.4.2-win-x64-setup.exe) · [Windows x64 ZIP](https://github.com/sheinv78/keenetic-manager/releases/download/v0.4.2/KeeneticManager-0.4.2-win-x64.zip) · [Debian and Ubuntu x64](https://github.com/sheinv78/keenetic-manager/releases/download/v0.4.2/keenetic-manager_0.4.2_amd64.deb)
+[Windows x64 installer](https://github.com/sheinv78/keenetic-manager/releases/download/v0.5.0/KeeneticManager-0.5.0-win-x64-setup.exe) · [Windows x64 ZIP](https://github.com/sheinv78/keenetic-manager/releases/download/v0.5.0/KeeneticManager-0.5.0-win-x64.zip) · [Debian and Ubuntu x64](https://github.com/sheinv78/keenetic-manager/releases/download/v0.5.0/keenetic-manager_0.5.0_amd64.deb)
 
 All three packages include .NET. Download the matching `.sha256` file from the release page to verify your package.
 
-**Upgrading to 0.4.2.** In version 0.4.1, select **Updates → Check for app updates** and open the release page. Versions 0.3.0 and 0.4.0 only check RockBlack lists, so use the download links above. Quit the app, including the tray icon. On Windows, run the installer over the existing installation or extract the ZIP into a separate folder. On Debian or Ubuntu, install the new DEB using the command below. You can keep the previous installation in place during the upgrade.
+**Upgrading to 0.5.0.** In versions 0.4.1 and 0.4.2, select **Updates → Check for app updates** and open the release page. Versions 0.3.0 and 0.4.0 only check RockBlack lists, so use the download links above. Quit the app, including the tray icon. On Windows, run the installer over the existing installation or extract the ZIP into a separate folder. On Debian or Ubuntu, install the new DEB using the command below. You can keep the previous installation in place during the upgrade.
 
 [Windows setup](#windows-x64-installer) · [ZIP](#windows-x64-zip) · [Linux setup](#linux-x64-deb) · [Run from source](#run-from-source)
 
@@ -22,7 +22,7 @@ All three packages include .NET. Download the matching `.sha256` file from the r
 
 ## Check a service’s routes and choose a VPN
 
-The screenshots show Keenetic Manager 0.4.0 with a simulated router and a sample catalog. In version 0.3.0, the **IPv4 rules** tab was called **Configured**.
+The screenshots show Keenetic Manager 0.5.0 with a simulated router and a sample catalog. In version 0.3.0, the **IPv4 rules** tab was called **Configured**.
 
 Open **Router**, enter the address, username and password, then click **Connect** or press Enter in the password field.
 
@@ -50,9 +50,9 @@ Before your first change, back up the settings using **Configuration → Export 
 
 ## Windows x64 installer
 
-In PowerShell, run `Get-FileHash .\KeeneticManager-0.4.2-win-x64-setup.exe -Algorithm SHA256` and compare the result with the checksum in the `.sha256` file. For the ZIP, substitute the archive name.
+In PowerShell, run `Get-FileHash .\KeeneticManager-0.5.0-win-x64-setup.exe -Algorithm SHA256` and compare the result with the checksum in the `.sha256` file. For the ZIP, substitute the archive name.
 
-Run `KeeneticManager-0.4.2-win-x64-setup.exe`. Setup adds a Start menu shortcut for the current user and offers an optional desktop shortcut. It includes .NET and requires no administrator privileges. Start the app manually after installation. Saved credentials may reconnect automatically.
+Run `KeeneticManager-0.5.0-win-x64-setup.exe`. Setup adds a Start menu shortcut for the current user and offers an optional desktop shortcut. It includes .NET and requires no administrator privileges. Start the app manually after installation. Saved credentials may reconnect automatically.
 
 Close the app before updating. If background mode is enabled, choose **Exit** from the tray menu. Run the new installer. If a portable copy starts at login, enable that option again in the installed app.
 
@@ -68,7 +68,7 @@ To create a local build, use Windows x64, PowerShell 7.2 or newer and the .NET 1
 
 ## Linux x64 DEB
 
-Place the package and its `.sha256` file in the same folder. In that folder, run `sha256sum -c keenetic-manager_0.4.2_amd64.deb.sha256`. If verification succeeds, run `sudo apt install ./keenetic-manager_0.4.2_amd64.deb`. Start **Keenetic Manager** from the application menu or run `keenetic-manager`. The .NET runtime is included. Run `keenetic-manager --check-startup` to check both interface languages without connecting to a router.
+Place the package and its `.sha256` file in the same folder. In that folder, run `sha256sum -c keenetic-manager_0.5.0_amd64.deb.sha256`. If verification succeeds, run `sudo apt install ./keenetic-manager_0.5.0_amd64.deb`. Start **Keenetic Manager** from the application menu or run `keenetic-manager`. The .NET runtime is included. Run `keenetic-manager --check-startup` to check both interface languages without connecting to a router.
 
 To build locally, run `bash packaging/build-linux.sh` from the repository root on Debian or Ubuntu amd64 with a graphical session (including WSLg), .NET 11 SDK, Python 3, dpkg and desktop-file-utils. The script validates the desktop entry, compares the extracted files and checks startup before writing the DEB and SHA-256 file to `bin/releases`.
 
@@ -331,7 +331,7 @@ To switch interfaces, click the current connection and choose another one. The a
 
 The lists come from the saved configuration. **Refresh IPs** reads address data from the router. Zero is a reported count and a dash means unavailable. The **DNS cache** tab shows results per domain. Files support read-only inspection of configured lists.
 
-Each plan changes one list. Lists with multiple routes, an explicit gateway, other policy references or unknown settings are read-only. The app verifies the configuration after each command and after saving. Tested on a simulator. Check the [actual traffic path](https://support.keenetic.com/skipper/kn-1910/en/51150-dns-based-routes.html) from a client using the default policy and the router’s DNS.
+Each plan in the editor changes one list. To switch all lists assigned to a VPN, choose **VPN connections → Transfer routes…**. Lists with multiple routes, an explicit gateway, other policy references or unknown settings are read-only. The app verifies the configuration after each command and after saving. Tested on a simulator. Check the [actual traffic path](https://support.keenetic.com/skipper/kn-1910/en/51150-dns-based-routes.html) from a client using the default policy and the router’s DNS.
 
 ### Move between IPv4 and DNS routes
 
@@ -413,7 +413,7 @@ The second step shows the direction, route count and command pair for each netwo
 
 After the IPv4 routes, the app switches one DNS list at a time. It checks connectivity to the destination, removes the old binding and adds the new one. It verifies both configurations after each command. The rule may briefly stop taking effect between the two commands. Domains, addresses, exclusions and the `auto` and `reject` options stay intact. The app rechecks connectivity and paths before saving once, then verifies both the configuration and active paths after saving. No reboot is requested.
 
-If the router applies only part of a batch or the response is lost before saving, the app reads the configuration again and attempts to undo only the confirmed changes. Recovery is not guaranteed after concurrent edits, lost connectivity or a missing save response. After an interruption, reconnect and review the proposed rollback. Clear **Restore in batches** to restore one command at a time. Wait for verification to finish even if the app offers to close afterwards. Batch transfers and recovery have been tested on a simulator. Traffic may be interrupted briefly.
+If the router applies only part of a batch or the response is lost before saving, the app reads the configuration again and attempts to undo only the confirmed changes. Recovery is not guaranteed after concurrent edits, lost connectivity or a missing save response. After an interruption, reconnect and review the proposed rollback. Clear **Restore in batches** to restore one command at a time. Wait for verification to finish even if the app offers to close afterwards. Moving IPv4 routes in batches and then switching the remaining DNS lists was tested on a router. Recovery after an interrupted transfer was tested on a simulator. Traffic may be interrupted briefly.
 
 When connecting by hostname, check the path to the server's IP separately. The old tunnel remains available if you need to move the routes back. [Keenetic CLI reference for interface-bound ping](https://storage.googleapis.com/docs.help.keenetic.com/cli/4.1/en/cli_manual_kn-2410.pdf#page=663) · [WireGuard configuration example](https://support.keenetic.com/explorer-4g/kn-4910/en/43358-connecting-three-local-networks-via-wireguard-vpn.html)
 
@@ -459,7 +459,7 @@ Open **Routes → Optimize → Detailed checks** to label routes that have no co
 
 ## Roadmap and prototype
 
-The [roadmap](ROADMAP.md) lists available features, field tests and next steps. Route splitting and rollback after a lost response were tested on a Keenetic router. Tests for VPN failure and recovery after restarting the app used a simulator.
+The [roadmap](ROADMAP.md) lists available features, field tests and next steps. Route splitting and rollback after a lost response were tested on a Keenetic router. A two-stage transfer of IPv4 routes followed by the remaining DNS routes was also tested on hardware. Tests for VPN failure and recovery after restarting the app used a simulator.
 
 Open the [interactive prototype](design/workspace.html) locally in a browser to try the workflows with sample data. Enable Google and inspect the merged networks in the plan, explore sample DNS requests or try importing a configuration. The prototype runs without a router. Its screens and commands may differ from the desktop app.
 
