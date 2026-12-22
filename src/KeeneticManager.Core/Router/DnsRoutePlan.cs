@@ -100,13 +100,12 @@ internal sealed class DnsRoutePlan
     private IEnumerable<Step> DnsChanges()
     {
         var group = $"object-group fqdn {Id}";
-        var route = $"dns-proxy route object-group {Id}";
         var current = Before ?? new DnsRouteList(Id);
         // При смене выхода снимаем старый маршрут непосредственно перед добавлением нового.
         if (current.Route is { } previous && After?.Route == null)
         {
             current = current with { Route = null };
-            yield return new($"no {route} {previous.Interface}", current);
+            yield return new(previous.Command(Id, false), current);
         }
         if (After == null)
         {
@@ -149,9 +148,9 @@ internal sealed class DnsRoutePlan
         if (current.Route is { } old && old.Interface != After.Route?.Interface)
         {
             current = current with { Route = null };
-            yield return new($"no {route} {old.Interface}", current);
+            yield return new(old.Command(Id, false), current);
         }
-        if (current.Route != After.Route) yield return new($"{route} {After.Route}", After);
+        if (current.Route != After.Route) yield return new(After.Route!.Command(Id, true), After);
         else if (Before == null && current.Description == null && current.Includes.Count == 0 && current.Excludes.Count == 0)
             yield return new(group, After);
     }

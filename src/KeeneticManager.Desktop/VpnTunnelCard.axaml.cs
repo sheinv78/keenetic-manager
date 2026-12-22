@@ -19,6 +19,7 @@ public partial class VpnTunnelCard : UserControl
 
     internal WireGuardTunnel Tunnel => (WireGuardTunnel)DataContext!;
     internal int RouteCount { get; init; }
+    internal int DnsRouteCount { get; init; }
 
     public VpnTunnelCard()
     {
@@ -49,7 +50,9 @@ public partial class VpnTunnelCard : UserControl
         Internet.Text = text(tunnel.InternetAccess ? "VpnInternetOn" : "VpnInternetOff");
         Dns.IsVisible = tunnel.IgnoresDns;
         Dns.Text = text("VpnDnsOff");
-        Routes.Text = string.Format(culture, text("VpnRouteCount"), RouteCount);
+        Routes.Text = DnsRouteCount > 0
+            ? string.Format(culture, text("VpnRouteTypes"), RouteCount - DnsRouteCount, DnsRouteCount)
+            : string.Format(culture, text("VpnRouteCount"), RouteCount);
         Actions.IsVisible = !NameEditor.IsVisible;
         Toggle.IsVisible = tunnel.Enabled.HasValue;
         Toggle.IsEnabled = editable && tunnel.Enabled.HasValue;

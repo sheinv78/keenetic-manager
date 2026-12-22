@@ -47,10 +47,44 @@ public class VpnTransferTests
     }
 
     [Theory]
+    [InlineData("home-connect (частично) + Microsoft + xbox")]
+    [InlineData(@"home-connect (\xd1\x87\xd0\xb0\xd1\x81\xd1\x82\xd0\xb8\xd1\x87\xd0\xbd\xd0\xbe) + Microsoft + xbox")]
+    [InlineData("Example (partial)")]
+    [InlineData("Example (128/256)")]
+    public void Transfer_preserves_partial_match_comments_in_both_directions(string comment)
+    {
+        var original = $"ip route 20.33.0.0/16 Wireguard0 auto reject !{comment}";
+        var moved = $"ip route 20.33.0.0/16 Wireguard1 auto reject !{comment}";
+        var config = WithBackup.Replace(AddOld, original);
+        var plan = new RouteDraft(Address, config);
+        Assert.Equal(1, plan.StageTunnelTransfer("Wireguard0", "Wireguard1", Connected).Count);
+        Assert.Equal(moved, Assert.Single(plan.Changes).AddCommand);
+        Assert.Equal([original, "no ip route 20.33.0.0/16 Wireguard1"],
+            RouterClient.PreviewInterruptedRoutes(config, config.Replace(original, moved), RouterClient.RouteStepHashes(plan).ToArray())!);
+    }
+
+    [Theory]
+    [InlineData("metric 10 !Example (partial)", "VpnRouteOptions")]
+    [InlineData("auto !Example; other", "VpnRouteComment")]
+    [InlineData("auto !Example\tother", "VpnRouteComment")]
+    [InlineData(@"auto !Example \x0a", "VpnRouteComment")]
+    [InlineData(@"auto !Example \xd0", "VpnRouteComment")]
+    [InlineData(@"auto !\x4b\x4d:Demo", "VpnRouteComment")]
+    public void Transfer_identifies_the_blocking_field_without_staging_other_routes(string parameters, string issue)
+    {
+        var plan = new RouteDraft(Address, WithBackup + $"\nip route 20.33.0.0/16 Wireguard0 {parameters}");
+        var result = plan.StageTunnelTransfer("Wireguard0", "Wireguard1", Connected);
+        Assert.Equal(issue, result.Issue);
+        Assert.Equal("20.33.0.0/16", result.Network);
+        Assert.Empty(plan.Changes);
+        Assert.False(plan.IsTunnelTransfer);
+    }
+
+    [Theory]
     [InlineData("198.51.100.1/32", "VpnEndpointConflict")]
     [InlineData("192.0.2.0/24", "VpnProtected")]
     [InlineData("10.1.0.0/24", "VpnCoverage")]
-    [InlineData("203.0.113.0/24", "VpnConflict")]
+    [InlineData("203.0.113.0/24", "VpnRouteAmbiguous")]
     public void Blocked_transfer_preserves_other_draft_edits(string network, string issue)
     {
         var plan = new RouteDraft(Address, Config + $"\nip route {network} Wireguard0");
@@ -244,7 +278,7 @@ public class VpnTransferTests
                 Click("ApplyPlanButton");
                 while (window.FindControl<ListBox>("PlanList")!.ItemCount > 0 && !window.FindControl<Button>("ApplyPlanButton")!.IsEnabled)
                     await Task.Delay(10, timeout.Token);
-                Assert.Equal(scenario == "success" ? 3 : 2, handler.Probes);
+                Assert.Equal(scenario == "success" ? 4 : 2, handler.Probes);
                 if (scenario == "success")
                 {
                     Assert.Equal([AddNew, RemoveOld, "system configuration save"], handler.Commands);
@@ -381,9 +415,10 @@ public class VpnTransferTests
     }
 
     [AvaloniaTheory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Back_from_plan_preserves_direction_and_back_from_selection_returns_to_cards(bool keyboard)
+    [InlineData(false, 1)]
+    [InlineData(true, 128)]
+    [InlineData(false, null)]
+    public async Task Back_from_plan_preserves_direction_and_batch_size_and_back_from_selection_returns_to_cards(bool keyboard, int? size)
     {
         var folder = Directory.CreateTempSubdirectory();
         var path = Path.Combine(folder.FullName, "router.txt");
@@ -413,11 +448,27 @@ public class VpnTransferTests
             Assert.Null(from.SelectedItem);
             from.SelectedIndex = 0;
             Assert.Equal(1, to.SelectedIndex);
+            var batch = Find<CheckBox>("VpnBatch");
+            var sizes = Find<ComboBox>("VpnBatchSize");
+            Assert.Equal(32, sizes.SelectedItem);
+            if (size == 1) batch.IsChecked = false;
+            else if (size == null) sizes.SelectedIndex = sizes.ItemCount - 1;
+            else sizes.SelectedItem = size;
+            Assert.Equal(size != 1, sizes.IsEnabled);
+            Assert.False(Find<TextBlock>("VpnBatchWarning").IsVisible);
+            Assert.Contains(size == 1 ? "до 1." : "до 3.", Find<TextBlock>("VpnBatchDetails").Text);
+            var selected = sizes.SelectedItem;
             Find<Button>("VpnStage").Press();
             while (!Find<Grid>("PlanPage").IsVisible) await Task.Delay(10, timeout.Token);
             Assert.Equal(3, Find<ListBox>("PlanList").ItemCount);
+            var summary = Find<TextBlock>("PlanTarget").Text;
+            if (size == null) Assert.Contains("Все сразу", summary);
+            else if (size == 1) Assert.DoesNotContain("Пакетов", summary);
+            else Assert.Contains("до 128", summary);
             Back();
             Assert.True(Find<StackPanel>("VpnTransfer").IsEffectivelyVisible);
+            Assert.Equal(size != 1, batch.IsChecked);
+            Assert.Equal(selected, sizes.SelectedItem);
             Assert.Equal(0, from.SelectedIndex);
             Assert.Equal(1, to.SelectedIndex);
             Assert.Equal("London  →  Amsterdam", Find<TextBlock>("VpnDirection").Text);
@@ -432,6 +483,48 @@ public class VpnTransferTests
             Assert.False(Find<Button>("NavigateBack").IsVisible);
             Assert.Equal(1, device.StatusReads);
             Assert.Empty(device.Commands);
+        }
+        finally { window.Close(); folder.Delete(true); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData("ru")]
+    [InlineData("en")]
+    public async Task Large_plan_shows_peak_rule_overlap_and_how_to_reduce_it_before_writing(string language)
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        var path = Path.Combine(folder.FullName, "router.txt");
+        File.WriteAllText(path + ".language", language);
+        var config = FullTransfer + string.Concat(Enumerable.Range(0, 1496)
+            .Select(i => $"\nip route 100.64.{i / 256}.{i % 256}/32 Wireguard0 auto"));
+        var device = new ProbeRouter("status-up", config);
+        var window = new MainWindow(path, address => new RouterClient(address, device));
+        T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        window.Show();
+        try
+        {
+            Find<TextBox>("Address").Text = Address.ToString();
+            Find<TextBox>("Password").Text = "example";
+            Find<Button>("ConnectButton").Press();
+            while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, timeout.Token);
+            Find<Button>("VpnPageButton").Press();
+            Find<Button>("VpnStartTransfer").Press();
+            var sizes = Find<ComboBox>("VpnBatchSize");
+            var warning = Find<TextBlock>("VpnBatchWarning");
+            var details = Find<TextBlock>("VpnBatchDetails");
+            Assert.Contains("32", details.Text);
+            Assert.False(warning.IsVisible);
+            sizes.SelectedIndex = sizes.ItemCount - 1;
+            Assert.True(warning.IsVisible);
+            Assert.Contains("32", warning.Text);
+            Assert.Contains("1499", details.Text);
+            await DocumentationTests.CaptureAfterLayoutAsync(window, $"vpn-all-{language}");
+            sizes.SelectedItem = 16;
+            Assert.False(warning.IsVisible);
+            Assert.Contains("16", details.Text);
+            Assert.Empty(device.Commands);
+            Assert.Equal(0, device.StatusReads);
         }
         finally { window.Close(); folder.Delete(true); }
     }
@@ -465,9 +558,12 @@ public class VpnTransferTests
             await CaptureAsync("vpn-cards");
             window.FindControl<Button>("VpnStartTransfer")!.Press();
             Assert.Contains(language == "ru" ? "К переносу — 3" : "Selected for transfer — 3", Find<TextBlock>("VpnCounts").Text);
+            Assert.True(Find<CheckBox>("VpnBatch").IsChecked);
+            Assert.True(Find<CheckBox>("VpnBatch").IsVisible);
             Assert.Equal(language == "ru" ? "Подготовить план переноса" : "Prepare transfer plan", Find<Button>("VpnStage").Content);
             Assert.False(Find<TextBox>("VpnHost").IsVisible);
             Assert.False(Find<CheckBox>("VpnTemporaryProbe").IsVisible);
+            window.Height = 660;
             await CaptureAsync("vpn-transfer");
             window.Height = 760;
             Click("VpnStage");
@@ -502,6 +598,7 @@ public class VpnTransferTests
                 Assert.All(rows, row => Assert.False(row.CanUndo));
                 Assert.Equal(BroadNew + "\n" + RemoveBroadOld, rows[2].Commands);
                 Assert.DoesNotContain("ping", Find<TextBlock>("PlanTarget").Text);
+                Assert.Contains(language == "ru" ? "Пакетов — 1" : "Batches — 1", Find<TextBlock>("PlanTarget").Text);
                 Assert.True(Find<Button>("CancelTransferButton").IsVisible);
                 Assert.True(Find<Button>("NavigateBack").IsEffectivelyVisible);
                 Assert.Contains(language == "ru" ? "выбору направления" : "tunnel selection", Find<Button>("NavigateBack").Content?.ToString());
@@ -527,12 +624,13 @@ public class VpnTransferTests
     [InlineData("status-unknown")]
     [InlineData("status-lost")]
     [InlineData("status-missing")]
+    [InlineData("status-lost-before-save")]
     public async Task Router_status_controls_all_routes_without_ping_or_temporary_rules(string scenario)
     {
         var device = new ProbeRouter(scenario, FullTransfer);
         using var client = new RouterClient(Address, device);
         var plan = new RouteDraft(Address, FullTransfer);
-        Assert.Equal(3, plan.StageTunnelTransfer("Wireguard0", "Wireguard1", Connected).Count);
+        Assert.Equal(3, plan.StageTunnelTransfer("Wireguard0", "Wireguard1", Connected, batchSize: 1).Count);
         Assert.True(plan.IsTunnelTransfer);
         Assert.Null(plan.Transfer!.ProbeHost);
         Assert.Null(plan.Transfer.TemporaryRoute);
@@ -555,11 +653,16 @@ public class VpnTransferTests
         else
         {
             var error = await Assert.ThrowsAsync<RouterException>(() => apply);
-            if (scenario is "status-lost" or "status-missing")
+            if (scenario == "status-lost-before-save")
             {
                 Assert.Equal(RouterError.TransferRestored, error.Kind);
                 Assert.Equal([.. forward, BroadOld, RemoveBroadNew, ManualOld, RemoveManualNew, AddOld, RemoveNew],
                     device.Commands);
+            }
+            else if (scenario is "status-lost" or "status-missing")
+            {
+                Assert.Equal(RouterError.TransferRestored, error.Kind);
+                Assert.Equal([AddNew, RemoveNew], device.Commands);
             }
             else
             {
@@ -597,7 +700,7 @@ public class VpnTransferTests
         var device = new ProbeRouter("status-up", WithBackup);
         using var client = new RouterClient(Address, device);
         await client.ApplyRoutesAsync(TemporaryTransfer(), null, default);
-        Assert.Equal(2, device.StatusReads);
+        Assert.Equal(3, device.StatusReads);
         Assert.Equal(0, device.Probes);
         Assert.Equal([AddNew, RemoveOld, "system configuration save"], device.Commands);
     }
@@ -618,13 +721,17 @@ public class VpnTransferTests
     [Fact]
     public void Large_transfer_includes_each_manual_and_service_route_once_even_when_the_source_is_down()
     {
-        var config = FullTransfer.ReplaceLineEndings("\n").Replace("    up\n!", "    down\n!") + string.Concat(Enumerable.Range(0, 1333)
-            .Select(i => $"\nip route 100.64.{i / 256}.{i % 256}/32 Wireguard0" + (i < 46 ? " !KM:Work" : "")));
+        const string comment = "home-connect (частично) + Microsoft + xbox";
+        var config = FullTransfer.ReplaceLineEndings("\n").Replace("    up\n!", "    down\n!") +
+            $"\nip route 20.33.0.0/16 Wireguard0 auto !{comment}" +
+            string.Concat(Enumerable.Range(0, 1495)
+                .Select(i => $"\nip route 100.64.{i / 256}.{i % 256}/32 Wireguard0" + (i < 209 ? " !KM:Work" : "")));
         var draft = new RouteDraft(Address, config);
         Assert.False(draft.Tunnels[0].Enabled);
-        Assert.Equal(1336, draft.StageTunnelTransfer("Wireguard0", "Wireguard1", Connected).Count);
-        Assert.Equal(48, draft.Changes.Count(c => RouteDraft.Owners(c.Route).Length > 0));
-        Assert.Equal(1336, draft.Changes.Select(c => c.Route.Network).Distinct().Count());
+        Assert.Equal(1499, draft.StageTunnelTransfer("Wireguard0", "Wireguard1", Connected).Count);
+        Assert.Equal(211, draft.Changes.Count(c => RouteDraft.Owners(c.Route).Length > 0));
+        Assert.Equal(1499, draft.Changes.Select(c => c.Route.Network).Distinct().Count());
+        Assert.Contains(draft.Changes, c => c.AddCommand == $"ip route 20.33.0.0/16 Wireguard1 auto !{comment}");
         Assert.All(draft.Changes, c => Assert.Equal("Wireguard1", c.Target));
         Assert.Contains(draft.Changes, c => c.AddCommand == BroadNew);
     }
@@ -736,6 +843,7 @@ public class VpnTransferTests
         string[]? Restore(string running) => RouterClient.PreviewInterruptedRoutes(WithBackup, running, journal);
         var moved = WithBackup.Replace(AddOld, AddNew);
         Assert.Equal([RemoveProbe], Restore(WithBackup + "\n" + AddProbe)!);
+        Assert.Equal([RemoveProbe, RemoveNew], Restore(WithBackup + "\n" + AddNew + "\n" + AddProbe)!);
         Assert.Equal([AddOld, RemoveNew], Restore(moved)!);
         Assert.Equal([RemoveProbe, AddOld, RemoveNew], Restore(moved + "\n" + AddProbe)!);
         Assert.Null(Restore(WithBackup + "\nip route 8.8.8.8/32 Wireguard0"));
@@ -746,13 +854,14 @@ public class VpnTransferTests
     }
 
     [Theory]
-    [InlineData("success", 2)]
+    [InlineData("success", 3)]
     [InlineData("existing-host", 0)]
     [InlineData("wrong-host", 0)]
     [InlineData("lost-probe-add", 0)]
     [InlineData("lost-probe-remove", 1)]
     [InlineData("no-reply", 1)]
-    [InlineData("lost-after-switch", 2)]
+    [InlineData("lost-before-removal", 2)]
+    [InlineData("lost-after-switch", 3)]
     [InlineData("cancel-probe", 1)]
     public async Task Temporary_probe_checks_exact_paths_cleans_up_and_never_saves_the_probe_route(string scenario, int probes)
     {
@@ -772,7 +881,7 @@ public class VpnTransferTests
             if (scenario == "success")
             {
                 var saved = await apply;
-                Assert.Equal([AddProbe, RemoveProbe, AddNew, RemoveOld, AddProbe, RemoveProbe, "system configuration save"], device.Commands);
+                Assert.Equal([AddProbe, RemoveProbe, AddNew, AddProbe, RemoveProbe, RemoveOld, AddProbe, RemoveProbe, "system configuration save"], device.Commands);
                 Assert.DoesNotContain(AddProbe, saved);
                 Assert.Contains(AddNew, saved);
             }
@@ -784,6 +893,8 @@ public class VpnTransferTests
                 Assert.True(new RouterClient.ConfigurationState(WithBackup).Matches(device.Running));
                 Assert.DoesNotContain("system configuration save", device.Commands);
                 if (scenario == "existing-host") Assert.Empty(device.Commands);
+                else if (scenario == "lost-before-removal")
+                    Assert.Equal([AddProbe, RemoveProbe, AddNew, AddProbe, RemoveProbe, RemoveNew], device.Commands);
                 else if (scenario != "lost-after-switch") Assert.Equal([AddProbe, RemoveProbe], device.Commands);
             }
             Assert.Equal(probes, device.Probes);
@@ -860,12 +971,32 @@ public class VpnTransferTests
     private const string RemoveManualNew = "no " + ManualNew;
 
     [Fact]
+    public async Task A_lost_rollback_response_is_verified_without_repeating_the_command()
+    {
+        var device = new ProbeRouter("lost-rollback", WithManual);
+        using var client = new RouterClient(Address, device);
+        var plan = new RouteDraft(Address, WithManual);
+        Assert.Equal(2, plan.StageTunnelTransfer("Wireguard0", "Wireguard1", default, IPAddress.Parse("10.0.0.2"), batchSize: 1).Count);
+        var progress = new List<TransferProgress>();
+        var error = await Assert.ThrowsAsync<RouterException>(() =>
+            client.ApplyRoutesAsync(plan, null, default, null, progress.Add));
+        Assert.Equal(RouterError.TransferRestored, error.Kind);
+        Assert.Equal([AddNew, RemoveOld, ManualNew, RemoveManualOld, ManualOld, RemoveManualNew, AddOld, RemoveNew],
+            device.Commands);
+        Assert.Equal(new TransferProgress(1, 2), progress[0]);
+        Assert.Equal(new TransferProgress(2, 2), progress[1]);
+        Assert.Equal(Enumerable.Range(0, 5).Select(i => new TransferProgress(i, 4, RouterError.TunnelUnavailable)), progress.Skip(2));
+        Assert.True(plan.MatchesSnapshot(device.Running));
+        Assert.Equal(WithManual, device.Saved);
+    }
+
+    [Fact]
     public async Task Late_probe_failure_rolls_back_manual_and_shared_routes_in_reverse_order()
     {
         var device = new ProbeRouter("lost-after-switch", WithManual);
         using var client = new RouterClient(Address, device);
         var plan = new RouteDraft(Address, WithManual);
-        Assert.Equal(2, plan.StageTunnelTransfer("Wireguard0", "Wireguard1", default, IPAddress.Parse("10.0.0.2")).Count);
+        Assert.Equal(2, plan.StageTunnelTransfer("Wireguard0", "Wireguard1", default, IPAddress.Parse("10.0.0.2"), batchSize: 1).Count);
         var error = await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(plan, null, default));
         Assert.Equal(RouterError.TransferRestored, error.Kind);
         Assert.Equal([AddNew, RemoveOld, ManualNew, RemoveManualOld, ManualOld, RemoveManualNew, AddOld, RemoveNew],
@@ -986,7 +1117,7 @@ public class VpnTransferTests
             var restored = await ApplyJournal.ApplyAsync(path, client, back, _ => { }, default);
             Assert.True(new RouterClient.ConfigurationState(original).Matches(restored));
             Assert.Equal([AddNew, RemoveOld, "system configuration save", AddOld, RemoveNew, "system configuration save"], device.Commands);
-            Assert.Equal(4, device.Probes);
+            Assert.Equal(6, device.Probes);
             using var journal = new ApplyJournal(path);
             Assert.Null(await journal.InspectAsync(client, restored, default));
         }
@@ -1066,7 +1197,8 @@ public class VpnTransferTests
                         ProbeStarted.SetResult();
                         await Task.Delay(Timeout.Infinite, token);
                     }
-                    var online = scenario != "status-offline" && (scenario != "status-lost" || StatusReads == 1);
+                    var online = scenario != "status-offline" && (scenario != "status-lost" || StatusReads == 1) &&
+                        (scenario != "status-lost-before-save" || StatusReads < 5);
                     var via = scenario == "status-dependent" ? "Wireguard0" : "PPPoE0";
                     var connected = scenario == "status-disconnected" ? "no" : "yes";
                     object peer = scenario == "status-unknown" ? new { enabled = true } : new { enabled = true, online, via };
@@ -1096,7 +1228,10 @@ public class VpnTransferTests
                             case RemoveBroadNew: running = running.Replace(BroadNew, ""); break;
                             case BroadOld or BroadNew: running += "\n" + command; break;
                             case RemoveManualOld: running = running.Replace(ManualOld, ""); break;
-                            case RemoveManualNew: running = running.Replace(ManualNew, ""); break;
+                            case RemoveManualNew:
+                                running = running.Replace(ManualNew, "");
+                                if (scenario == "lost-rollback") throw new HttpRequestException();
+                                break;
                             case ManualOld or ManualNew: running += "\n" + command; break;
                             case RemoveOld:
                                 running = running.Replace(AddOld, "");
@@ -1154,7 +1289,14 @@ public class VpnTransferTests
                         return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { continued = true }) };
                     }
                     Assert.Equal(HttpMethod.Get, request.Method);
-                    var line = scenario != "no-reply" && (scenario is not ("lost-before-apply" or "lost-after-switch") || Probes == 1)
+                    var reply = scenario switch
+                    {
+                        "no-reply" => false,
+                        "lost-before-apply" or "lost-before-removal" => Probes == 1,
+                        "lost-after-switch" or "lost-rollback" => running.Contains(AddOld) || running.Contains(ManualOld),
+                        _ => true
+                    };
+                    var line = reply
                         ? $"84 bytes from {probeHost}: icmp_req=1, ttl=64" : "0 packets received";
                     return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { message = new[] { line } }) };
                 default: throw new InvalidOperationException("Unexpected router request.");

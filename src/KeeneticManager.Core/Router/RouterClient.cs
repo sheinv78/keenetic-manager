@@ -177,10 +177,12 @@ public sealed partial class RouterClient : IDisposable
     }
 
     // Через CLI допускаем только одиночные команды поддерживаемых операций без перезагрузки роутера.
-    private static bool SupportsLiveCommand(string command, ResolverPlan? plan = null, DnsRoutePlan? dnsRoutes = null)
+    private static bool SupportsLiveCommand(string command, ResolverPlan? plan = null, DnsRoutePlan? dnsRoutes = null,
+        DnsTransferStep? binding = null)
     {
         const string removeTunnel = "no interface Wireguard";
-        var supported = dnsRoutes != null ? dnsRoutes.Steps.Any(step => step.Command == command) :
+        var supported = binding != null ? binding.Valid && binding.Command == command :
+            dnsRoutes != null ? dnsRoutes.Steps.Any(step => step.Command == command) :
             plan != null ? plan.Steps.Any(step => step.Command == command || step.Undo == command) :
             command is "system configuration save" or "dns-proxy debug" or "no dns-proxy debug" ||
             IsZoneCommand(command) || command.StartsWith("ip route ", StringComparison.Ordinal) ||
@@ -192,9 +194,9 @@ public sealed partial class RouterClient : IDisposable
     }
 
     internal Task<HttpResponseMessage> SendLiveCommandAsync(string command, CancellationToken token, ResolverPlan? plan = null,
-        DnsRoutePlan? dnsRoutes = null)
+        DnsRoutePlan? dnsRoutes = null, DnsTransferStep? binding = null)
     {
-        if (!SupportsLiveCommand(command, plan, dnsRoutes))
+        if (!SupportsLiveCommand(command, plan, dnsRoutes, binding))
             throw new RouterException(RouterError.CommandFailed, "Unsupported live configuration command.");
         return client.PostAsJsonAsync(new Uri(baseAddress, "/rci/"), new { parse = command }, token);
     }

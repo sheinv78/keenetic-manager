@@ -89,8 +89,10 @@ public sealed class ApplyJournalTests : IDisposable
         Assert.Equal("JournalRollback", preview!.Message);
         Assert.Equal(running == Empty ? new[] { Old } : [RemoveNew, Old], preview.Commands);
         Assert.Empty(device.Commands);
-        var result = await journal.InspectAsync(client, Baseline, default, preview);
+        var verified = new List<int>();
+        var result = await journal.InspectAsync(client, Baseline, default, preview, verified.Add);
         Assert.Equal("JournalOriginal", result!.Message);
+        Assert.Equal(Enumerable.Range(1, device.Commands.Count), verified);
         Assert.Equal(preview.Commands, device.Commands);
         Assert.Equal(Baseline, device.Running);
         Assert.Equal(Baseline, device.Saved);
@@ -196,11 +198,15 @@ public sealed class ApplyJournalTests : IDisposable
         Assert.Throws<InvalidDataException>(() => new ApplyJournal(FileName));
     }
 
-    [AvaloniaFact]
-    public async Task Reopening_the_app_shows_a_preview_and_waits_for_confirmation()
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Reopening_the_app_shows_a_preview_and_waits_for_confirmation(bool keepOpen)
     {
         Interrupt();
-        var device = new Device(Target);
+        File.WriteAllText(Settings + ".language", "ru");
+        var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var device = new Device(Target) { PauseBeforeRestore = resume.Task };
         var window = new MainWindow(Settings, uri => new RouterClient(uri, device));
         T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
         void Click(string name) => Find<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -219,11 +225,30 @@ public sealed class ApplyJournalTests : IDisposable
             Assert.False(Find<Button>("ApplyPlanButton").IsEnabled);
             Assert.Empty(device.Commands);
             Click("JournalConfirm");
+            var bar = Find<ProgressBar>("ReadProgress");
+            Assert.True(bar.IsVisible);
+            Assert.False(Find<Button>("JournalConfirm").IsEnabled);
+            Assert.False(Find<TextBlock>("JournalNotice").IsVisible);
+            Assert.Contains("Идёт возврат маршрутов", Find<TextBlock>("PlanSummary").Text);
+            while (bar.Value != 50) await Task.Delay(10, deadline.Token);
+            Assert.Contains("1 из 2", Find<TextBlock>("Footer").Text);
+            window.Close();
+            Assert.True(window.IsVisible);
+            Assert.True(Find<Grid>("CloseAfterPlan").IsVisible);
+            if (keepOpen)
+            {
+                Click("KeepWindowOpen");
+                Assert.False(Find<Grid>("CloseAfterPlan").IsVisible);
+            }
+            resume.SetResult();
             while (Find<Button>("JournalConfirm").IsVisible) await Task.Delay(10, deadline.Token);
+            Assert.Equal(keepOpen, window.IsVisible);
+            Assert.False(bar.IsVisible);
+            Assert.Contains("Исходные настройки", Find<TextBlock>("JournalNotice").Text);
             Assert.Equal([RemoveNew, Old], device.Commands);
             Assert.Equal(Baseline, device.Running);
         }
-        finally { window.Close(); }
+        finally { resume.TrySetResult(); if (window.IsVisible) window.Close(); }
     }
 
     private sealed class Device(string running) : HttpMessageHandler
@@ -232,6 +257,7 @@ public sealed class ApplyJournalTests : IDisposable
         public string Running { get; set; } = running;
         public List<string> Commands { get; } = [];
         public bool LoseSaveReply { get; init; }
+        public Task? PauseBeforeRestore { get; init; }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
@@ -250,7 +276,10 @@ public sealed class ApplyJournalTests : IDisposable
                         {
                             case RemoveNew when Running == Target:
                             case RemoveOld when Running == Baseline: Running = Empty; break;
-                            case Old when Running == Empty: Running = Baseline; break;
+                            case Old when Running == Empty:
+                                if (PauseBeforeRestore != null) await PauseBeforeRestore.WaitAsync(token);
+                                Running = Baseline;
+                                break;
                             case New when Running == Empty: Running = Target; break;
                             case Save:
                                 Saved = Running;

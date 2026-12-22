@@ -480,6 +480,29 @@ public partial class MainWindow : Window
 
     private void UpdateReadProgress()
     {
+        void ShowProgress(string label, int verified, int total)
+        {
+            Footer.IsVisible = ReadProgress.IsVisible = true;
+            Footer.Text = string.Format(culture, T(label), verified, total);
+            ReadProgress.IsIndeterminate = false;
+            ReadProgress.Value = 100d * verified / total;
+        }
+        if (journalVerified is int completed && journalReview?.Commands is { Length: > 0 } commands)
+        {
+            ShowProgress("JournalProgress", completed, commands.Length);
+            return;
+        }
+        if (applyCancellation != null && planMessage == "Applying" && transferProgress is { Total: > 0 } transfer)
+        {
+            if (transfer.AwaitingRemoval > 0)
+            {
+                ShowProgress("VpnTransferAdded", transfer.Verified + transfer.AwaitingRemoval, transfer.Total);
+                ReadProgress.Value = 100d * (transfer.Verified + transfer.AwaitingRemoval / 2d) / transfer.Total;
+                return;
+            }
+            ShowProgress(transfer.Failure == null ? "VpnTransferProgress" : "JournalProgress", transfer.Verified, transfer.Total);
+            return;
+        }
         var stage = connectionCancellation != null ? connectionMessage : notice == "Loading" ? "Loading" : null;
         Footer.IsVisible = currentPage != "router" || stage != null || reconnectStorageError;
         ReadProgress.IsVisible = stage != null;

@@ -25,6 +25,22 @@ public static partial class RouterText
     public static string ForDisplay(string value) =>
         value.Contains('\\') ? EscapedBytes().Replace(value, Decode) : value;
 
+    internal static bool IsCommentCharacter(char c) =>
+        char.IsLetterOrDigit(c) || c is ' ' or '-' or '_' or '.' or '+' or '(' or ')';
+
+    internal static bool CanPreserveRouteComment(string comment)
+    {
+        // Проверяем байты только внутри комментария. В команду идёт исходная строка.
+        // Экранированный ASCII может скрывать разделители или префикс владельца KM:.
+        if (comment.Contains('\\'))
+            comment = EscapedBytes().Replace(comment, match =>
+            {
+                var text = Decode(match);
+                return text.All(c => !char.IsAscii(c)) ? text : match.Value;
+            });
+        return comment.All(c => IsCommentCharacter(c) || c is '!' or ':' or '/');
+    }
+
     public static bool MatchesSearch(string value, string term) =>
         value.Contains(term, StringComparison.OrdinalIgnoreCase) ||
         value.Contains('\\') && ForDisplay(value).Contains(term, StringComparison.OrdinalIgnoreCase);

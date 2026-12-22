@@ -6,6 +6,8 @@ namespace KeeneticManager.Core.Router;
 internal sealed record DnsRouteBinding(string Interface, bool Auto, bool Reject)
 {
     public override string ToString() => Interface + (Auto ? " auto" : "") + (Reject ? " reject" : "");
+    internal string Command(string id, bool adding) => adding
+        ? $"dns-proxy route object-group {id} {this}" : $"no dns-proxy route object-group {id} {Interface}";
 
     internal static DnsRouteBinding? Parse(string options, Dictionary<string, string?> aliases)
     {
@@ -55,8 +57,11 @@ internal sealed class DnsRouteTable
 {
     private readonly Dictionary<string, DnsRouteList> groups = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> references = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, HashSet<string>> byInterface = new(StringComparer.OrdinalIgnoreCase);
     internal IEnumerable<DnsRouteList> Lists => groups.Values;
     internal string Remainder { get; }
+    internal IReadOnlyCollection<string> ForInterface(string name) =>
+        byInterface.TryGetValue(name, out var ids) ? ids : Array.Empty<string>();
 
     internal string NextId()
     {
@@ -69,7 +74,7 @@ internal sealed class DnsRouteTable
     internal DnsRouteList? Find(string id) => groups.GetValueOrDefault(id);
     internal bool Absent(string id) => !groups.ContainsKey(id) && !references.Contains(id);
 
-    private static bool ValidId(string id) => id.Length > 0 && char.IsAsciiLetterOrDigit(id[0]) &&
+    internal static bool ValidId(string id) => id.Length > 0 && char.IsAsciiLetterOrDigit(id[0]) &&
         id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.');
 
     private static DnsRouteList ReadMember(DnsRouteList list, string command)
@@ -95,11 +100,21 @@ internal sealed class DnsRouteTable
         return list with { Unsupported = "DnsListUnknown" };
     }
 
-    internal DnsRouteTable(string configuration, string? selected = null)
+    internal DnsRouteTable(string configuration, string? selected = null, bool separateBindings = false)
     {
         var lines = configuration.ReplaceLineEndings("\n").Split('\n');
+        // Неоднозначный rename нельзя применять, но о таком маршруте нужно предупредить
+        // при переносе с любого из возможных исходных туннелей.
+        var names = new List<(string Alias, string Interface)>();
+        var aliases = RouterClient.ConfigurationState.ReadAliases(lines, (name, id) =>
+        {
+            if (id.StartsWith("Wireguard", StringComparison.OrdinalIgnoreCase))
+                names.Add((name.Trim('"'), id));
+        });
+        var tunnelAliases = names.ToLookup(pair => pair.Alias, pair => pair.Interface, StringComparer.OrdinalIgnoreCase);
         var omitted = new HashSet<int>();
-        var routes = new List<(string Id, string Options)>();
+        var routes = new List<(string Id, string Options, int Index)>();
+        var sections = new List<(int Start, int End)>();
         var blocks = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         for (int i = 0; i < lines.Length; i++)
         {
@@ -140,19 +155,13 @@ internal sealed class DnsRouteTable
                     if (depth == indent) ReadRoute(child.TrimEnd(), i);
                     else CheckReference(child);
                 }
-                if (selected != null && Enumerable.Range(start + 1, i - start)
-                    .All(index => omitted.Contains(index) || string.IsNullOrWhiteSpace(lines[index])))
-                {
-                    omitted.Add(start);
-                    if (i + 1 < lines.Length && lines[i + 1].TrimEnd() == "exit") omitted.Add(++i);
-                }
+                if (selected != null || separateBindings) sections.Add((start, i));
             }
             else if (line.StartsWith("dns-proxy route object-group ", StringComparison.Ordinal))
                 ReadRoute(line[10..], i);
             else CheckReference(line);
         }
-        var aliases = RouterClient.ConfigurationState.ReadAliases(lines);
-        foreach (var (id, options) in routes)
+        foreach (var (id, options, _) in routes)
         {
             references.Add(id);
             if (Find(id) is not { } list) continue;
@@ -161,13 +170,43 @@ internal sealed class DnsRouteTable
                 groups[id] = list with { Unsupported = "DnsListComplexRoute" };
             else groups[id] = list with { Route = route };
         }
-        Remainder = selected == null ? configuration : string.Join('\n', lines.Where((_, index) => !omitted.Contains(index)));
+        // При смене выхода может измениться порядок привязок. Сами списки и незнакомые
+        // команды оставляем в общей сверке конфигурации, включая описания и исключения.
+        if (separateBindings)
+            foreach (var (id, _, index) in routes)
+                if (index >= 0 && Find(id) is { Unsupported: null, Route: not null }) omitted.Add(index);
+        foreach (var (start, end) in sections)
+        {
+            if (!Enumerable.Range(start + 1, end - start)
+                .All(index => omitted.Contains(index) || string.IsNullOrWhiteSpace(lines[index]))) continue;
+            omitted.Add(start);
+            if (end + 1 < lines.Length && lines[end + 1].TrimEnd() == "exit") omitted.Add(end + 1);
+        }
+        Remainder = omitted.Count == 0 ? configuration : string.Join('\n', lines.Where((_, index) => !omitted.Contains(index)));
+
+        // Считаем и сложные маршруты, чтобы мастер не пропустил их при полном переезде.
+        void IndexRoute(string id, string options)
+        {
+            foreach (var word in options.Split([' ', '\t', '"'], StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (word.StartsWith("Wireguard", StringComparison.OrdinalIgnoreCase)) Index(word);
+                foreach (var name in tunnelAliases[word]) Index(name);
+            }
+
+            void Index(string name)
+            {
+                if (!byInterface.TryGetValue(name, out var ids))
+                    byInterface[name] = ids = new(StringComparer.OrdinalIgnoreCase);
+                ids.Add(id);
+            }
+        }
 
         void ReadRoute(string command, int index)
         {
             if (command.Split(' ', 4, StringSplitOptions.RemoveEmptyEntries) is ["route", "object-group", var id, var options])
             {
-                routes.Add((id, options));
+                IndexRoute(id, options);
+                routes.Add((id, options, index));
                 if (selected == id) omitted.Add(index);
             }
             else CheckReference(command);
@@ -182,7 +221,8 @@ internal sealed class DnsRouteTable
             {
                 if (!words[j].Equals("object-group", StringComparison.OrdinalIgnoreCase)) continue;
                 var id = words[j + 1] == "fqdn" && j + 2 < words.Length ? words[j + 2] : words[j + 1];
-                routes.Add((id, ""));
+                if (j > 0 && words[j - 1] == "route") IndexRoute(id, string.Join(' ', words.Skip(j + 2)));
+                routes.Add((id, "", -1));
             }
         }
     }

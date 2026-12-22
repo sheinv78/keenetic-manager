@@ -7,8 +7,20 @@ public sealed record ServicePlanResult(int Added, string? Conflict)
     public IReadOnlyList<(string Name, string Exit)>? ConflictingServices { get; init; }
 }
 
+// null — все выбранные маршруты за один проход, 1 — одиночные команды.
 internal sealed record TunnelTransfer(string Source, string Target, bool RequiresIndependentPath,
-    IPAddress? ProbeHost, StaticRoute? TemporaryRoute);
+    IPAddress? ProbeHost, StaticRoute? TemporaryRoute, int? BatchSize, IReadOnlyList<TunnelDnsChange> Dns)
+{
+    internal const int DefaultBatchSize = 32;
+    internal static IReadOnlyList<int> BatchSizes { get; } = [16, DefaultBatchSize, 64, 128];
+    internal bool Batched => BatchSize != 1;
+}
+
+internal sealed record TunnelDnsChange(string Id, string Name, DnsRouteBinding Before, DnsRouteBinding After)
+{
+    internal RouterClient.DnsTransferStep Remove => new(Id, Before, false);
+    internal RouterClient.DnsTransferStep Add => new(Id, After, true);
+}
 
 public sealed class RouteChange
 {
@@ -102,7 +114,8 @@ public sealed partial class RouteDraft
     private bool HasTunnelEdit => TunnelState != null || Rename != null || Removal != null || DiscardImport != null;
     private bool HasDnsChange => Resolver != null || Zone != null || DnsRoutes != null;
     public bool HasExclusivePlan => HasDnsChange || IsTunnelTransfer || Rebuild != null || Import != null || HasTunnelEdit || Merge != null || Cleanup != null;
-    public int PlanCount => Rebuild != null ? 1 : changes.Count + (!HasDnsChange && Import == null && !HasTunnelEdit && Merge == null ? 0 : 1);
+    public int PlanCount => Rebuild != null ? 1 : changes.Count + (Transfer?.Dns.Count ?? 0) +
+        (!HasDnsChange && Import == null && !HasTunnelEdit && Merge == null ? 0 : 1);
 
     public bool StageCleanup(IReadOnlyCollection<int> lines, IReadOnlyList<ActiveRoute> active, bool includeParentLabels = false)
     {
@@ -288,16 +301,18 @@ public sealed partial class RouteDraft
     public IReadOnlyList<StaticRoute> TunnelRoutes(string source) => Report.Routes.Where(r =>
         r.Fields.Exit == source && r.Network != "0.0.0.0/0").ToArray();
 
+    internal IReadOnlyCollection<string> TunnelDnsRoutes(string source) => DnsLists.ForInterface(source);
+
     internal bool IsValidProbeHost(WireGuardTunnel tunnel, IPAddress host) =>
         host.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && !IPAddress.IsLoopback(host) &&
         host.GetAddressBytes()[0] is > 0 and < 224 && !IsLocalAddress(host) && tunnel.Covers(new IPNetwork(host, 32));
 
     internal (int Count, string? Issue, string? Network) StageTunnelTransfer(string source, string target,
-        TunnelStatus status, IPAddress? probeHost = null, bool temporaryProbe = false)
+        TunnelStatus status, IPAddress? probeHost = null, bool temporaryProbe = false, int? batchSize = TunnelTransfer.DefaultBatchSize)
     {
-        if (Cleanup != null) return (0, "VpnConflict", Cleanup.Items[0].Route.Network);
-        if (Rebuild != null) return (0, "VpnConflict", Rebuild.Target);
-        if (Merge != null) return (0, "VpnConflict", Merge.Network);
+        if (batchSize is int size && size != 1 && !TunnelTransfer.BatchSizes.Contains(size))
+            throw new ArgumentOutOfRangeException(nameof(batchSize));
+        if (Cleanup != null || Rebuild != null || Merge != null) return (0, "VpnSeparate", null);
         if (Import != null) return (0, "WgSeparate", null);
         var tunnel = Tunnels.SingleOrDefault(t => t.Name == target);
         if (source == target || tunnel == null || !Tunnels.Any(t => t.Name == source)) return (0, "VpnSelect", null);
@@ -319,27 +334,45 @@ public sealed partial class RouteDraft
             }
         }
         var selected = TunnelRoutes(source);
-        if (selected.Count == 0) return (0, "VpnNoRoutes", null);
+        var dnsIds = TunnelDnsRoutes(source);
+        if (selected.Count == 0 && dnsIds.Count == 0) return (0, "VpnNoRoutes", null);
         IPAddress.TryParse(Address?.Host, out var router);
         bool requiresIndependentPath = false;
-        foreach (var route in selected)
+        string? CheckNetwork(IPNetwork network)
         {
-            var network = IPNetwork.Parse(route.Network);
-            if (router != null && network.Contains(router)) return (0, "VpnProtected", route.Network);
+            if (router != null && network.Contains(router)) return "VpnProtected";
             // Адрес старого сервера не мешает переезду. Для нового важен фактический выход пира.
             if (tunnel.Endpoints.Any(network.Contains))
             {
-                if (!status.IndependentPath) return (0, "VpnEndpointConflict", route.Network);
+                if (!status.IndependentPath) return "VpnEndpointConflict";
                 requiresIndependentPath = true;
             }
-            if (!tunnel.Covers(network)) return (0, "VpnCoverage", route.Network);
-            if (changes.ContainsKey(route.Line) || !CanStage(route, target)) return (0, "VpnConflict", route.Network);
+            return tunnel.Covers(network) ? null : "VpnCoverage";
         }
-        if (PlanCount != 0 || Report.Skipped != 0) return (0, "VpnSeparate", null);
-        Transfer = new(source, target, requiresIndependentPath, probeHost, temporary);
+        var dns = new List<TunnelDnsChange>();
+        foreach (var id in dnsIds.Order(StringComparer.Ordinal))
+        {
+            var list = DnsLists.Find(id);
+            if (list is not { Unsupported: null, Route: { } binding } || binding.Interface != source ||
+                list.Id != id || list.Includes.Count == 0 || list.Includes.Overlaps(list.Excludes))
+                return (0, "VpnDnsConflict", list?.Name ?? RouterText.ForDisplay(id));
+            foreach (var network in DnsRouteMove.Networks(list.Includes))
+                if (CheckNetwork(network) is { } issue) return (0, issue, network.ToString());
+            dns.Add(new(id, list.Name, binding, binding with { Interface = target }));
+        }
+        foreach (var route in selected)
+        {
+            if (CheckNetwork(IPNetwork.Parse(route.Network)) is { } problem) return (0, problem, route.Network);
+            if (changes.ContainsKey(route.Line)) return (0, "VpnSeparate", null);
+            if (StageIssue(route, target) is { } issue) return (0, issue, route.Network);
+        }
+        if (PlanCount != 0) return (0, "VpnSeparate", null);
+        if (Report.Skipped != 0) return (0, "VpnIncomplete", null);
+        Transfer = new(source, target, requiresIndependentPath, probeHost, temporary,
+            selected.Count > 1 ? batchSize : 1, dns.AsReadOnly());
         foreach (var route in selected)
             changes.Add(route.Line, new RouteChange(route, target));
-        return (selected.Count, null, null);
+        return (selected.Count + dns.Count, null, null);
     }
 
     public bool CanComment(StaticRoute route) =>
@@ -351,7 +384,7 @@ public sealed partial class RouteDraft
     public static bool IsValidComment(string comment) =>
         comment.Length is > 0 and <= 96 && comment == comment.Trim() &&
         !comment.StartsWith(RouteFields.OwnerPrefix, StringComparison.OrdinalIgnoreCase) &&
-        comment.All(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_' or '.' or '+' or '(' or ')');
+        comment.All(RouterText.IsCommentCharacter);
 
     public bool StageComment(StaticRoute route, string comment) => StageComments([(route, comment)]);
 
@@ -427,9 +460,22 @@ public sealed partial class RouteDraft
         return true;
     }
 
-    private bool CanStage(StaticRoute route, string? target) =>
-        rows.TryGetValue(route.Line, out var original) && original == route && !OverlapsSplit(route.Network) && !ambiguous.Contains(route.Network) &&
-        Interfaces.Contains(route.Fields.Exit) && target != route.Fields.Exit &&
-        (target == null || route.Fields.Options is "" or "auto" or "auto reject" &&
-            route.Parameters.All(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_' or '.' or '!' or '+' or ':'));
+    private bool CanStage(StaticRoute route, string? target) => StageIssue(route, target) == null;
+
+    private string? StageIssue(StaticRoute route, string? target)
+    {
+        if (!rows.TryGetValue(route.Line, out var original) || original != route) return "UnsupportedSelection";
+        if (OverlapsSplit(route.Network)) return "VpnSeparate";
+        if (ambiguous.Contains(route.Network)) return "VpnRouteAmbiguous";
+        if (!Interfaces.Contains(route.Fields.Exit) || target == route.Fields.Exit) return "UnsupportedSelection";
+        if (target == null) return null;
+
+        // Проверяем исходный текст, так как Fields при разборе сворачивает пробелы и табуляцию.
+        var marker = route.Parameters.IndexOf(" !", StringComparison.Ordinal);
+        var options = marker < 0 ? route.Parameters : route.Parameters[..marker];
+        if (route.Fields.Options is not ("" or "auto" or "auto reject") ||
+            !options.All(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_' or '.')) return "VpnRouteOptions";
+        if (marker >= 0 && !RouterText.CanPreserveRouteComment(route.Parameters[(marker + 2)..])) return "VpnRouteComment";
+        return null;
+    }
 }

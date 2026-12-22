@@ -12,7 +12,7 @@ public sealed partial class RouterClient
         ApplyRoutesAsync(draft, executing, token, null);
 
     internal async Task<string> ApplyRoutesAsync(RouteDraft draft, Action<string>? executing, CancellationToken token,
-        Action<string>? beforeSave)
+        Action<string>? beforeSave, Action<TransferProgress>? transferProgress = null)
     {
         if (draft.Address != baseAddress || draft.PlanCount == 0 || !await applyLock.WaitAsync(0, token))
             throw new RouterException(RouterError.InvalidResponse, "The plan cannot be applied to this session.");
@@ -32,7 +32,7 @@ public sealed partial class RouterClient
             var undo = !transfer && merge == null && cleanup == null &&
                 (rebuild != null || changes.Any(change => change.SplitAdditions.Count > 0 ||
                     !change.IsAddition && change.Target != null))
-                ? new Stack<TransferStep>() : null;
+                ? new Stack<RouteStep>() : null;
 
             // При удалении комментарий отсутствует в команде, но понадобится для восстановления.
             bool CanSend(TransferStep step) => SupportsLiveCommand(step.Command) &&
@@ -42,6 +42,10 @@ public sealed partial class RouterClient
                 !CanSend(new(temporary, false)) || changes.Any(c => c.Target != temporary.Fields.Exit ||
                     $"{draft.Transfer.ProbeHost}/32" != temporary.Network || c.Route.Network == temporary.Network)))
                 throw new RouterException(RouterError.RouteCommandUnsupported, "Invalid temporary probe route.");
+            if (draft.Transfer is { } migration && migration.Dns.Any(change =>
+                !change.Remove.Valid || !change.Add.Valid || change.Before.Interface != migration.Source ||
+                change.After != (change.Before with { Interface = migration.Target })))
+                throw new RouterException(RouterError.RouteCommandUnsupported, "Invalid DNS route transfer.");
 
             foreach (var change in changes)
             {
@@ -51,7 +55,7 @@ public sealed partial class RouterClient
             }
 
             deadline.CancelAfter(timeout);
-            var expected = new ConfigurationState(draft.Baseline);
+            var expected = new ConfigurationState(draft.Baseline, draft.Transfer is { Dns.Count: > 0 });
             if (!expected.Matches(await DownloadStartupAsync(deadline.Token))) throw Changed();
             var initialRunning = await ReadRunningAsync(deadline.Token);
             if (draft.DiscardImport is { } cancel)
@@ -169,7 +173,7 @@ public sealed partial class RouterClient
             {
                 deadline.CancelAfter(Timeout.InfiniteTimeSpan);
                 deadline.Token.ThrowIfCancellationRequested();
-                await TransferTunnelAsync(draft, changes, expected, executing, token);
+                await TransferTunnelAsync(draft, changes, expected, executing, token, transferProgress);
             }
             string? importMismatch = null;
             bool MatchesResult(string config) => dnsPlan != null ? dnsPlan.Matches(config, dnsPlan.Steps.Count, expected) :
@@ -179,7 +183,7 @@ public sealed partial class RouterClient
                 draft.Import is { } wg
                 ? wg.VerifyAndRemoveInterface(config, out importMismatch, inheritedDnsBlock: defaults.IgnoresDns)
                     is { } rest && expected.Matches(rest) : expected.Matches(config);
-            var original = new ConfigurationState(draft.Baseline);
+            var original = new ConfigurationState(draft.Baseline, draft.Transfer is { Dns.Count: > 0 });
 
             bool pending = false;
 
@@ -307,7 +311,7 @@ public sealed partial class RouterClient
                     if (dnsPlan != null && !dnsPlan.Accepts(await ReadProxyAsync(dnsPlan.Resolvers, deadline.Token)))
                         throw Changed();
                     if (zone != null && !await zone.VerifyAsync(draft, this, true, deadline.Token)) throw Changed();
-                    if (transfer) VerifyTransferPaths(changes, await ReadActiveRoutesAsync(deadline.Token));
+                    if (transfer && changes.Length > 0) VerifyTransferPaths(changes, await ReadActiveRoutesAsync(deadline.Token));
                     if (cleanup != null || rebuild != null) VerifyPaths(expectedPaths!, await ReadActiveRoutesAsync(deadline.Token));
                     return saved;
                 }
@@ -331,8 +335,8 @@ public sealed partial class RouterClient
     private static bool IsRouteFailure(Exception ex) => ex is RouterException or HttpRequestException or
         IOException or JsonException or DecoderFallbackException or OperationCanceledException;
 
-    private async Task<bool> RestoreRoutesAsync(Stack<TransferStep> undo, bool pending, ConfigurationState original, ConfigurationState expected,
-        IReadOnlyList<ActiveRoute>? active, Action<string>? executing)
+    private async Task<bool> RestoreRoutesAsync(Stack<RouteStep> undo, bool pending, ConfigurationState original, ConfigurationState expected,
+        IReadOnlyList<ActiveRoute>? active, Action<string>? executing, Action<int>? verified = null, int batchSize = 1)
     {
         // Отмена пользователем прерывает план, но не восстановление уже изменённых маршрутов.
         async Task<string> ReadState()
@@ -351,22 +355,28 @@ public sealed partial class RouterClient
             if (!expected.Matches(running)) throw Changed();
             if (undo.Count == 0) return false;
         }
+        int completed = 0;
         while (undo.TryPop(out var step))
         {
-            var reverse = step.Reverse();
-            executing?.Invoke(reverse.Command);
+            // Сначала восстанавливаем исходные пути, затем отдельным запросом снимаем новые.
+            var reverse = new List<RouteStep>(batchSize) { step.Reverse() };
+            while (step is TransferStep { IsProbe: false } && reverse.Count < batchSize &&
+                undo.TryPeek(out var next) && next is TransferStep { IsProbe: false } && next.Adding == step.Adding)
+                reverse.Add(undo.Pop().Reverse());
             try
             {
                 using var command = new CancellationTokenSource(timeout);
-                await ExecuteAsync(reverse.Command, command.Token);
+                await ExecuteRouteBatchAsync(reverse, executing, command.Token);
             }
             catch (Exception ex) when (IsRouteFailure(ex))
             {
                 // Потерянный ответ проверяем чтением, повторно команду не отправляем.
             }
-            reverse.Apply(expected);
+            foreach (var change in reverse) change.Apply(expected);
             running = await ReadState();
             if (!expected.Matches(running)) throw Changed();
+            completed += reverse.Count;
+            verified?.Invoke(completed);
         }
         if (!original.Matches(running)) throw Changed();
         if (active != null)
@@ -443,13 +453,20 @@ public sealed partial class RouterClient
         if (remaining.Count != 0) throw Changed();
     }
 
-    private async Task ExecuteAsync(string command, CancellationToken token, ResolverPlan? plan = null, DnsRoutePlan? dnsRoutes = null)
+    private async Task ExecuteAsync(string command, CancellationToken token, ResolverPlan? plan = null,
+        DnsRoutePlan? dnsRoutes = null, DnsTransferStep? binding = null)
     {
-        using var response = await SendLiveCommandAsync(command, token, plan, dnsRoutes);
+        using var response = await SendLiveCommandAsync(command, token, plan, dnsRoutes, binding);
         EnsureSuccess(response);
         using var result = await response.Content.ReadFromJsonAsync<JsonDocument>(token);
-        if (result?.RootElement.ValueKind != JsonValueKind.Object ||
-            !result.RootElement.TryGetProperty("parse", out var parse) || parse.ValueKind != JsonValueKind.Object ||
+        if (result == null) throw new RouterException(RouterError.CommandFailed, "Missing command response.");
+        VerifyCommandResponse(result.RootElement);
+    }
+
+    private static void VerifyCommandResponse(JsonElement result)
+    {
+        if (result.ValueKind != JsonValueKind.Object ||
+            !result.TryGetProperty("parse", out var parse) || parse.ValueKind != JsonValueKind.Object ||
             !parse.TryGetProperty("status", out var status) || status.ValueKind != JsonValueKind.Array ||
             status.GetArrayLength() == 0 || status.EnumerateArray().Any(item => item.ValueKind != JsonValueKind.Object ||
                 !item.TryGetProperty("status", out var kind) || kind.ValueKind != JsonValueKind.String || RouterText.ReadString(kind) != "message"))
@@ -460,22 +477,38 @@ public sealed partial class RouterClient
     {
         private readonly List<string> other = [];
         private readonly Dictionary<(string Network, string Parameters), int> routes = [];
+        private readonly Dictionary<string, DnsRouteBinding>? bindings;
+        internal IReadOnlyDictionary<string, DnsRouteBinding>? Bindings => bindings;
 
         private ConfigurationState(ConfigurationState source)
         {
             other = source.other;
             routes = new(source.routes);
+            if (source.bindings != null) bindings = new(source.bindings);
         }
 
-        internal ConfigurationState WithSteps(IEnumerable<TransferStep> steps)
+        internal ConfigurationState WithSteps(IEnumerable<RouteStep> steps)
         {
             var copy = new ConfigurationState(this);
             foreach (var step in steps) step.Apply(copy);
             return copy;
         }
 
-        public ConfigurationState(string configuration)
+        internal void ChangeBinding(DnsTransferStep step)
         {
+            if (bindings == null || (step.Adding ? !bindings.TryAdd(step.Id, step.Binding) :
+                !step.PresentIn(this) || !bindings.Remove(step.Id))) throw Changed();
+        }
+
+        public ConfigurationState(string configuration, bool separateBindings = false)
+        {
+            if (separateBindings)
+            {
+                var dns = new DnsRouteTable(configuration, separateBindings: true);
+                bindings = dns.Lists.Where(l => l.Unsupported == null && l.Route != null)
+                    .ToDictionary(l => l.Id, l => l.Route!, StringComparer.Ordinal);
+                configuration = dns.Remainder;
+            }
             var parsed = RouteReport.Read(new StringReader(configuration)).Routes.ToDictionary(r => r.Line);
             using var reader = new StringReader(configuration);
             int number = 0;
@@ -489,7 +522,8 @@ public sealed partial class RouterClient
         }
 
         // В startup-config ссылки могут использовать rename, а в running-config — имя интерфейса.
-        internal static Dictionary<string, string?> ReadAliases(IReadOnlyList<string> lines)
+        internal static Dictionary<string, string?> ReadAliases(IReadOnlyList<string> lines,
+            Action<string, string>? onAlias = null)
         {
             var interfaces = lines.Where(line => line.StartsWith("interface ", StringComparison.Ordinal))
                 .Select(line => line[10..]).ToHashSet(StringComparer.Ordinal);
@@ -503,9 +537,12 @@ public sealed partial class RouterClient
                     if (lines[j].StartsWith("    rename ", StringComparison.Ordinal))
                         names.Add(lines[j][11..]);
                 foreach (var name in names)
+                {
+                    onAlias?.Invoke(name, id);
                     if (names.Count != 1 || name.Any(char.IsWhiteSpace) || id.Any(char.IsWhiteSpace) ||
                         interfaces.Contains(name) || !aliases.TryAdd(name, id))
                         aliases[name] = null;
+                }
             }
 
             return aliases;
@@ -562,10 +599,15 @@ public sealed partial class RouterClient
                 routes.Remove(key);
         }
 
-        public bool Matches(string text)
+        internal bool Contains(StaticRoute route) => routes.ContainsKey((route.Network, route.Parameters));
+
+        public bool Matches(string text) => Matches(new ConfigurationState(text, bindings != null));
+
+        internal bool Matches(ConfigurationState actual)
         {
-            var actual = new ConfigurationState(text);
-            return (other.SequenceEqual(actual.other) ||
+            return bindings?.Count == actual.bindings?.Count &&
+                    (bindings == null || bindings.All(pair => actual.bindings!.GetValueOrDefault(pair.Key) == pair.Value)) &&
+                    (other.SequenceEqual(actual.other) ||
                         ResolveInterfaces(other).SequenceEqual(ResolveInterfaces(actual.other))) &&
                     routes.Count == actual.routes.Count &&
                 routes.All(entry => actual.routes.GetValueOrDefault(entry.Key) == entry.Value);

@@ -389,13 +389,17 @@ On a WireGuard or AmneziaWG card, **Enable tunnel** and **Disable tunnel** open 
 
 ### Choose the direction and review the plan
 
-The wizard moves all manual and service IPv4 static routes on the source tunnel together, except the default route. For individual networks use **Routes**. Green means enabled in the configuration, red means disabled and grey means unknown.
+The wizard includes manual and service IPv4 static routes and global DNS list routes still assigned to the source tunnel. The default route and DNS resolver settings stay unchanged. For individual networks use **Routes**. Green means enabled in the configuration, red means disabled and grey means unknown.
 
 With at least two tunnels, choose **Transfer routes…** next to **+ Add tunnel** above the cards. Choose the source under **From** and the destination under **To**. If only one tunnel has routes, it is preselected as the source. With two tunnels, choosing one fills in the other field automatically. The arrow below the lists shows the direction. The button between the lists reverses it.
 
+**If you already moved the IPv4 routes**, choose the same direction again. Check that both IPv4 counts are zero and the source shows the remaining DNS routes. The plan will only switch the outgoing interface for those lists. If any IPv4 routes remain on the source tunnel, the wizard includes them in the same plan. You can leave all previously transferred routes in place.
+
 ![Step 1. Two service routes and one manual route will move from London to Amsterdam](assets/vpn-transfer-en.png)
 
-Use **Back** at the top of the window or press **Esc** to return from the plan to the selected tunnels, then to the cards. Going back clears the preview and keeps the selected direction for editing. Choose **Prepare transfer plan** to check the selection again. Routes only change after confirmation.
+For multiple IPv4 routes, the default batch size is **32**. Under **Routes per batch**, choose 16, 32, 64, 128 or **All at once**. Larger batches require fewer requests. The wizard shows how many networks can have both rules simultaneously. With 1,499 routes and a batch size of 32, at most 32 networks will have both rules at once. Disconnecting a VPN does not reduce the request size. The wizard leaves both tunnels in their current states. With **All at once** the router temporarily holds both old and new rules for every selected network. If the request is too large or times out, verify the current state before trying a smaller batch. Clear **Transfer IPv4 in batches** to send individual commands.
+
+Use **Back** at the top of the window or press **Esc** to return from the plan to the selected tunnels, then to the cards. Going back clears the preview and keeps the selected direction and batch size for editing. Choose **Prepare transfer plan** to check the selection again. Routes only change after confirmation.
 
 Select **Prepare transfer plan**. The app reads the destination interface and WireGuard peer status from Keenetic. When connected, the plan opens without a ping or a temporary route. If the router reports that the destination is offline, wait for it to connect and try again. The source tunnel can be offline.
 
@@ -405,9 +409,11 @@ Only when firmware does not report the connection status does the app offer a pi
 
 ![Step 2. Three pairs of route commands, a back button and a separate option to cancel the entire transfer](assets/vpn-plan-en.png)
 
-The second step shows the direction, route count and all commands in the plan. **Cancel transfer** cancels the entire plan. After confirmation the app reads the connection status again. For each network it adds the new rule, verifies both rules in the running configuration, removes the old one and checks the active path. It rechecks connectivity and paths before saving, then verifies both the configuration and active paths after saving. No reboot is requested.
+The second step shows the direction, route count and command pair for each network and DNS list. If a list has multiple bindings or unsupported options, the wizard identifies the list and stops the entire transfer before any writes. **Cancel transfer** cancels the entire plan. After confirmation the app reads the connection status again. For each IPv4 batch it sends one request to add the new rules, verifies the running and saved configurations and checks the destination tunnel again using peer status or an approved ping. If the check fails, the original rules for that batch stay in place. If it succeeds, the app sends a second request to remove the old rules, checks both configurations again and verifies the active paths of all networks moved so far. The progress bar tracks these checks.
 
-On failure before saving, the app attempts to restore rules in reverse order while the running and saved configurations match the expected states. Recovery is not guaranteed after concurrent edits, lost connectivity, app shutdown or a missing save response. Reconnect and inspect both configurations before retrying. Temporary coexistence of both routes and failure recovery have been tested on a simulator. Traffic may be interrupted briefly.
+After the IPv4 routes, the app switches one DNS list at a time. It checks connectivity to the destination, removes the old binding and adds the new one. It verifies both configurations after each command. The rule may briefly stop taking effect between the two commands. Domains, addresses, exclusions and the `auto` and `reject` options stay intact. The app rechecks connectivity and paths before saving once, then verifies both the configuration and active paths after saving. No reboot is requested.
+
+If the router applies only part of a batch or the response is lost before saving, the app reads the configuration again and attempts to undo only the confirmed changes. Recovery is not guaranteed after concurrent edits, lost connectivity or a missing save response. After an interruption, reconnect and review the proposed rollback. Clear **Restore in batches** to restore one command at a time. Wait for verification to finish even if the app offers to close afterwards. Batch transfers and recovery have been tested on a simulator. Traffic may be interrupted briefly.
 
 When connecting by hostname, check the path to the server's IP separately. The old tunnel remains available if you need to move the routes back. [Keenetic CLI reference for interface-bound ping](https://storage.googleapis.com/docs.help.keenetic.com/cli/4.1/en/cli_manual_kn-2410.pdf#page=663) · [WireGuard configuration example](https://support.keenetic.com/explorer-4g/kn-4910/en/43358-connecting-three-local-networks-via-wireguard-vpn.html)
 

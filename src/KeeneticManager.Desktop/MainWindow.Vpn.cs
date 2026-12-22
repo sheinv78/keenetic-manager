@@ -19,7 +19,10 @@ public partial class MainWindow
     private string? vpnDetail;
     private WireGuardTunnel? countedTunnel;
     private bool showVpnProbe;
-    private int managedRouteCount, manualRouteCount;
+    private int managedRouteCount, manualRouteCount, dnsRouteCount;
+    private readonly ComboBoxItem allVpnRoutes = new();
+    private int? SelectedBatchSize => VpnBatch.IsChecked != true ? 1 :
+        VpnBatchSize.SelectedItem == allVpnRoutes ? null : VpnBatchSize.SelectedItem as int? ?? TunnelTransfer.DefaultBatchSize;
     private bool CanStartVpnPlan => connected && session != null && draft?.PlanCount == 0 && !openingFile &&
         connectionCancellation == null && applyCancellation == null && vpnProbe == null &&
         !Observing && !recoveryPending && duplicatePreviews.Count == 0;
@@ -80,6 +83,10 @@ public partial class MainWindow
             if (VpnSwap.IsEnabled) VpnFrom.SelectedItem = VpnTo.SelectedItem;
         };
         VpnTemporaryProbe.IsCheckedChanged += (_, _) => OnVpnInputChanged();
+        object[] sizes = [.. TunnelTransfer.BatchSizes, allVpnRoutes];
+        VpnBatchSize.ItemsSource = sizes;
+        VpnBatchSize.SelectionChanged += (_, _) => OnVpnInputChanged();
+        VpnBatch.IsCheckedChanged += (_, _) => OnVpnInputChanged();
         VpnHost.PropertyChanged += (_, args) =>
         {
             if (args.Property != TextBox.TextProperty) return;
@@ -110,9 +117,9 @@ public partial class MainWindow
         foreach (VpnTunnelCard card in VpnCards.Children) card.NameEditor.IsVisible = false;
     }
 
-    private void AddTunnelCard(WireGuardTunnel tunnel, int routeCount)
+    private void AddTunnelCard(WireGuardTunnel tunnel, int routeCount, int dnsCount)
     {
-        var card = new VpnTunnelCard { DataContext = tunnel, RouteCount = routeCount };
+        var card = new VpnTunnelCard { DataContext = tunnel, RouteCount = routeCount + dnsCount, DnsRouteCount = dnsCount };
         VpnCards.Children.Add(card);
         bool CanEdit() => currentPage == "vpn" && !vpnWizardOpen && CanStartVpnPlan && !JournalBlocked &&
             draft!.Tunnels.Contains(tunnel);
@@ -184,6 +191,9 @@ public partial class MainWindow
             showVpnProbe = previous?.ProbeHost != null;
             VpnHost.Text = previous?.ProbeHost?.ToString() ?? "8.8.8.8";
             VpnTemporaryProbe.IsChecked = previous?.TemporaryRoute != null;
+            VpnBatch.IsChecked = previous?.Batched ?? true;
+            VpnBatchSize.SelectedItem = previous is { BatchSize: null } ? allVpnRoutes :
+                previous is { BatchSize: > 1 } ? previous.BatchSize.Value : TunnelTransfer.DefaultBatchSize;
         }
         finally { updatingVpn = false; }
         OnVpnInputChanged();
@@ -280,7 +290,8 @@ public partial class MainWindow
             VpnCards.Children.Clear();
             VpnCards.RowDefinitions.Clear();
             if (draft != null && connected)
-                foreach (var tunnel in draft.Tunnels) AddTunnelCard(tunnel, draft.TunnelRoutes(tunnel.Name).Count);
+                foreach (var tunnel in draft.Tunnels)
+                    AddTunnelCard(tunnel, draft.TunnelRoutes(tunnel.Name).Count, draft.TunnelDnsRoutes(tunnel.Name).Count);
             ArrangeVpnCards();
             updatingVpn = false;
         }
@@ -356,15 +367,31 @@ public partial class MainWindow
             var routes = source == null ? [] : draft!.TunnelRoutes(source.Name);
             managedRouteCount = routes.Count(route => RouteDraft.Owners(route).Length > 0);
             manualRouteCount = routes.Count - managedRouteCount;
+            dnsRouteCount = source == null ? 0 : draft!.TunnelDnsRoutes(source.Name).Count;
         }
-        var transferCount = managedRouteCount + manualRouteCount;
+        var ipv4Count = managedRouteCount + manualRouteCount;
+        var transferCount = ipv4Count + dnsRouteCount;
         VpnDirection.Text = hasPair ? $"{source!.ChoiceLabel}  →  {target!.ChoiceLabel}" :
             T(source == null ? "VpnChooseSource" : "VpnChooseTarget");
         VpnCounts.IsVisible = source != null;
         VpnCounts.Text = transferCount > 0
-            ? string.Format(culture, T("VpnCounts"), managedRouteCount, manualRouteCount, transferCount) : T("VpnNoRoutes");
+            ? string.Format(culture, T("VpnCounts"), managedRouteCount, manualRouteCount, dnsRouteCount, transferCount) : T("VpnNoRoutes");
         var canTransfer = VpnTransfer.IsVisible && transferCount > 0 && hasPair && target?.Enabled != false;
         VpnStage.IsVisible = canTransfer;
+        VpnBatchOptions.IsVisible = canTransfer && ipv4Count > 1;
+        VpnBatch.IsEnabled = editable;
+        VpnBatch.Content = T("VpnBatch");
+        VpnBatchSizeLabel.Text = T("VpnBatchSize");
+        AutomationProperties.SetName(VpnBatchSize, VpnBatchSizeLabel.Text);
+        VpnBatchSize.IsEnabled = editable && VpnBatch.IsChecked == true;
+        allVpnRoutes.Content = T("VpnBatchAll");
+        int overlap = Math.Min(ipv4Count, SelectedBatchSize ?? ipv4Count);
+        VpnBatchDetails.IsVisible = VpnBatchOptions.IsVisible;
+        VpnBatchDetails.Text = string.Format(culture, T("VpnBatchDetails"), overlap);
+        VpnBatchWarning.IsVisible = VpnBatchOptions.IsVisible && SelectedBatchSize == null && overlap > TunnelTransfer.DefaultBatchSize;
+        VpnBatchWarning.Text = string.Format(culture, T("VpnBatchWarning"), TunnelTransfer.DefaultBatchSize);
+        VpnDnsNotice.IsVisible = canTransfer && dnsRouteCount > 0;
+        VpnDnsNotice.Text = T(ipv4Count == 0 ? "VpnDnsOnlyNotice" : "VpnDnsNotice");
         VpnHostLabel.IsVisible = VpnHost.IsVisible = canTransfer && showVpnProbe;
         VpnTemporaryProbe.IsVisible = VpnHost.IsVisible && target?.Enabled == true;
         VpnTemporaryLabel.Text = T("VpnTemporaryLabel");
@@ -525,7 +552,7 @@ public partial class MainWindow
                 }
             }
             showVpnProbe = status.Online == null;
-            var plan = snapshot.StageTunnelTransfer(source.Name, target.Name, status, host, temporary);
+            var plan = snapshot.StageTunnelTransfer(source.Name, target.Name, status, host, temporary, SelectedBatchSize);
             vpnMessage = plan.Issue;
             vpnDetail = plan.Network;
             if (plan.Count > 0) OpenDraft();

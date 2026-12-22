@@ -46,12 +46,20 @@ public partial class MainWindow
                 }
             };
         }
+        KeepWindowOpen.Click += (_, _) => CloseAfterPlan.IsVisible = false;
         Closing += (_, args) =>
         {
             if (args.Cancel || exiting || args.CloseReason != WindowCloseReason.WindowClosing) return;
-            // Дождёмся проверки и возможного отката, прежде чем завершать приложение.
-            if (applyCancellation != null || TrayAvailable) args.Cancel = true;
-            if (TrayAvailable) Hide();
+            if (TrayAvailable)
+            {
+                args.Cancel = true;
+                Hide();
+            }
+            else if (applyCancellation != null)
+            {
+                args.Cancel = true;
+                CloseAfterPlan.IsVisible = true;
+            }
         };
         PropertyChanged += (_, args) =>
         {
@@ -59,6 +67,15 @@ public partial class MainWindow
                 Hide();
         };
         ConfigureBackground();
+    }
+
+    private void FinishPendingClose(bool verified)
+    {
+        if (!CloseAfterPlan.IsVisible) return;
+        CloseAfterPlan.IsVisible = false;
+        if (!verified || exiting) return;
+        exiting = true;
+        Close();
     }
 
     private void ConfigureBackground()
@@ -88,7 +105,12 @@ public partial class MainWindow
         menu.Items.Add(new NativeMenuItemSeparator());
         trayExit = Add(() =>
         {
-            if (applyCancellation != null) { RestoreMainWindow("plan"); return; }
+            if (applyCancellation != null)
+            {
+                RestoreMainWindow("plan");
+                CloseAfterPlan.IsVisible = true;
+                return;
+            }
             exiting = true;
             RestoreMainWindow();
             Close();

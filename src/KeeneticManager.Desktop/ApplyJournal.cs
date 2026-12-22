@@ -6,7 +6,7 @@ using Microsoft.Data.Sqlite;
 namespace KeeneticManager.Desktop;
 
 internal sealed record ApplyReview(string Message, string? Id = null, string[]? Commands = null, string? Snapshot = null,
-    PendingTunnel? Tunnel = null)
+    PendingTunnel? Tunnel = null, bool Batched = false)
 {
     internal bool Blocks => Message is not ("JournalOriginal" or "JournalSaved" or "JournalClosed");
 }
@@ -17,6 +17,7 @@ internal sealed class ApplyJournal : IDisposable
 {
     private readonly SqliteConnection database;
     private string id = Guid.NewGuid().ToString("N");
+    private bool dnsTransfer;
 
     internal static string FileFor(string settings, Uri address)
     {
@@ -66,7 +67,8 @@ internal sealed class ApplyJournal : IDisposable
 
     internal void Begin(RouteDraft draft)
     {
-        var original = new RouterClient.ConfigurationState(draft.Baseline).Fingerprint();
+        dnsTransfer = draft.Transfer is { Dns.Count: > 0 };
+        var original = new RouterClient.ConfigurationState(draft.Baseline, dnsTransfer).Fingerprint();
         if (draft.PendingImport is { } pending)
         {
             // Под эксклюзивной блокировкой проверяем, что операция по-прежнему ждёт сохранения.
@@ -93,7 +95,7 @@ internal sealed class ApplyJournal : IDisposable
         using var update = database.CreateCommand();
         update.CommandText = "UPDATE pending SET saving=$target WHERE id=$id";
         update.Parameters.AddWithValue("$id", id);
-        update.Parameters.AddWithValue("$target", new RouterClient.ConfigurationState(target).Fingerprint());
+        update.Parameters.AddWithValue("$target", new RouterClient.ConfigurationState(target, dnsTransfer).Fingerprint());
         if (update.ExecuteNonQuery() != 1) throw new InvalidDataException("Missing pending operation.");
     }
 
@@ -106,7 +108,7 @@ internal sealed class ApplyJournal : IDisposable
     }
 
     internal static async Task<string> ApplyAsync(string path, RouterClient client, RouteDraft draft,
-        Action<string> progress, CancellationToken token)
+        Action<string> progress, CancellationToken token, Action<TransferProgress>? transferProgress = null)
     {
         try
         {
@@ -123,7 +125,7 @@ internal sealed class ApplyJournal : IDisposable
                 {
                     try { journal.Saving(target); }
                     catch (Exception ex) when (StorageFailure(ex)) { throw JournalError(); }
-                });
+                }, transferProgress);
                 journal.Finish(journal.id);
                 return saved;
             }
@@ -140,7 +142,7 @@ internal sealed class ApplyJournal : IDisposable
     private static RouterException JournalError() => new(RouterError.JournalUnavailable, "Cannot update the apply journal.");
 
     internal async Task<ApplyReview?> InspectAsync(RouterClient client, string saved,
-        CancellationToken token, ApplyReview? approved = null)
+        CancellationToken token, ApplyReview? approved = null, Action<int>? verified = null)
     {
         using var query = database.CreateCommand();
         query.CommandText = "SELECT id,original,steps,saving FROM pending WHERE slot=1";
@@ -155,7 +157,8 @@ internal sealed class ApplyJournal : IDisposable
             saving = row.IsDBNull(3) ? null : row.GetString(3);
         }
         var running = await client.ReadCurrentConfigurationAsync(token);
-        var state = new RouterClient.ConfigurationState(saved);
+        var hashes = steps.Split('\n');
+        var state = new RouterClient.ConfigurationState(saved, RouterClient.IsDnsTransferJournal(hashes));
         // Снимок окна мог устареть до получения блокировки, в том числе во время сохранения в другом окне.
         if (!state.Matches(await client.RefreshStartupConfigurationAsync(token))) return new("JournalReadFailed");
         var fingerprint = state.Fingerprint();
@@ -178,12 +181,11 @@ internal sealed class ApplyJournal : IDisposable
                 return new("JournalTunnel", Tunnel: pending);
             return new("JournalConflict");
         }
-        var hashes = steps.Split('\n');
         var commands = RouterClient.PreviewInterruptedRoutes(saved, running, hashes);
         if (commands == null) return new("JournalConflict");
         if (approved?.Id != operation || approved.Commands == null || !approved.Commands.SequenceEqual(commands))
-            return new("JournalRollback", operation, commands);
-        await client.RestoreInterruptedRoutesAsync(saved, running, hashes, approved.Commands, token);
+            return new("JournalRollback", operation, commands, Batched: RouterClient.IsBatchJournal(hashes));
+        await client.RestoreInterruptedRoutesAsync(saved, running, hashes, approved.Commands, approved.Batched, token, verified);
         Finish(operation);
         return new("JournalOriginal");
     }
