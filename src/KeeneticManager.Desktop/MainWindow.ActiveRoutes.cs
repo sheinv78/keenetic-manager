@@ -20,12 +20,15 @@ public partial class MainWindow
     private void InitializeActiveRoutes()
     {
         InitializeActiveRouteOrder();
+        InitializeHostCheck();
         RouteTabs.SizeChanged += (_, _) => RouteTabs.Classes.Set("compact", RouteTabs.Bounds.Width < 540);
         RouteTabs.SelectionChanged += async (_, args) =>
         {
             if (args.Source != RouteTabs) return;
             navigationRevision++;
-            if (RouteTabs.SelectedItem == DnsRoutesTab) ExitRouteSelection();
+            if (RouteTabs.SelectedItem == DnsRoutesTab || RouteTabs.SelectedItem == HostCheckTab) ExitRouteSelection();
+            if (RouteTabs.SelectedItem != HostCheckTab) ResetHostCheck();
+            else RenderHostCheck();
             RenderDnsRoutes();
             if (RouteTabs.SelectedItem == DetailedAnalysisTab)
                 analysisOrigin = args.RemovedItems.OfType<TabItem>().FirstOrDefault();
@@ -93,6 +96,8 @@ public partial class MainWindow
 
     private void ResetActiveRoutes()
     {
+        ResetHostCheck();
+        HostInput.Text = "";
         CancelActiveRead();
         ClearActiveLabels();
         activeRows = null;
@@ -135,15 +140,7 @@ public partial class MainWindow
         catch (RouterException ex)
         {
             if (activeRead == request && session == client)
-                activeError = ex.Kind switch
-                {
-                    RouterError.Timeout => "TimeoutError",
-                    RouterError.Unreachable => "NetworkError",
-                    RouterError.CertificateError => "CertificateError",
-                    RouterError.AuthenticationFailed => "ActiveLoginRequired",
-                    RouterError.AccessDenied => "ActiveAccessDenied",
-                    _ => "ActiveReadError"
-                };
+                activeError = ActiveReadIssue(ex);
         }
         finally
         {
@@ -156,6 +153,16 @@ public partial class MainWindow
             }
         }
     }
+
+    private static string ActiveReadIssue(RouterException ex) => ex.Kind switch
+    {
+        RouterError.Timeout => "TimeoutError",
+        RouterError.Unreachable => "NetworkError",
+        RouterError.CertificateError => "CertificateError",
+        RouterError.AuthenticationFailed => "ActiveLoginRequired",
+        RouterError.AccessDenied => "ActiveAccessDenied",
+        _ => "ActiveReadError"
+    };
 
     private async void DescribeActiveRoutes(IReadOnlyList<ActiveRoute> rows, RouteReport snapshot)
     {

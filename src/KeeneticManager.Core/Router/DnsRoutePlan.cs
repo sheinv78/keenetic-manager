@@ -65,6 +65,9 @@ internal sealed class DnsRoutePlan
         return null;
     }
 
+    internal DnsRoutePlan AfterServiceRoutes(IEnumerable<RouterClient.RouteStep> steps) =>
+        new(Before, After, remainder.WithSteps(steps));
+
     private RouterClient.ConfigurationState RestAfter(int count) =>
         count == 0 ? remainder : remainder.WithSteps(Move!.Steps.Take(count));
 

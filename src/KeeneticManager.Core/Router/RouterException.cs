@@ -24,14 +24,18 @@ public enum RouterError
     RoutesRestored,
     RouteCommandUnsupported,
     JournalUnavailable,
-    WireGuardAscUnsupported
+    WireGuardAscUnsupported,
+    TunnelRemovalRestored
 }
 
 public enum DnsFailure { Command, Configuration, Proxy, Query, Traffic, Cached, Counters, Timeout }
 
+internal enum SnapshotConflict { SavedChanged, UnsavedChanges, DuplicateTunnel }
+
 public sealed class RouterException : Exception
 {
     public RouterError Kind { get; }
+    internal SnapshotConflict? Conflict { get; init; }
     public string? WireGuardSetting { get; internal init; }
     public DnsFailure? DnsFailure { get; internal init; }
 

@@ -65,6 +65,25 @@ public sealed class ApplyJournalTests : IDisposable
     }
 
     [Fact]
+    public async Task Reconnect_recognizes_an_applied_plan_when_tunnel_address_notation_differs()
+    {
+        var saved = Target.Replace("    private-key", "    ip address 10.77.0.9 255.255.255.255\n    private-key");
+        var running = saved.Replace("10.77.0.9 255.255.255.255", "10.77.0.9/32");
+        var draft = new RouteDraft(Address, saved.Replace(New, Old));
+        Assert.True(draft.Stage([draft.Report.Routes.Single()], "Wireguard1"));
+        using (var pending = new ApplyJournal(FileName))
+        {
+            pending.Begin(draft);
+            pending.Saving(running);
+        }
+        var device = new Device(running) { Saved = saved };
+        using var client = new RouterClient(Address, device);
+        using var journal = new ApplyJournal(FileName);
+        Assert.Equal("JournalSaved", (await journal.InspectAsync(client, saved, default))!.Message);
+        Assert.Empty(device.Commands);
+    }
+
+    [Fact]
     public async Task A_lost_save_reply_is_verified_on_reconnect_without_replaying_the_command()
     {
         var device = new Device(Baseline) { LoseSaveReply = true };

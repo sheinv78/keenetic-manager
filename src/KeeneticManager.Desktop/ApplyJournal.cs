@@ -130,7 +130,8 @@ internal sealed class ApplyJournal : IDisposable
                 return saved;
             }
             catch (RouterException ex) when ((!started && draft.PendingImport == null) || ex.Kind is RouterError.RoutesRestored or
-                RouterError.ResolverRestored or RouterError.TransferRestored or RouterError.ZoneRestored or RouterError.DnsRoutesRestored)
+                RouterError.ResolverRestored or RouterError.TransferRestored or RouterError.ZoneRestored or
+                RouterError.DnsRoutesRestored or RouterError.TunnelRemovalRestored)
             {
                 journal.Finish(journal.id);
                 throw;
@@ -166,7 +167,10 @@ internal sealed class ApplyJournal : IDisposable
         {
             string message;
             if (fingerprint == original) message = "JournalOriginal";
-            else if (fingerprint == saving) message = "JournalSaved";
+            // Перед сохранением записан отпечаток running. Запись масок в startup может отличаться.
+            else if (fingerprint == saving || saving != null &&
+                new RouterClient.ConfigurationState(running, RouterClient.IsDnsTransferJournal(hashes)).Fingerprint() == saving)
+                message = "JournalSaved";
             else if (approved?.Id == operation && approved.Snapshot == fingerprint) message = "JournalClosed";
             else return new("JournalExternal", operation, Snapshot: fingerprint);
             Finish(operation);

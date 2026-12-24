@@ -14,8 +14,17 @@ public partial class VpnTunnelCard : UserControl
         control.Classes.Set("neutral", enabled == null);
     }
 
-    internal static string StateLabel(bool? enabled) =>
-        enabled switch { true => "VpnEnabled", false => "VpnDisabled", null => "VpnUnknownState" };
+    internal static (string Label, bool? Color) StateDisplay(bool? saved, TunnelStatus live) =>
+        (live.Enabled, live.Online) switch
+        {
+            (false, _) => ("VpnDisabled", false),
+            (_, false) when live.Enabled == true || saved != false => ("VpnOfflinePeer", false),
+            (_, true) => ("VpnOnlinePeer", true),
+            (true, _) => ("VpnEnabled", true),
+            _ when saved == true => ("VpnSavedEnabled", null),
+            _ when saved == false => ("VpnSavedDisabled", false),
+            _ => ("VpnUnknownState", null)
+        };
 
     internal WireGuardTunnel Tunnel => (WireGuardTunnel)DataContext!;
     internal int RouteCount { get; init; }
@@ -38,15 +47,18 @@ public partial class VpnTunnelCard : UserControl
         StageName.IsEnabled = NameEditor.IsVisible && Rename.IsEnabled && valid && title != Tunnel.DisplayName;
     }
 
-    internal void Render(Func<string, string> text, CultureInfo culture, bool editable)
+    internal void Render(Func<string, string> text, CultureInfo culture, bool editable, TunnelStatus live)
     {
         var tunnel = Tunnel;
         TunnelTitle.Text = string.IsNullOrWhiteSpace(tunnel.DisplayName) ? tunnel.Name : tunnel.DisplayName;
         InterfaceId.Text = tunnel.Name;
         InterfaceId.IsVisible = TunnelTitle.Text != tunnel.Name;
-        State.Text = text(StateLabel(tunnel.Enabled));
-        SetStateColor(State, tunnel.Enabled);
-        SetStateColor(Badge, tunnel.Enabled);
+        var state = StateDisplay(tunnel.Enabled, live);
+        State.Text = text(state.Label);
+        SetStateColor(State, state.Color);
+        SetStateColor(Badge, state.Color);
+        StateMismatch.IsVisible = live.Enabled.HasValue && tunnel.Enabled.HasValue && live.Enabled != tunnel.Enabled;
+        StateMismatch.Text = text("VpnStateMismatch");
         Internet.Text = text(tunnel.InternetAccess ? "VpnInternetOn" : "VpnInternetOff");
         Dns.IsVisible = tunnel.IgnoresDns;
         Dns.Text = text("VpnDnsOff");
@@ -54,10 +66,10 @@ public partial class VpnTunnelCard : UserControl
             ? string.Format(culture, text("VpnRouteTypes"), RouteCount - DnsRouteCount, DnsRouteCount)
             : string.Format(culture, text("VpnRouteCount"), RouteCount);
         Actions.IsVisible = !NameEditor.IsVisible;
-        Toggle.IsVisible = tunnel.Enabled.HasValue;
-        Toggle.IsEnabled = editable && tunnel.Enabled.HasValue;
+        Toggle.IsVisible = tunnel.Enabled.HasValue && !StateMismatch.IsVisible;
+        Toggle.IsEnabled = editable && Toggle.IsVisible;
         Rename.IsEnabled = editable && tunnel.CanRename;
-        Delete.IsEnabled = editable;
+        Delete.IsEnabled = editable && !StateMismatch.IsVisible;
         Label(Toggle, tunnel.Enabled == true ? "VpnDisable" : "VpnEnable");
         Label(Rename, string.IsNullOrWhiteSpace(tunnel.DisplayName) ? "VpnSetName" : "VpnRename");
         Label(Delete, "VpnDelete");

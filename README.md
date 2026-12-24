@@ -8,13 +8,13 @@ Keenetic Manager is a Windows and Linux desktop app for managing IPv4 and DNS ro
 
 The app and configuration editor follow the system theme by default. Select the light or dark theme at the bottom of the sidebar or on the editor toolbar. Both windows share this setting and remember it after restart. Select **System theme** to resume automatic switching.
 
-**[Release 0.5.1](https://github.com/sheinv78/keenetic-manager/releases/tag/v0.5.1)**
+**[Release 0.6.0](https://github.com/sheinv78/keenetic-manager/releases/tag/v0.6.0)**
 
-[Windows x64 installer](https://github.com/sheinv78/keenetic-manager/releases/download/v0.5.1/KeeneticManager-0.5.1-win-x64-setup.exe) · [Windows x64 ZIP](https://github.com/sheinv78/keenetic-manager/releases/download/v0.5.1/KeeneticManager-0.5.1-win-x64.zip) · [Debian and Ubuntu x64](https://github.com/sheinv78/keenetic-manager/releases/download/v0.5.1/keenetic-manager_0.5.1_amd64.deb)
+[Windows x64 installer](https://github.com/sheinv78/keenetic-manager/releases/download/v0.6.0/KeeneticManager-0.6.0-win-x64-setup.exe) · [Windows x64 ZIP](https://github.com/sheinv78/keenetic-manager/releases/download/v0.6.0/KeeneticManager-0.6.0-win-x64.zip) · [Debian and Ubuntu x64](https://github.com/sheinv78/keenetic-manager/releases/download/v0.6.0/keenetic-manager_0.6.0_amd64.deb)
 
 All three packages include .NET. Download the matching `.sha256` file from the release page to verify your package.
 
-**Upgrading to 0.5.1.** In version 0.4.1 or later, select **Updates → Check for app updates** and open the release page. Versions 0.3.0 and 0.4.0 only check RockBlack lists, so use the download links above. Quit the app, including the tray icon. On Windows, run the installer over the existing installation or extract the ZIP into a separate folder. On Debian or Ubuntu, install the new DEB using the command below. You can keep the previous installation in place during the upgrade.
+**Upgrading to 0.6.0.** In version 0.4.1 or later, select **Updates → Check for app updates** and open the release page. Versions 0.3.0 and 0.4.0 only check RockBlack lists, so use the download links above. Quit the app, including the tray icon. On Windows, run the installer over the existing installation or extract the ZIP into a separate folder. On Debian or Ubuntu, install the new DEB using the command below. You can keep the previous installation in place during the upgrade.
 
 [Windows setup](#windows-x64-installer) · [ZIP](#windows-x64-zip) · [Linux setup](#linux-x64-deb) · [Run from source](#run-from-source)
 
@@ -22,7 +22,7 @@ All three packages include .NET. Download the matching `.sha256` file from the r
 
 ## Check a service’s routes and choose a VPN
 
-The screenshots show Keenetic Manager 0.5.1 with a simulated router and a sample catalog. In version 0.3.0, the **IPv4 rules** tab was called **Configured**.
+The screenshots show Keenetic Manager 0.6.0 with a simulated router and a sample catalog. In version 0.3.0, the **IPv4 rules** tab was called **Configured**.
 
 Open **Router**, enter the address, username and password, then click **Connect** or press Enter in the password field.
 
@@ -50,9 +50,9 @@ Before your first change, back up the settings using **Configuration → Export 
 
 ## Windows x64 installer
 
-In PowerShell, run `Get-FileHash .\KeeneticManager-0.5.1-win-x64-setup.exe -Algorithm SHA256` and compare the result with the checksum in the `.sha256` file. For the ZIP, substitute the archive name.
+In PowerShell, run `Get-FileHash .\KeeneticManager-0.6.0-win-x64-setup.exe -Algorithm SHA256` and compare the result with the checksum in the `.sha256` file. For the ZIP, substitute the archive name.
 
-Run `KeeneticManager-0.5.1-win-x64-setup.exe`. Setup adds a Start menu shortcut for the current user and offers an optional desktop shortcut. It includes .NET and requires no administrator privileges. Start the app manually after installation. Saved credentials may reconnect automatically.
+Run `KeeneticManager-0.6.0-win-x64-setup.exe`. Setup adds a Start menu shortcut for the current user and offers an optional desktop shortcut. It includes .NET and requires no administrator privileges. Start the app manually after installation. Saved credentials may reconnect automatically.
 
 Close the app before updating. If background mode is enabled, choose **Exit** from the tray menu. Run the new installer. If a portable copy starts at login, enable that option again in the installed app.
 
@@ -68,7 +68,7 @@ To create a local build, use Windows x64, PowerShell 7.2 or newer and the .NET 1
 
 ## Linux x64 DEB
 
-Place the package and its `.sha256` file in the same folder. In that folder, run `sha256sum -c keenetic-manager_0.5.1_amd64.deb.sha256`. If verification succeeds, run `sudo apt install ./keenetic-manager_0.5.1_amd64.deb`. Start **Keenetic Manager** from the application menu or run `keenetic-manager`. The .NET runtime is included. Run `keenetic-manager --check-startup` to check both interface languages without connecting to a router.
+Place the package and its `.sha256` file in the same folder. In that folder, run `sha256sum -c keenetic-manager_0.6.0_amd64.deb.sha256`. If verification succeeds, run `sudo apt install ./keenetic-manager_0.6.0_amd64.deb`. Start **Keenetic Manager** from the application menu or run `keenetic-manager`. The .NET runtime is included. Run `keenetic-manager --check-startup` to check both interface languages without connecting to a router.
 
 To build locally, run `bash packaging/build-linux.sh` from the repository root on Debian or Ubuntu amd64 with a graphical session (including WSLg), .NET 11 SDK, Python 3, dpkg and desktop-file-utils. The script validates the desktop entry, compares the extracted files and checks startup before writing the DEB and SHA-256 file to `bin/releases`.
 
@@ -166,6 +166,22 @@ When editing routes manually or comparing profiles, enable **Show all interfaces
 
 Route tables, analysis, change descriptions and the DNS observation device list display UTF-8 text that the router encoded as `\xHH` sequences. Route searches accept both the readable text and the original spelling. The configuration view, exports and commands preserve the original text. Malformed escape sequences remain visible.
 
+### Check the path to a host
+
+Open **Routes → Check path**, enter a domain, an HTTP or HTTPS URL, or one IPv4 address, and press Enter or **Check**. Only the host of a URL is used. The check does not open the site or change router settings.
+
+For a domain, the app requests IPv4 addresses using this computer’s DNS, then reads the router’s main IPv4 table again. Each result shows the outbound interface, matching networks, gateway and metric when available. The longest prefix wins. Metrics break ties when all are known. Ambiguous paths remain marked as such. Saved rules, DNS lists, exclusions and matching addresses in the router’s DNS cache are shown separately.
+
+These results describe the IPv4 table at the time of the check. A browser using its own DNS or a device with its own policy may take a different path. Files only show saved rules. Offline snapshots can also show the last saved table. Use the site’s destination address, since the address a site displays to visitors usually identifies their Internet connection.
+
+When a VPN route matches, select **Exclude from VPN…** and choose the domain or one IPv4 address.
+
+- **Route directly…** prepares a rule for the selected ISP. DNS rules cover subdomains and require the router’s DNS. A /32 affects every site on that address and stays in place if the site changes IPs.
+- **Exclude from rule** removes one address from the selected static route. For a wider network the app retains the other addresses in separate subnets. This requires an unambiguous rule without nested routes. Check the remaining path, which may still use a VPN.
+- **Exclude from list** edits only the chosen DNS list. A parent domain or network match adds an exclusion. For the only entry, the VPN binding is removed and the list is kept.
+
+Each action opens a plan for review. Review the commands before applying and run the check again after saving.
+
 ### Edit routes
 
 Connect to the router and open **Routes → IPv4 rules → All routes**.
@@ -175,17 +191,24 @@ Connect to the router and open **Routes → IPv4 rules → All routes**.
 
 Open **Change plan** to review the router address and the commands for each network. You can remove individual items. **Confirm and apply to router** sends the approved commands over RCI in the current session. The app checks the running configuration before saving and reads back the result.
 
+For plans that only add or only remove multiple simple IPv4 routes, you can select **Send up to 32 IPv4 routes per request**. This includes eligible service plans. The app verifies each batch and saves separately. The default is one command per request.
+
+If the configuration changes before the first command, the session and plan stay open. Check unsaved changes on the router. If you discard them, you can retry the plan. If the saved configuration has changed, cancel the outdated plan and refresh the snapshot on the **Router** page.
+
 Edits support global routes with one rule per network and an outgoing interface declared in the snapshot. Moving a route preserves supported flags and a simple comment. Deleting a row removes the rule for its entire range, including any services that share it.
 
 ## Route a service through an interface
 
 The app reads the Global directory of one [RockBlack](https://github.com/RockBlack-VPN/ip-address) ZIP snapshot as data. The catalog shows its service count, date and revision above the search box. **Refresh catalog** checks for changes. The accepted snapshot stays available across restarts and failed downloads.
 
-The label above the routing buttons shows how many networks your choice covers. When you have a catalog or local profile, your choice applies to the whole profile. Without a profile, you can switch only the networks assigned to this service on the router.
+Select **By IP address**, **By DNS**, or both on the service card. With both selected, the IPv4 networks and the domain list use the same exit in a single plan. Clearing a checkbox leaves those rules unchanged.
+
+- **By IP address** is selected by default. It covers every network in the catalog or local profile. Without a profile, you can switch only the networks assigned to this service on the router.
+- **By DNS** uses the profile’s domains. If the profile has none, the app shows domains from a router list with the same name or prompts you to enter one domain per line. Review the list before confirming. An exact match keeps the existing exclusions and route flags. If domains overlap other rules, review the lists under **DNS routes**. Clients must use the router’s DNS for these rules to work.
 
 Choose **Via tunnel** or **Direct**. Direct uses the provider connection even when the default route uses a VPN. If several connections are available, pick one next to the button. A single connection is selected automatically.
 
-Choose **Add another service** to adjust several services in one plan. The app rebuilds the plan from the saved snapshot, combines compatible networks and preserves each service’s ranges. If two services require different exits for a shared range, the app shows the network and both assignments and leaves your previous plan intact.
+In an IPv4-only plan, choose **Add another service** to adjust several services together. The app rebuilds the plan from the saved snapshot, combines compatible networks and preserves each service’s ranges. If two services require different exits for a shared range, the app shows the network and both assignments and leaves your previous plan intact.
 
 Review the number of IPv4 addresses that would change exit and the other RockBlack profiles sharing them. The app compares the active IPv4 table with the proposed routes. The commands appear directly below the plan description. The app writes to the router only after you confirm.
 
@@ -195,9 +218,11 @@ Service tiles show the paths to service addresses in the routing table. Green me
 
 In wide windows, the selected service stays on the right as you scroll through the catalog. In narrow windows, its settings appear below the tiles. The number of rows and columns adapts to the window size.
 
-When connected, opening **Services** reads the router’s active IPv4 table. Tiles show **Via VPN**, **Direct**, or **VPN and direct**. Select a service to see the percentage of its addresses using each path, including the default route. **Path unknown** indicates insufficient routing information.
+When connected, opening **Services** reads the router’s active IPv4 table. **IPv4 · Via VPN** means that all known addresses for the service use a VPN according to that table, even if the service has no dedicated rule. Select a service to see the percentage of its addresses using each path, including the default route. **IPv4 · Path unknown** indicates insufficient routing information. A **DNS** line appears only when a matching list has a route.
 
-**No separate rule** means that existing routes determine the path, including manual routes and rules shared with other services. Choose **Remove service rule** to remove the assignment while preserving ranges used by other services. Choices marked **Planned** leave the current percentages unchanged until applied.
+The **With DNS routes** filter shows services matching routed domain lists. **DNS** shows the configured exit for each list and how many domains match, accounting for subdomains and exclusions. For a profile without domains the app marks matches by list name separately. **IPv4** shows the path in the address table. A DNS rule may use a VPN even when the catalog addresses route directly.
+
+**No separate rule** means that existing routes determine the path, including manual routes and rules shared with other services. **Remove service rule** removes the selected assignments. Removing a DNS route keeps the domain list on the router without an assigned exit. Choices marked **Planned** leave the current percentages unchanged until applied.
 
 When at least one path is known, the service card shows **Via VPN** and **Direct** network lists just below the routing buttons.
 
@@ -358,11 +383,15 @@ Tested on a simulator. Single-label support for `ru` needs device verification. 
 
 In **VPN connections**, each tunnel has its own card with its name, interface ID, state, Internet access settings and route count. The cards appear in two columns on wide screens and one column in narrow windows.
 
+Opening this page reads the current interface states. **Disabled** means the interface is off. **Offline** indicates a connectivity problem. If the router cannot report a state, the label identifies the saved snapshot as the source. When the current state differs from the saved one, check pending changes and refresh the snapshot before switching.
+
 In this example, London has three routes to move to Amsterdam. If both tunnels are already set up, [skip to choosing the direction](#choose-the-direction-and-review-the-plan).
 
 ![London and Amsterdam tunnel cards with Transfer routes next to Add tunnel](assets/vpn-cards-en.png)
 
 ### Import WireGuard and AmneziaWG profiles
+
+If the interface address, peer key and endpoint match an existing tunnel, the app warns about the duplicate before creating a plan. This check also covers disabled tunnels.
 
 Import uses the file name without the extension. For example, “London 2.conf” becomes “London 2”. Check the name in the plan before saving. The app omits the folder and replaces unsupported characters with spaces. If the file name contains no letters or digits, you can name the tunnel after import.
 
@@ -393,7 +422,7 @@ On a WireGuard or AmneziaWG card, **Enable tunnel** and **Disable tunnel** open 
 
 ### Choose the direction and review the plan
 
-The wizard includes manual and service IPv4 static routes and global DNS list routes still assigned to the source tunnel. The default route and DNS resolver settings stay unchanged. For individual networks use **Routes**. Green means enabled in the configuration, red means disabled and grey means unknown.
+The wizard includes manual and service IPv4 static routes and global DNS list routes still assigned to the source tunnel. The default route and DNS resolver settings stay unchanged. For individual networks use **Routes**. The wizard shows the same states as the tunnel cards.
 
 With at least two tunnels, choose **Transfer routes…** next to **+ Add tunnel** above the cards. Choose the source under **From** and the destination under **To**. If only one tunnel has routes, it is preselected as the source. With two tunnels, choosing one fills in the other field automatically. The arrow below the lists shows the direction. The button between the lists reverses it.
 
@@ -423,7 +452,7 @@ When connecting by hostname, check the path to the server's IP separately. The o
 
 ### Remove the old tunnel
 
-To remove a saved tunnel, move or remove its routes, check other references and disable it. Choose **Delete…** on its card. Verify the name and interface ID in the plan. **Keep tunnel** discards the plan. **Delete tunnel** removes the selected tunnel settings and keys and saves the configuration. Restoring them requires the original file or a backup.
+Move or remove the tunnel’s routes and check other references. Choose **Delete…** on its card and verify the name and interface ID in the plan. **Keep tunnel** discards the plan without changing the router. Once you confirm **Delete tunnel**, the app automatically disables the interface if enabled, checks that it is down, removes that tunnel’s settings and keys, and saves the configuration once. Restoring them requires the original file or a backup.
 
 ## Optimize routes
 

@@ -18,7 +18,7 @@ public class TunnelRemovalTests
     private const string Save = "system configuration save";
     private const string Remove = "no interface Wireguard1";
 
-    private static string Configuration(int count, int skip = -1)
+    private static string Configuration(int count, int skip = -1, bool enabled = false)
     {
         string[] titles = ["London", "Amsterdam", "Amsterdam", "Frankfurt"];
         var blocks = new List<string> { "interface ISP\n    ip global 100\n    up\n!" };
@@ -38,7 +38,7 @@ public class TunnelRemovalTests
                         allow-ips 0.0.0.0 0.0.0.0
                         connect
                     !
-                    {(i == 0 && count > 1 ? "up" : "down")}
+                    {(i == 0 && count > 1 || enabled && i == (count == 1 ? 0 : 1) ? "up" : "down")}
                 !
                 """.ReplaceLineEndings("\n"));
         }
@@ -66,13 +66,14 @@ public class TunnelRemovalTests
     }
 
     [Fact]
-    public void Active_ambiguous_unknown_and_malformed_interfaces_cannot_be_removed()
+    public void Referenced_ambiguous_unknown_and_malformed_interfaces_cannot_be_removed()
     {
         string original = Configuration(3);
         var draft = new RouteDraft(Address, original);
         Assert.Equal(("VpnDeleteRoutes", 1), draft.StageTunnelRemoval("Wireguard0"));
-        var active = new RouteDraft(Address, Configuration(1).Replace("    down", "    up"));
-        Assert.Equal("VpnDeleteActive", active.StageTunnelRemoval("Wireguard0").Issue);
+        var active = new RouteDraft(Address, Configuration(3, enabled: true) + "\ndns-proxy route object-group news Wireguard1 auto");
+        Assert.Equal("VpnDeleteReferences", active.StageTunnelRemoval("Wireguard1").Issue);
+        Assert.Equal(0, active.PlanCount);
         foreach (var name in new[] { "ISP", "Wireguard1; reboot", "Wireguard9", "Wireguard1\nup", "wireguard1" })
             Assert.Equal("VpnDeleteUnknown", draft.StageTunnelRemoval(name).Issue);
         foreach (var config in new[] { original.Replace("    down", "    !"), original + "\ninterface Wireguard1\n    down",
@@ -124,17 +125,58 @@ public class TunnelRemovalTests
         Assert.Equal(new[] { Remove, Save }.Take(writes), router.Commands);
     }
 
+    [Theory]
+    [InlineData("stale-running", 0)]
+    [InlineData("stale-saved", 0)]
+    [InlineData("reject-disable", 1)]
+    [InlineData("ignore-disable", 1)]
+    [InlineData("binding-added", 1)]
+    [InlineData("saved-during-disable", 1)]
+    [InlineData("disable-other", 1)]
+    public async Task Active_tunnel_is_never_removed_until_only_its_own_shutdown_is_verified(string failure, int writes)
+    {
+        var router = new Device(4, failure, enabled: true);
+        var draft = new RouteDraft(Address, router.Saved);
+        Assert.Null(draft.StageTunnelRemoval("Wireguard1").Issue);
+        Assert.Equal(1, draft.PlanCount);
+        Assert.True(draft.HasExclusivePlan);
+        Assert.Null(draft.TunnelState);
+        using var client = new RouterClient(Address, router);
+        await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(draft, null, default));
+        Assert.Equal(new[] { "interface Wireguard1 down" }.Take(writes), router.Commands);
+    }
+
+    [Theory]
+    [InlineData("reject-remove", true)]
+    [InlineData("ignored", true)]
+    [InlineData("wrong-tunnel", false)]
+    [InlineData("extra-change", false)]
+    [InlineData("changed-startup", false)]
+    public async Task Rejected_removal_only_restores_an_intact_disabled_tunnel(string failure, bool restore)
+    {
+        var router = new Device(4, failure, enabled: true);
+        var draft = new RouteDraft(Address, router.Saved);
+        Assert.Null(draft.StageTunnelRemoval("Wireguard1").Issue);
+        using var client = new RouterClient(Address, router);
+        var error = await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(draft, null, default));
+        Assert.Equal(restore ? RouterError.TunnelRemovalRestored : RouterError.StateMismatch, error.Kind);
+        Assert.Equal(restore ? new[] { "interface Wireguard1 down", Remove, "interface Wireguard1 up" } :
+            ["interface Wireguard1 down", Remove], router.Commands);
+    }
+
     [AvaloniaTheory]
-    [InlineData(1)]
-    [InlineData(2)]
-    [InlineData(3)]
-    [InlineData(4)]
-    public async Task Each_card_deletes_its_own_tunnel_regardless_of_wizard_choices(int count)
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(3, false)]
+    [InlineData(4, false)]
+    [InlineData(1, true)]
+    [InlineData(4, true)]
+    public async Task Each_card_deletes_its_own_tunnel_regardless_of_wizard_choices(int count, bool enabled)
     {
         var folder = Directory.CreateTempSubdirectory();
         var path = Path.Combine(folder.FullName, "router.txt");
         File.WriteAllText(path + ".language", "ru");
-        var router = new Device(count);
+        var router = new Device(count, enabled: enabled);
         var window = new MainWindow(path, address => new RouterClient(address, router));
         T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
         void Click(string name) => Find<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -151,6 +193,11 @@ public class TunnelRemovalTests
             var cards = window.TunnelCards();
             Assert.Equal(count, cards.Length);
             int selected = count == 1 ? 0 : 1;
+            if (enabled)
+            {
+                while (cards[selected].State.Text != "Нет связи") await Task.Delay(10, timeout.Token);
+                Assert.Empty(router.Commands);
+            }
             if (count > 1)
             {
                 cards[0].Delete.Press();
@@ -185,8 +232,12 @@ public class TunnelRemovalTests
             Assert.Contains(Save, row.Commands);
             Assert.DoesNotContain("hidden-test-value", row.ToString());
             Assert.Contains($"Wireguard{selected}", Find<TextBlock>("PlanSummary").Text);
+            Assert.Equal(enabled, Find<TextBlock>("PlanSummary").Text!.Contains("отключится автоматически"));
+            string down = $"interface Wireguard{selected} down";
+            if (enabled) Assert.StartsWith($"{down}\nno interface Wireguard{selected}", row.Commands);
+            else Assert.DoesNotContain(down, row.Commands);
             Assert.Equal("Удалить туннель", Find<Button>("ApplyPlanButton").Content);
-            if (count == 4) DocumentationTests.CaptureWindow(window, "vpn-delete-ru");
+            if (count == 4) DocumentationTests.CaptureWindow(window, enabled ? "vpn-delete-enabled-ru" : "vpn-delete-ru");
             var keep = plan.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, row.UndoLabel));
             keep.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.True(Find<ScrollViewer>("VpnPage").IsVisible);
@@ -195,7 +246,8 @@ public class TunnelRemovalTests
             Assert.Empty(router.Commands);
             Click("ApplyPlanButton");
             while (!Find<ScrollViewer>("VpnPage").IsVisible) await Task.Delay(10, timeout.Token);
-            Assert.Equal([$"no interface Wireguard{selected}", Save], router.Commands);
+            string delete = $"no interface Wireguard{selected}";
+            Assert.Equal(enabled ? new[] { down, delete, Save } : [delete, Save], router.Commands);
             Assert.Equal(Configuration(count, selected), router.Saved);
             Assert.Equal(count - 1, window.TunnelCards().Length);
             Assert.DoesNotContain(window.TunnelCards(), card => card.Tunnel.Name == $"Wireguard{selected}");
@@ -206,16 +258,26 @@ public class TunnelRemovalTests
         finally { window.Close(); folder.Delete(true); }
     }
 
-    private sealed class Device(int count, string failure = "") : HttpMessageHandler
+    private sealed class Device(int count, string failure = "", bool enabled = false) : HttpMessageHandler
     {
         internal List<string> Commands { get; } = [];
-        internal string Saved { get; private set; } = Configuration(count);
-        private string running = Configuration(count);
+        internal string Saved { get; private set; } = Configuration(count, enabled: enabled);
+        private string running = Configuration(count, enabled: enabled);
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             var path = request.RequestUri!.AbsolutePath;
             if (path == "/auth") return new(HttpStatusCode.OK);
+            int selected = count == 1 ? 0 : 1;
+            if (path == "/rci/show/interface")
+            {
+                if (!enabled) return new(HttpStatusCode.NotFound);
+                var name = $"Wireguard{selected}";
+                return new(HttpStatusCode.OK) { Content = JsonContent.Create(new Dictionary<string, object>
+                {
+                    [name] = new { id = name, type = "Wireguard", state = "up", connected = "no" }
+                }) };
+            }
             if (path == "/ci/startup-config.txt")
                 return new(HttpStatusCode.OK) { Content = new StringContent(failure == "stale-saved" ? Saved + "\nhostname stale" : Saved) };
             if (path == "/rci/show/running-config")
@@ -232,16 +294,29 @@ public class TunnelRemovalTests
                 Saved = failure == "bad-save" ? running + "\nhostname extra" : running;
                 if (failure == "changed-after-save") running += "\nhostname extra";
             }
+            else if (command == $"interface Wireguard{selected} down")
+            {
+                Assert.True(enabled);
+                if (failure is not ("reject-disable" or "ignore-disable")) running = Configuration(count);
+                if (failure == "binding-added") running += "\nip route default Wireguard1";
+                if (failure == "saved-during-disable") Saved = running;
+                if (failure == "disable-other") running = running.Replace("    up", "    down");
+            }
+            else if (command == $"interface Wireguard{selected} up")
+            {
+                Assert.Equal(Configuration(count), running);
+                running = Configuration(count, enabled: true);
+            }
             else
             {
-                int selected = count == 1 ? 0 : 1;
                 Assert.Equal($"no interface Wireguard{selected}", command);
-                if (failure is not ("rejected" or "ignored"))
+                if (failure is not ("rejected" or "ignored" or "reject-remove"))
                     running = Configuration(count, failure == "wrong-tunnel" ? 2 : selected);
                 if (failure == "extra-change") running += "\nhostname extra";
                 if (failure == "changed-startup") Saved += "\nhostname extra";
             }
-            var status = failure == "rejected" ? "error" : "message";
+            var status = failure is "rejected" or "reject-disable" || failure == "reject-remove" && command == Remove
+                ? "error" : "message";
             return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { parse = new { status = new[] { new { status } } } }) };
         }
     }

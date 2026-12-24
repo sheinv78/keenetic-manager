@@ -115,7 +115,7 @@ public sealed partial class RouterClient
     }
 
     private async Task RestoreDnsRoutesAsync(DnsRoutePlan plan, int sent, ConfigurationState original,
-        Action<string>? executing)
+        ConfigurationState beforeDns, Action<string>? executing)
     {
         using var recovery = new CancellationTokenSource(timeout);
         async Task<string> ReadState()
@@ -145,6 +145,6 @@ public sealed partial class RouterClient
                 if (!reverse.MatchesProgress(running, ++restored)) throw Changed();
             }
         }
-        if (!original.Matches(running)) throw Changed();
+        if (!beforeDns.Matches(running)) throw Changed();
     }
 }

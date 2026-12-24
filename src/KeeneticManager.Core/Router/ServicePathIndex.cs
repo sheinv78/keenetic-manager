@@ -61,7 +61,7 @@ public sealed class ServicePathIndex
         }
     }
 
-    private static string Resolve(IEnumerable<ActiveRoute> routes)
+    internal static string Resolve(IEnumerable<ActiveRoute> routes)
     {
         // An unresolved more-specific path must not silently fall through to the default route.
         var metric = routes.All(r => r.Metric.HasValue) ? routes.Min(r => r.Metric) : null;

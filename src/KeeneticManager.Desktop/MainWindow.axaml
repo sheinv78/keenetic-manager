@@ -238,6 +238,7 @@
                       <ComboBoxItem Name="FilterAutomatic"/>
                       <ComboBoxItem Name="FilterMixed"/>
                       <ComboBoxItem Name="FilterUnknown"/>
+                      <ComboBoxItem Name="FilterDns"/>
                     </ComboBox>
                   </Grid>
                 </StackPanel>
@@ -253,6 +254,9 @@
                       <Setter Property="Padding" Value="0"/>
                       <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
                       <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+                    </Style>
+                    <Style Selector="ListBox.withDns ListBoxItem">
+                      <Setter Property="Height" Value="80"/>
                     </Style>
                     <Style Selector="ListBoxItem /template/ ContentPresenter">
                       <Setter Property="Background" Value="Transparent"/>
@@ -273,6 +277,7 @@
                 <StackPanel Name="ServiceDetailsContent" Spacing="10">
                   <TextBlock Name="CatalogHeading" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap"/>
                   <StackPanel Name="ServicePathSummary" Spacing="5">
+                    <TextBlock Name="ServiceDns" TextWrapping="Wrap" FontWeight="SemiBold" IsVisible="False"/>
                     <TextBlock Name="ServiceCurrent" TextWrapping="Wrap" FontWeight="SemiBold"/>
                     <Grid Name="ServicePathBar" Height="6" ClipToBounds="True" ColumnDefinitions="*,*,*">
                       <Border Background="#098575"/>
@@ -281,8 +286,16 @@
                     </Grid>
                     <TextBlock Name="ServiceSetting" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}"/>
                   </StackPanel>
-                  <TextBlock Name="ServiceScope" FontWeight="SemiBold" TextWrapping="Wrap"
-                             Foreground="{DynamicResource KmLink}" IsVisible="{Binding IsVisible, ElementName=ServiceActions}"/>
+                  <StackPanel Name="ServiceRouting" Spacing="5" IsVisible="{Binding IsVisible, ElementName=ServiceActions}">
+                    <StackPanel Orientation="Horizontal" Spacing="18">
+                      <CheckBox Name="ServiceByAddress" IsChecked="True"/>
+                      <CheckBox Name="ServiceByDns"/>
+                    </StackPanel>
+                    <TextBlock Name="ServiceScope" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource KmLink}"/>
+                    <TextBlock Name="ServiceDomainScope" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource KmLink}"/>
+                    <TextBox Name="ServiceDomainInput" AcceptsReturn="True" MaxHeight="78" TextWrapping="Wrap"
+                             ScrollViewer.VerticalScrollBarVisibility="Auto"/>
+                  </StackPanel>
                   <Grid Name="ServiceActions" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" RowSpacing="10" ColumnSpacing="10">
                     <Button Name="RouteViaTunnel" Classes="accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
                     <TextBlock Name="TunnelCaption" Grid.Column="1" VerticalAlignment="Center" TextWrapping="Wrap"/>
@@ -1422,6 +1435,25 @@
                          Foreground="{DynamicResource KmMuted}" AutomationProperties.LiveSetting="Polite"/>
             </Grid>
           </TabItem>
+          <TabItem Name="HostCheckTab">
+            <Grid RowDefinitions="Auto,*" Margin="0,14,0,0" RowSpacing="10">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                <TextBox Name="HostInput" MaxLength="4096" VerticalContentAlignment="Center"/>
+                <Button Grid.Column="1" Name="CheckHost" Classes="accent"/>
+              </Grid>
+              <ScrollViewer Grid.Row="1" Name="HostCheckScroll" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Spacing="10" Margin="0,0,12,8">
+                  <TextBlock Name="HostCheckHint" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}"/>
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                    <TextBlock Name="HostCheckStatus" TextWrapping="Wrap" Foreground="{DynamicResource KmHeading}"
+                               AutomationProperties.LiveSetting="Polite" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    <Button Name="HostExclude" Grid.Column="1" IsVisible="False"/>
+                  </Grid>
+                  <StackPanel Name="HostResults" Spacing="12"/>
+                </StackPanel>
+              </ScrollViewer>
+            </Grid>
+          </TabItem>
           <TabItem Name="DetailedAnalysisTab">
             <Grid RowDefinitions="Auto,*,Auto" Margin="0,10,0,0">
               <StackPanel Spacing="6" Margin="0,0,0,8">
@@ -1509,6 +1541,7 @@
           <CheckBox Name="JournalBatch" IsVisible="False" IsChecked="True" Margin="12,0,0,0"/>
           <Button Name="PlanReconnect" IsVisible="False" Classes="accent"/>
           <Button Name="ApplyPlanButton" Classes="accent"/>
+          <CheckBox Name="RouteBatch" IsVisible="False" Margin="12,0,0,0"/>
           <Button Name="AddServiceToPlan" IsVisible="False" Margin="10,0,0,0"/>
           <Button Name="CancelCleanupButton" Margin="12,0,0,0" IsVisible="False"/>
           <Button Name="CancelTransferButton" Margin="12,0,0,0" IsVisible="False"/>

@@ -8,7 +8,7 @@ namespace KeeneticManager.Desktop;
 
 public partial class MainWindow
 {
-    private enum RoutingMode { Tunnel = 1, Direct, Automatic, Mixed, Unknown }
+    private enum RoutingMode { Tunnel = 1, Direct, Automatic, Mixed, Unknown, Dns }
 
     private IReadOnlyList<ServiceSelection> PendingServices =>
         draft?.Rebuild is { GroupName: null } plan ? plan.Selections : [];
@@ -38,6 +38,7 @@ public partial class MainWindow
     private RouteReport? coverageReport;
     private ServiceRoutingIndex? routingIndex;
     private Dictionary<string, Core.Router.ServiceCoverage> coverage = [];
+    private Dictionary<string, ServiceDnsMatch[]> serviceDns = [];
     private CancellationTokenSource? coverageRead;
 
     private RouteReport? ServiceReport => connected || snapshotMessage == "FromFile" && serviceWorkspace == null ||
@@ -61,6 +62,7 @@ public partial class MainWindow
             routingIndex = null;
             coverage.Clear();
             servicePaths.Clear();
+            serviceDns.Clear();
             localProfiles.Clear();
             CoverageFilter.SelectedIndex = 0;
             RefreshTileTemplate();
@@ -76,6 +78,8 @@ public partial class MainWindow
         var profiles = catalogProfiles;
         var files = new Dictionary<string, string>(customProfiles);
         var index = routingIndex;
+        var source = connected ? draft : fileCommentPlan;
+        var names = AllServiceNames.ToArray();
         var active = activeError == null && activeRead == null ? activeRows : null;
         var file = fileCommentPlan != null && snapshot.Skipped == 0;
         RenderCoverage(CatalogService.SelectedItem as string);
@@ -120,10 +124,22 @@ public partial class MainWindow
                     if (!profiles.ContainsKey(owner) && !files.ContainsKey(owner))
                         Measure(routes.AssignedProfile(owner));
                 }
-                return (routes, results, paths, local);
+                var dns = new Dictionary<string, ServiceDnsMatch[]>();
+                if (source?.Report == snapshot && source.DnsLists.Lists.Any(list => list.Route != null))
+                {
+                    var domainIndex = new ServiceDnsIndex(source.DnsLists);
+                    foreach (var name in names)
+                    {
+                        request.Token.ThrowIfCancellationRequested();
+                        var profile = profiles.GetValueOrDefault(name) ?? local.GetValueOrDefault(name);
+                        var matches = domainIndex.Match(name, profile?.Domains ?? []);
+                        if (matches.Length > 0) dns[name] = matches;
+                    }
+                }
+                return (routes, results, paths, local, dns);
             }, request.Token);
             if (request.IsCancellationRequested || snapshot != ServiceReport) return;
-            (routingIndex, coverage, servicePaths, localProfiles) = result;
+            (routingIndex, coverage, servicePaths, localProfiles, serviceDns) = result;
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { return; }
         finally
@@ -139,6 +155,7 @@ public partial class MainWindow
     {
         var bound = SavedExits(name);
         var parts = new List<string>();
+        if (serviceDns.TryGetValue(name, out var rules)) parts.Add(ServiceDnsSummary(rules));
         if (servicePaths.TryGetValue(name, out var distribution))
         {
             parts.Add(PathSource());
@@ -166,9 +183,17 @@ public partial class MainWindow
         if (bound.Length > 0)
             parts.Add(string.Format(culture, T("BoundExits"), string.Join(", ", bound.Select(ExitLabel))));
         else if (match?.Covered > 0) parts.Add(T("CoverageUnbound"));
-        if (bound.Length == 0) parts.Add(T("AutomaticHint"));
+        if (bound.Length == 0 && rules == null) parts.Add(T("AutomaticHint"));
         return string.Join('\n', parts);
     }
+
+    private string ServiceDnsSummary(ServiceDnsMatch[] rules) => string.Join('\n', rules.Select(match =>
+    {
+        var via = ExitLabel(match.List.Route!.Interface);
+        var scope = match.Total == 0 ? T("ServiceDnsName") :
+            string.Format(culture, T("ServiceDnsDomains"), match.Matched, match.Total);
+        return $"DNS · {match.List.Name} → {via} · {scope}";
+    }));
 
     private string ExitLabel(string exit) =>
         VisiblePlan?.InterfaceLabels.GetValueOrDefault(exit) ?? RouterText.ForDisplay(exit);
@@ -178,11 +203,12 @@ public partial class MainWindow
         CoverageFilter.IsVisible = coverageReport != null && (catalog != null || customProfiles.Count > 0 || boundServices.Count > 0);
         CoverageFilter.IsEnabled = !Observing && serviceRead == null && coverageRead == null && !ReadingPaths;
         CoverageAll.Content = T("CoverageAll");
-        FilterTunnel.Content = T("PathTunnel");
-        FilterDirect.Content = T("RouteDirect");
+        FilterTunnel.Content = ServiceIpv4Prefix + T("PathTunnel");
+        FilterDirect.Content = ServiceIpv4Prefix + T("RouteDirect");
         FilterAutomatic.Content = T("RouteAutomatic");
-        FilterMixed.Content = T("PathMixed");
-        FilterUnknown.Content = T("PathUnknown");
+        FilterMixed.Content = ServiceIpv4Prefix + T("PathMixed");
+        FilterUnknown.Content = ServiceIpv4Prefix + T("PathUnknown");
+        FilterDns.Content = T("ServiceDnsFilter");
         RenderPathLists(name);
         RenderComparisonInputs();
     }
@@ -206,6 +232,8 @@ public partial class MainWindow
 
     private void RefreshTileTemplate()
     {
+        CatalogService.Classes.Set("withDns", serviceDns.Count > 0);
+        ArrangeServices();
         CatalogService.ItemTemplate = new FuncDataTemplate<string>((name, _) =>
         {
             if (name == null) return null;
@@ -225,8 +253,18 @@ public partial class MainWindow
             if (routingIndex != null)
             {
                 state = ReadingPaths ? RoutingMode.Unknown : PathFor(name).Mode;
-                label.Text = ReadingPaths ? T("ServiceLoading") : "● " + PathLabel(state);
-                tip += "\n" + DestinationLabel(name) + "\n" + CoverageSummary(name);
+                label.Text = ServiceIpv4Prefix + (ReadingPaths ? T("ServiceLoading") : PathLabel(state));
+                if (serviceDns.TryGetValue(name, out var rules))
+                {
+                    var modes = rules.Select(match => ExitMode(match.List.Route!.Interface)).Distinct().ToArray();
+                    var mode = modes.Length == 1 ? modes[0] : modes.Contains(RoutingMode.Unknown) ? RoutingMode.Unknown : RoutingMode.Mixed;
+                    var dns = rules[0].Total == 0 ? string.Join(", ", rules.Select(r => ExitLabel(r.List.Route!.Interface)).Distinct()) : PathLabel(mode);
+                    tile.Children.Add(new TextBlock { FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis,
+                        Classes = { "serviceState" }, Text = "DNS · " + dns });
+                    if (mode == RoutingMode.Unknown || rules[0].Total == 0) state = RoutingMode.Unknown;
+                    else if (mode != state && state != RoutingMode.Unknown) state = RoutingMode.Mixed;
+                }
+                tip += "\n" + ServiceIpv4Prefix + DestinationLabel(name) + "\n" + CoverageSummary(name);
             }
             tile.Children.Add(label);
             var frame = new Border

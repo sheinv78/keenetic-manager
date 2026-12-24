@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using KeeneticManager.Core;
 using KeeneticManager.Core.Router;
 using KeeneticManager.Desktop;
 using Xunit;
@@ -31,6 +32,117 @@ public sealed class BatchedTransferTests : IDisposable
     private static string Rule(int i, int exit) => $"ip route {Network(i)} Wireguard{exit} auto !" +
         (i == 0 ? "home-connect (частично) + Microsoft + xbox" : i <= 211 ? "KM:Work" : $"Manual-{i}");
     private static string Remove(int i, int exit) => $"no ip route {Network(i)} Wireguard{exit}";
+
+    private static RouteDraft ServicePlan(Device device, bool batch)
+    {
+        var draft = new RouteDraft(Address, device.Saved);
+        var profile = ServiceProfile.FromNetworks("Office",
+            string.Join('\n', Enumerable.Range(0, 65).Select(i => $"203.0.113.{2 * i}/32")));
+        Assert.Equal(65, draft.StageServiceDestination(profile, "Wireguard0", []).Added);
+        Assert.True(draft.CanBatchRoutes);
+        draft.BatchRoutes = batch;
+        return draft;
+    }
+
+    [Fact]
+    public async Task Service_additions_have_the_same_result_with_fewer_requests_and_verified_active_paths()
+    {
+        var single = new Device(0);
+        var batched = new Device(0);
+        using var first = new RouterClient(Address, single);
+        using var second = new RouterClient(Address, batched);
+        var expected = await ApplyJournal.ApplyAsync(JournalPath, first, ServicePlan(single, false), _ => { }, default);
+        var actual = await ApplyJournal.ApplyAsync(JournalPath, second, ServicePlan(batched, true), _ => { }, default);
+        Assert.Equal(expected, actual);
+        Assert.Equal(batched.Running, actual);
+        Assert.Equal(205, single.Requests);
+        Assert.Equal(22, batched.Requests);
+        Assert.Equal(6, batched.ActiveReads);
+        Assert.Equal([32, 32, 1, 1], batched.Writes.Select(batch => batch.Length));
+        Assert.Equal(Save, Assert.Single(batched.Writes[^1]));
+    }
+
+    [Theory]
+    [InlineData("lost-all")]
+    [InlineData("too-large")]
+    [InlineData("service-path")]
+    [InlineData("short-response")]
+    [InlineData("error-status")]
+    public async Task Unconfirmed_service_batches_restore_only_observed_changes_before_save(string fault)
+    {
+        var device = new Device(0, fault);
+        using var client = new RouterClient(Address, device);
+        var plan = ServicePlan(device, true);
+        var error = await Assert.ThrowsAsync<RouterException>(() =>
+            ApplyJournal.ApplyAsync(JournalPath, client, plan, _ => { }, default));
+        Assert.Equal(RouterError.RoutesRestored, error.Kind);
+        Assert.Equal(plan.Baseline, device.Saved);
+        Assert.Equal(device.Saved, device.Running);
+        Assert.DoesNotContain(Save, device.Writes.SelectMany(batch => batch));
+        if (fault == "lost-all") Assert.Equal(31, device.Writes[1].Length);
+    }
+
+    [Fact]
+    public async Task Independent_deletions_are_batched_but_mixed_changes_and_replacements_stay_sequential()
+    {
+        var device = new Device(65);
+        var draft = new RouteDraft(Address, device.Saved);
+        Assert.True(draft.Stage(draft.Report.Routes, null));
+        Assert.True(draft.CanBatchRoutes);
+        draft.BatchRoutes = true;
+        using var client = new RouterClient(Address, device);
+        var result = await ApplyJournal.ApplyAsync(JournalPath, client, draft, _ => { }, default);
+        Assert.Empty(new RouteDraft(Address, result).Report.Routes);
+        Assert.Equal(16, device.Requests);
+        Assert.Equal([32, 32, 1, 1], device.Writes.Select(batch => batch.Length));
+        Assert.True(draft.StageAddition("203.0.113.42", "Wireguard0"));
+        Assert.False(draft.CanBatchRoutes);
+        Assert.Empty(draft.RouteBatches());
+        var move = new RouteDraft(Address, draft.Baseline);
+        Assert.True(move.Stage(move.Report.Routes, "Wireguard0"));
+        Assert.False(move.CanBatchRoutes);
+    }
+
+    [Fact]
+    public async Task Foreign_edit_during_batched_deletions_stops_recovery_without_replaying_commands()
+    {
+        var device = new Device(98, "drift");
+        var draft = new RouteDraft(Address, device.Saved) { BatchRoutes = true };
+        Assert.True(draft.Stage(draft.Report.Routes, null));
+        using var client = new RouterClient(Address, device);
+        var error = await Assert.ThrowsAsync<RouterException>(() =>
+            ApplyJournal.ApplyAsync(JournalPath, client, draft, _ => { }, default));
+        Assert.Equal(RouterError.StateMismatch, error.Kind);
+        Assert.Equal(3, device.Writes.Count);
+        Assert.Contains("ip route 192.0.2.4/32 ISP", device.Running);
+        Assert.Equal(draft.Baseline, device.Saved);
+        using var journal = new ApplyJournal(JournalPath);
+        var review = await journal.InspectAsync(client, device.Saved, default);
+        Assert.Equal("JournalConflict", review!.Message);
+        Assert.Null(review.Commands);
+    }
+
+    [Fact]
+    public async Task Service_batch_journal_recovers_a_partial_first_request_on_an_empty_table()
+    {
+        var device = new Device(0);
+        var draft = ServicePlan(device, true);
+        using var client = new RouterClient(Address, device);
+        using var journal = new ApplyJournal(JournalPath);
+        journal.Begin(draft);
+        var steps = draft.Changes.ToArray();
+        device.Apply(steps[0].AddCommand!);
+        device.Apply(steps[3].AddCommand!);
+        var review = await journal.InspectAsync(client, device.Saved, default);
+        Assert.True(review!.Batched);
+        Assert.Equal(2, review.Commands!.Length);
+        Assert.Null(RouterClient.PreviewInterruptedRoutes(device.Saved, device.Running + "\n" + steps[34].AddCommand,
+            RouterClient.RouteStepHashes(draft).ToArray()));
+        var result = await journal.InspectAsync(client, device.Saved, default, review);
+        Assert.Equal("JournalOriginal", result!.Message);
+        Assert.Equal(2, Assert.Single(device.Writes).Length);
+        Assert.Equal(device.Saved, device.Running);
+    }
 
     private static RouteDraft Plan(Device device, int? batchSize = TunnelTransfer.DefaultBatchSize, bool probe = false)
     {
@@ -367,7 +479,8 @@ public sealed class BatchedTransferTests : IDisposable
                     ActiveReads++;
                     return Json(routes.Where(line => fault is not ("inactive" or "partial-rollback") || Writes.Count != 4 || line != Rule(34, 0))
                         .Where(line => fault != "previous-path-lost" || Writes.Count != 4 || line != Rule(1, 0))
-                        .Select(line => line.Split(' ')).Select(parts => new { destination = parts[2], @interface = parts[3] }).ToArray());
+                        .Where(line => fault != "service-path" || Writes.Count != 1 || !line.Contains("203.0.113.0/32"))
+                        .Select(line => line.Split(' ')).Select(parts => new { destination = parts[2], @interface = parts[3], metric = 10 }).ToArray());
                 case "/rci/":
                     Assert.Equal(HttpMethod.Post, request.Method);
                     Assert.Equal(Running, lastRead);
@@ -383,7 +496,7 @@ public sealed class BatchedTransferTests : IDisposable
                             return Json(Reply("message"));
                         }
                         var batch = body.EnumerateArray().Select(entry => entry.GetProperty("parse").GetString()!).ToArray();
-                        Assert.InRange(batch.Length, 2, Count);
+                        Assert.InRange(batch.Length, 2, Count == 0 ? 32 : Count);
                         Assert.True(request.Content!.Headers.ContentLength > 0);
                         Assert.All(batch, c => Assert.Equal(batch[0].StartsWith("no "), c.StartsWith("no ")));
                         Assert.DoesNotContain(Save, batch);
@@ -398,8 +511,9 @@ public sealed class BatchedTransferTests : IDisposable
                         if (skip && fault!.StartsWith("lost")) throw new HttpRequestException();
                         if (Writes.Count == 3 && fault == "drift") routes.Add("ip route 192.0.2.4/32 ISP");
                         if (Writes.Count == 3 && fault == "wrong-response") return Json(Reply("message"));
-                        if (Writes.Count == 3 && fault == "short-response") return Json(new[] { Reply("message") });
-                        return Json(batch.Select((_, i) => Reply(Writes.Count == 3 && i == 1 && fault == "error-status"
+                        var failingWrite = Count == 0 ? 2 : 3;
+                        if (Writes.Count == failingWrite && fault == "short-response") return Json(new[] { Reply("message") });
+                        return Json(batch.Select((_, i) => Reply(Writes.Count == failingWrite && i == 1 && fault == "error-status"
                             ? "error" : "message")).ToArray());
                     }
                 default: throw new InvalidOperationException(request.RequestUri.AbsolutePath);

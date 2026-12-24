@@ -737,6 +737,97 @@ public class WireGuardImportTests
         {SavedBeforeImport}
         """;
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Duplicate_import_matches_one_tunnel_and_one_peer_even_with_a_hidden_private_key(bool enable)
+    {
+        var existing = Interrupted.Replace("ip address 10.77.0.9 255.255.255.255", "ip address 10.77.0.9/32")
+            .Replace(Key(2), Key(2) + " !server");
+        var draft = new RouteDraft(Router, existing);
+        Assert.Equal("WgDuplicateTunnel", draft.StageWireGuardFile(Amnezia, enable, fileName: "copy.conf"));
+        Assert.Null(draft.Import);
+        Assert.Equal(0, draft.PlanCount);
+        Assert.Null(draft.StageWireGuardFile(Amnezia.Replace("10.77.0.9", "10.77.0.8"), enable));
+
+        var differentPeer = existing.Replace("endpoint 198", $"!\n    wireguard peer {Key(4)}\n        endpoint 198");
+        Assert.Null(new RouteDraft(Router, differentPeer).StageWireGuardFile(Amnezia, false));
+        var differentClient = existing.Replace("security-level public", "wireguard private-key " + Key(4));
+        Assert.Null(new RouteDraft(Router, differentClient).StageWireGuardFile(Amnezia, false));
+    }
+
+    [AvaloniaTheory]
+    [InlineData("running")]
+    [InlineData("saved")]
+    [InlineData("duplicate")]
+    public async Task Second_tunnel_preflight_preserves_session_and_plan_until_a_verified_retry(string mismatch)
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        var path = Path.Combine(folder.FullName, "address.txt");
+        File.WriteAllText(path + ".language", "ru");
+        var baseline = Interrupted.Replace(SavedBeforeImport, "ip route default ISP");
+        var device = new ImportRouter(baseline: baseline);
+        var window = new MainWindow(path, address => new RouterClient(address, device));
+        T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+        void Click(string name) => Find<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        window.Show();
+        try
+        {
+            Find<TextBox>("Address").Text = Router.ToString();
+            Find<TextBox>("Password").Text = "example";
+            Click("ConnectButton");
+            while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, timeout.Token);
+            Click("VpnPageButton");
+            Click("VpnAddTunnel");
+            using var duplicate = new MemoryStream(Encoding.UTF8.GetBytes(Amnezia));
+            await window.StageWireGuardStreamAsync(duplicate, false);
+            var notice = Find<TextBlock>("VpnStatus");
+            Assert.True(notice.IsVisible);
+            Assert.Contains("уже есть", notice.Text);
+            Assert.DoesNotContain(Key(2), notice.Text);
+            Assert.Empty(Find<ListBox>("PlanList").Items);
+
+            using var stream = new MemoryStream(Encoding.UTF8.GetBytes(Amnezia.Replace("10.77.0.9", "10.77.0.8")));
+            await window.StageWireGuardStreamAsync(stream, false);
+            if (mismatch == "saved") device.SavedOverride = baseline + "\nhostname changed";
+            else if (mismatch == "duplicate")
+                device.PendingConfig = baseline + "\n" + baseline.Replace("Wireguard0", "Wireguard1").Replace("10.77.0.9", "10.77.0.8");
+            else device.PendingConfig = baseline.Replace("    down", "    up");
+            Click("ApplyPlanButton");
+            while (!Find<Button>("ApplyPlanButton").IsEnabled) await Task.Delay(10, timeout.Token);
+            Assert.Contains(mismatch switch
+            {
+                "saved" => "Сохранённая конфигурация",
+                "duplicate" => "уже появился",
+                _ => "Действующая конфигурация"
+            }, Find<TextBlock>("PlanSummary").Text);
+            Assert.Single(Find<ListBox>("PlanList").Items);
+            Assert.Contains("Подключено", Find<TextBlock>("ConnectionState").Text);
+            Assert.Empty(device.Commands);
+            device.SavedOverride = device.PendingConfig = null;
+            Click("ApplyPlanButton");
+            while (Find<ListBox>("PlanList").ItemCount > 0) await Task.Delay(10, timeout.Token);
+            Assert.Equal("system configuration save", device.Commands.Last());
+            Assert.True(Find<ScrollViewer>("VpnPage").IsVisible);
+            Assert.False(window.TunnelCard("Wireguard1").Tunnel.Enabled);
+        }
+        finally { window.Close(); folder.Delete(true); }
+    }
+
+    [Fact]
+    public void Existing_wireguard_address_and_dns_notation_can_differ_without_hiding_foreign_changes()
+    {
+        var saved = new RouterClient.ConfigurationState(Interrupted);
+        var running = Interrupted.Replace("10.77.0.9 255.255.255.255", "10.77.0.9/32")
+            .Replace("ip no name-servers", "no ip name-servers").Replace("0.0.0.0 0.0.0.0", "0.0.0.0/0");
+        Assert.True(saved.Matches(running));
+        Assert.False(saved.Matches(running.Replace("10.77.0.9", "10.77.0.8")));
+        Assert.False(saved.Matches(running.Replace("no ip name-servers", "ip name-servers")));
+        Assert.False(saved.Matches(running.Replace("0.0.0.0/0", "0.0.0.0/1")));
+        Assert.False(saved.Matches(running.Replace(Key(2), Key(3))));
+    }
+
     [AvaloniaFact]
     public async Task Reopening_the_profile_after_interruption_offers_only_save_and_requires_confirmation()
     {
@@ -1192,6 +1283,7 @@ public class WireGuardImportTests
         private readonly List<string> settings = [], peerSettings = [];
         public List<string> Commands { get; } = [];
         public string? PendingConfig { get; set; }
+        public string? SavedOverride { get; set; }
 
         private string Running()
         {
@@ -1215,6 +1307,7 @@ public class WireGuardImportTests
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             if (request.RequestUri!.AbsolutePath == "/auth") return new(HttpStatusCode.OK);
+            if (request.RequestUri.AbsolutePath == "/rci/show/interface") return new(HttpStatusCode.NotFound);
             if (request.RequestUri.AbsolutePath == "/rci/show/version")
                 return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { release }) };
             if (request.RequestUri.AbsolutePath == "/rci/show/dns-proxy")
@@ -1223,7 +1316,7 @@ public class WireGuardImportTests
                     ["server-tls"] = new { address = "192.0.2.10", port = 853, sni = "dns.example" },
                     ["proxy-stat"] = "Total incoming requests: 1\nProxy requests sent: 1\nR.Sent A.Rcvd NX.Rcvd\n127.0.0.1 1053 1 1 0"
                 }) };
-            if (request.RequestUri.AbsolutePath == "/ci/startup-config.txt") return new(HttpStatusCode.OK) { Content = new StringContent(saved ?? baseline) };
+            if (request.RequestUri.AbsolutePath == "/ci/startup-config.txt") return new(HttpStatusCode.OK) { Content = new StringContent(SavedOverride ?? saved ?? baseline) };
             if (request.RequestUri.AbsolutePath == "/rci/show/running-config")
                 return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { message = Running().Split('\n') }) };
             Assert.Equal("/rci/", request.RequestUri.AbsolutePath);

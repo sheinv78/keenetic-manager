@@ -16,6 +16,7 @@
         </Border>
       </Grid>
       <StackPanel Grid.Row="1" Spacing="3">
+        <TextBlock Name="StateMismatch" IsVisible="False" TextWrapping="Wrap" Foreground="{DynamicResource KmWarning}"/>
         <TextBlock Name="Internet" TextWrapping="Wrap" Foreground="{DynamicResource KmSecondary}"/>
         <TextBlock Name="Dns" TextWrapping="Wrap" Foreground="{DynamicResource KmSecondary}"/>
         <TextBlock Name="Routes" TextWrapping="Wrap" Foreground="{DynamicResource KmSecondary}"/>

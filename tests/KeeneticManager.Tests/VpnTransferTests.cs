@@ -408,7 +408,7 @@ public class VpnTransferTests
             Find<Button>("VpnPageButton").Press();
             Assert.True(Find<StackPanel>("VpnOverview").IsVisible);
             Assert.False(Find<StackPanel>("VpnTransfer").IsVisible);
-            Assert.Equal(0, device.StatusReads);
+            Assert.Equal(2, device.StatusReads);
             Assert.Empty(device.Commands);
         }
         finally { window.Close(); folder.Delete(true); }
@@ -481,7 +481,7 @@ public class VpnTransferTests
             Assert.True(Find<StackPanel>("VpnOverview").IsEffectivelyVisible);
             Assert.True(Find<Button>("VpnStartTransfer").IsEnabled);
             Assert.False(Find<Button>("NavigateBack").IsVisible);
-            Assert.Equal(1, device.StatusReads);
+            Assert.Equal(3, device.StatusReads);
             Assert.Empty(device.Commands);
         }
         finally { window.Close(); folder.Delete(true); }
@@ -524,7 +524,7 @@ public class VpnTransferTests
             Assert.False(warning.IsVisible);
             Assert.Contains("16", details.Text);
             Assert.Empty(device.Commands);
-            Assert.Equal(0, device.StatusReads);
+            Assert.Equal(1, device.StatusReads);
         }
         finally { window.Close(); folder.Delete(true); }
     }
@@ -610,7 +610,7 @@ public class VpnTransferTests
                 Assert.True(Find<Button>("VpnStartTransfer").IsEnabled);
                 Assert.Empty(Find<ListBox>("PlanList").Items);
             }
-            Assert.Equal(1, device.StatusReads);
+            Assert.Equal(scenario == "status-up" ? 3 : 2, device.StatusReads);
             Assert.Equal(0, device.Probes);
             Assert.Empty(device.Commands);
         }
@@ -737,6 +737,42 @@ public class VpnTransferTests
     }
 
     [AvaloniaTheory]
+    [InlineData("status-down", "Отключён", false)]
+    [InlineData("status-offline", "Нет связи", true)]
+    [InlineData("status-disconnected", "Нет связи", true)]
+    [InlineData("status-up", "Подключён", true)]
+    public async Task Cards_and_transfer_use_current_status_without_changing_saved_switches(string scenario, string label, bool canToggle)
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        var path = Path.Combine(folder.FullName, "router.txt");
+        File.WriteAllText(path + ".language", "ru");
+        var device = new ProbeRouter(scenario, WithBackup);
+        var window = new MainWindow(path, address => new RouterClient(address, device));
+        T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        window.Show();
+        try
+        {
+            Find<TextBox>("Address").Text = Address.ToString();
+            Find<TextBox>("Password").Text = "example";
+            Find<Button>("ConnectButton").Press();
+            while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, timeout.Token);
+            Find<Button>("VpnPageButton").Press();
+            var card = window.TunnelCard("Wireguard1");
+            while (card.State.Text != label) await Task.Delay(10, timeout.Token);
+            Assert.True(card.Tunnel.Enabled);
+            Assert.Equal(canToggle, card.Toggle.IsVisible);
+            Assert.Equal(!canToggle, card.StateMismatch.IsVisible);
+            Find<Button>("VpnStartTransfer").Press();
+            Assert.Equal(label, Find<TextBlock>("VpnToState").Text);
+            Assert.Equal(canToggle, Find<Button>("VpnStage").IsVisible);
+            Assert.Equal(1, device.StatusReads);
+            Assert.Empty(device.Commands);
+        }
+        finally { window.Close(); folder.Delete(true); }
+    }
+
+    [AvaloniaTheory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task Transfer_shows_coloured_states_and_previews_the_temporary_route_only_on_request(bool enabled)
@@ -762,8 +798,8 @@ public class VpnTransferTests
             window.FindControl<Button>("VpnStartTransfer")!.Press();
             var source = Find<TextBlock>("VpnFromState");
             var target = Find<TextBlock>("VpnToState");
-            Assert.Equal("Включён", source.Text);
-            Assert.Equal(enabled ? "Включён" : "Отключён", target.Text);
+            Assert.Equal("Включён по снимку", source.Text);
+            Assert.Equal(enabled ? "Включён по снимку" : "Отключён по снимку", target.Text);
             Assert.Equal(target.Text, card.State.Text);
             Assert.Equal(enabled, source.Foreground!.ToString() == target.Foreground!.ToString());
             Assert.Equal(target.Foreground.ToString(), card.State.Foreground!.ToString());
@@ -1194,6 +1230,7 @@ public class VpnTransferTests
                     if (scenario == "status-missing" && StatusReads > 1) return new(HttpStatusCode.NotFound);
                     if (scenario is "status-paused" or "status-back")
                     {
+                        if (StatusReads == 1) return new(HttpStatusCode.NotFound);
                         ProbeStarted.SetResult();
                         await Task.Delay(Timeout.Infinite, token);
                     }
@@ -1206,7 +1243,7 @@ public class VpnTransferTests
                     {
                         ["Wireguard0"] = new { id = "Wireguard0", type = "Wireguard", state = "up", connected = "yes",
                             wireguard = new { status = "up", peer = new[] { new { enabled = true, online = true } } } },
-                        ["Wireguard1"] = new { id = "Wireguard1", type = "Wireguard", state = "up", link = "up", connected,
+                        ["Wireguard1"] = new { id = "Wireguard1", type = "Wireguard", state = scenario == "status-down" ? "down" : "up", link = "up", connected,
                             wireguard = new { status = "up", peer = new[] { peer, new { enabled = false, online = false } } } }
                     }) };
                 case "/rci/":

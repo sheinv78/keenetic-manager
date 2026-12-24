@@ -23,7 +23,8 @@ public sealed partial class RouterClient
                 }
             }
             writer.Write(other.Count);
-            foreach (var line in ResolveInterfaces(other)) writer.Write(line);
+            // Сохраняем формат отпечатков для незавершённых операций предыдущих версий.
+            foreach (var line in ResolveInterfaces(other, normalizeWireGuard: false)) writer.Write(line);
             foreach (var (route, count) in routes.OrderBy(pair => pair.Key.Network, StringComparer.Ordinal)
                 .ThenBy(pair => pair.Key.Parameters, StringComparer.Ordinal))
             {
@@ -40,12 +41,13 @@ public sealed partial class RouterClient
             $"{(step.Adding ? '+' : '-')}{step.Route.Network}\n{step.Route.Parameters}")));
 
     private const string BatchPrefix = "vpn-batch:";
+    private const string RouteBatchPrefix = "ip-batch:";
     private const string DnsPrefix = "vpn-dns:";
     private const string ProbePrefix = "probe-before-remove:";
     private const string LegacyProbePrefix = "probe:";
 
     internal static bool IsBatchJournal(string[] hashes) =>
-        hashes.Any(h => h.StartsWith(BatchPrefix, StringComparison.Ordinal));
+        hashes.Any(h => h.StartsWith(BatchPrefix, StringComparison.Ordinal) || h.StartsWith(RouteBatchPrefix, StringComparison.Ordinal));
 
     internal static bool IsDnsTransferJournal(string[] hashes) =>
         hashes.Any(h => h.StartsWith(DnsPrefix, StringComparison.Ordinal));
@@ -80,6 +82,12 @@ public sealed partial class RouterClient
                 yield return DnsHash(change.Remove);
                 yield return DnsHash(change.Add);
             }
+            yield break;
+        }
+        if (draft.BatchRoutes && draft.CanBatchRoutes)
+        {
+            foreach (var batch in draft.RouteBatches())
+                yield return RouteBatchPrefix + string.Join(',', batch.Select(StepHash));
             yield break;
         }
         foreach (var change in draft.Merge == null ? draft.Changes.SelectMany(c => c.Steps()) : draft.MergeSteps)
@@ -127,9 +135,13 @@ public sealed partial class RouterClient
         bool probeBeforeRemoval = hashes[0].StartsWith(ProbePrefix, StringComparison.Ordinal);
         var temporary = probeBeforeRemoval ? hashes[0][ProbePrefix.Length..] :
             hashes[0].StartsWith(LegacyProbePrefix, StringComparison.Ordinal) ? hashes[0][LegacyProbePrefix.Length..] : null;
+        bool routesOnly = hashes[0].StartsWith(RouteBatchPrefix, StringComparison.Ordinal);
+        if (routesOnly && hashes.Any(line => !line.StartsWith(RouteBatchPrefix, StringComparison.Ordinal))) return null;
+        var prefix = routesOnly ? RouteBatchPrefix : BatchPrefix;
         var requests = hashes.Skip(temporary == null ? 0 : 1).Select(line =>
-            line.StartsWith(BatchPrefix, StringComparison.Ordinal) ? line[BatchPrefix.Length..].Split(',') : [line]).ToArray();
-        if (requests.Any(request => request.Length > Math.Max(1, before.Count))) return null;
+            line.StartsWith(prefix, StringComparison.Ordinal) ? line[prefix.Length..].Split(',') : [line]).ToArray();
+        int limit = routesOnly ? TunnelTransfer.DefaultBatchSize : Math.Max(1, before.Count);
+        if (requests.Any(request => request.Length > limit)) return null;
         if (temporary != null && differences.ContainsKey(temporary))
         {
             // Проба выполняется после полного пакета добавлений IPv4 или перед парой команд DNS.

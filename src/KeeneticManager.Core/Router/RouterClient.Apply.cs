@@ -29,8 +29,9 @@ public sealed partial class RouterClient
             List<ActiveRoute>? expectedPaths = null;
             var changes = merge == null ? draft.Changes.SelectMany(change => change.Steps()).ToArray() : RouteDraft.BuildMergeSteps(merge);
             var transfer = draft.IsTunnelTransfer;
+            var batches = draft.RouteBatches().ToArray();
             var undo = !transfer && merge == null && cleanup == null &&
-                (rebuild != null || changes.Any(change => change.SplitAdditions.Count > 0 ||
+                (batches.Length > 0 || rebuild != null || changes.Any(change => change.SplitAdditions.Count > 0 ||
                     !change.IsAddition && change.Target != null))
                 ? new Stack<RouteStep>() : null;
 
@@ -56,7 +57,11 @@ public sealed partial class RouterClient
 
             deadline.CancelAfter(timeout);
             var expected = new ConfigurationState(draft.Baseline, draft.Transfer is { Dns.Count: > 0 });
-            if (!expected.Matches(await DownloadStartupAsync(deadline.Token))) throw Changed();
+            RouterException Conflict(string configuration, SnapshotConflict reason) =>
+                Changed(conflict: draft.Import is { Pending: null } profile && profile.AlreadyConfigured(configuration)
+                    ? SnapshotConflict.DuplicateTunnel : reason);
+            var initialSaved = await DownloadStartupAsync(deadline.Token);
+            if (!expected.Matches(initialSaved)) throw Conflict(initialSaved, SnapshotConflict.SavedChanged);
             var initialRunning = await ReadRunningAsync(deadline.Token);
             if (draft.DiscardImport is { } cancel)
             {
@@ -75,7 +80,11 @@ public sealed partial class RouterClient
             {
                 if (!existing.MatchesPending(pendingTunnel, initialRunning, expected)) throw Changed();
             }
-            else if (!expected.Matches(initialRunning)) throw Changed();
+            else if (!expected.Matches(initialRunning)) throw Conflict(initialRunning, SnapshotConflict.UnsavedChanges);
+
+            if (changes.LastOrDefault() is { ExcludedHost: not null } exclusion &&
+                !RouteDraft.IsIsolatedHostRule(exclusion.Route, await ReadActiveRoutesAsync(deadline.Token)))
+                throw Changed();
 
             if (merge != null)
             {
@@ -122,11 +131,33 @@ public sealed partial class RouterClient
             if (draft.Removal is { } removal)
             {
                 // Действующая конфигурация может ссылаться на тот же интерфейс через псевдоним.
-                if (TunnelRemoval.Inspect(initialRunning, removal.Tunnel.Name, out _).Issue != null) throw Changed();
-                expected = removal.Expected;
+                var name = removal.Tunnel.Name;
+                if (TunnelRemoval.Inspect(initialRunning, name, out var current).Issue != null ||
+                    current?.Tunnel.Enabled != removal.Tunnel.Enabled) throw Changed();
+                if (removal.Disable is { } disable)
+                {
+                    deadline.CancelAfter(timeout);
+                    deadline.Token.ThrowIfCancellationRequested();
+                    executing?.Invoke(disable.Command);
+                    await ExecuteAsync(disable.Command, deadline.Token);
+                    // Сначала убеждаемся, что изменилось только состояние выбранного интерфейса.
+                    // Сохранять промежуточную конфигурацию с отключённым туннелем не нужно.
+                    if (!expected.Matches(await DownloadStartupAsync(deadline.Token))) throw Changed();
+                    var disabled = await ReadRunningAsync(deadline.Token);
+                    if (!disable.Expected(draft.Baseline).Matches(disabled) ||
+                        TunnelRemoval.Inspect(disabled, name, out var checkedRemoval).Issue != null ||
+                        checkedRemoval?.Tunnel.Enabled != false) throw Changed();
+                }
+                deadline.CancelAfter(timeout);
                 deadline.Token.ThrowIfCancellationRequested();
                 executing?.Invoke(removal.Command);
-                await ExecuteAsync(removal.Command, deadline.Token);
+                try { await ExecuteAsync(removal.Command, deadline.Token); }
+                catch (RouterException ex) when (ex.Kind == RouterError.CommandFailed && removal.Disable != null)
+                {
+                    await RestoreDisabledTunnelAsync(removal.Disable, draft.Baseline, expected, executing, token);
+                    throw;
+                }
+                expected = removal.Expected;
             }
 
             var defaults = new WireGuardImport.CreationDefaults();
@@ -186,6 +217,22 @@ public sealed partial class RouterClient
             var original = new ConfigurationState(draft.Baseline, draft.Transfer is { Dns.Count: > 0 });
 
             bool pending = false;
+            TransferStep[]? pendingBatch = null;
+
+            async Task VerifyRebuild(IEnumerable<StaticRoute> additions)
+            {
+                var active = await ReadActiveRoutesAsync(deadline.Token);
+                var paths = active.ToLookup(path => path.Network);
+                foreach (var route in additions)
+                {
+                    var matching = paths[route.Network].ToArray();
+                    if (matching.Length != 1 || matching[0].Exit != route.Fields.Exit || matching[0].Metric == null ||
+                        rebuild!.ExpectedPaths.TryGetValue(route.Network, out var prior) && prior != matching[0])
+                        throw Changed();
+                    expectedPaths!.Add(matching[0]);
+                }
+                VerifyPaths(expectedPaths!, active);
+            }
 
             async Task SendRoute(TransferStep step)
             {
@@ -202,19 +249,24 @@ public sealed partial class RouterClient
             int dnsSent = 0;
             try
             {
-                if (dnsRoutes != null)
+                foreach (var batch in batches)
                 {
-                    foreach (var step in dnsRoutes.Steps)
+                    deadline.CancelAfter(timeout);
+                    pendingBatch = batch;
+                    await ExecuteRouteBatchAsync(batch, executing, deadline.Token);
+                    deadline.CancelAfter(timeout);
+                    if (!original.Matches(await DownloadStartupAsync(deadline.Token)) ||
+                        !expected.WithSteps(batch).Matches(await ReadRunningAsync(deadline.Token))) throw Changed();
+                    foreach (var step in batch)
                     {
-                        deadline.CancelAfter(timeout);
-                        deadline.Token.ThrowIfCancellationRequested();
-                        executing?.Invoke(step.Command);
-                        dnsSent++;
-                        await ExecuteAsync(step.Command, deadline.Token, dnsRoutes: dnsRoutes);
-                        if (!dnsRoutes.MatchesProgress(await ReadRunningAsync(deadline.Token), dnsSent)) throw Changed();
+                        step.Apply(expected);
+                        undo!.Push(step);
+                        if (!step.Adding) expectedPaths?.RemoveAll(path => path.Network == step.Route.Network);
                     }
+                    pendingBatch = null;
+                    if (rebuild != null) await VerifyRebuild(batch.Where(step => step.Adding).Select(step => step.Route));
                 }
-                for (int i = 0; !transfer && i < changes.Length; i++)
+                for (int i = 0; !transfer && batches.Length == 0 && i < changes.Length; i++)
                 {
                     var change = changes[i];
                     deadline.CancelAfter(timeout);
@@ -246,19 +298,20 @@ public sealed partial class RouterClient
                         if (!expected.Matches(await ReadRunningAsync(deadline.Token))) throw Changed();
                         pending = false;
                     }
-                    if (rebuild != null)
+                    if (rebuild != null) await VerifyRebuild(change.Result is { } added ? [added] : []);
+                }
+                if (dnsRoutes != null)
+                {
+                    // Сверяем DNS с учётом уже проверенных изменений IPv4. Сохраняем обе части один раз.
+                    if (rebuild != null) dnsRoutes = dnsRoutes.AfterServiceRoutes(undo!.Reverse());
+                    foreach (var step in dnsRoutes.Steps)
                     {
-                        var active = await ReadActiveRoutesAsync(deadline.Token);
-                        if (change.Target != null)
-                        {
-                            var network = change.Route.Network;
-                            var paths = active.Where(path => path.Network == network).ToArray();
-                            if (paths.Length != 1 || paths[0].Exit != change.Target || paths[0].Metric == null ||
-                                rebuild.ExpectedPaths.TryGetValue(network, out var prior) && prior != paths[0])
-                                throw Changed();
-                            expectedPaths!.Add(paths[0]);
-                        }
-                        VerifyPaths(expectedPaths!, active);
+                        deadline.CancelAfter(timeout);
+                        deadline.Token.ThrowIfCancellationRequested();
+                        executing?.Invoke(step.Command);
+                        dnsSent++;
+                        await ExecuteAsync(step.Command, deadline.Token, dnsRoutes: dnsRoutes);
+                        if (!dnsRoutes.MatchesProgress(await ReadRunningAsync(deadline.Token), dnsSent)) throw Changed();
                     }
                 }
                 deadline.CancelAfter(timeout);
@@ -267,7 +320,12 @@ public sealed partial class RouterClient
                 {
                     if (!original.Matches(await DownloadStartupAsync(deadline.Token))) throw Changed();
                     verified = await ReadRunningAsync(deadline.Token);
-                    if (!MatchesResult(verified)) throw Changed(importMismatch);
+                    if (!MatchesResult(verified))
+                    {
+                        if (draft.Removal?.Disable is { } disabled)
+                            await RestoreDisabledTunnelAsync(disabled, draft.Baseline, original, executing, token);
+                        throw Changed(importMismatch);
+                    }
                     if (draft.Import is { SaveOnly: true, Pending: { } resume } &&
                         resume.Fingerprint != new ConfigurationState(verified).Fingerprint()) throw Changed();
                     if (draft.Import is { IgnoreDns: true })
@@ -286,13 +344,34 @@ public sealed partial class RouterClient
             }
             catch (Exception ex) when (dnsRoutes != null && dnsSent > 0 && IsRouteFailure(ex))
             {
-                await RestoreDnsRoutesAsync(dnsRoutes, dnsSent, original, executing);
+                await RestoreDnsRoutesAsync(dnsRoutes, dnsSent, original, expected, executing);
+                if (undo is { Count: > 0 })
+                {
+                    await RestoreRoutesAsync(undo, false, original, expected, rebuild!.Active, executing,
+                        batchSize: batches.Length == 0 ? 1 : TunnelTransfer.DefaultBatchSize);
+                    token.ThrowIfCancellationRequested();
+                    throw new RouterException(RouterError.RoutesRestored, "Original IPv4 and DNS routes were restored.");
+                }
                 token.ThrowIfCancellationRequested();
                 throw new RouterException(RouterError.DnsRoutesRestored, "Original DNS routes verified.");
             }
-            catch (Exception ex) when (undo is { Count: > 0 } && IsRouteFailure(ex))
+            catch (Exception ex) when (undo != null && (undo.Count > 0 || pendingBatch != null) && IsRouteFailure(ex))
             {
-                if (!await RestoreRoutesAsync(undo, pending, original, expected, rebuild?.Active, executing)) throw;
+                if (pendingBatch != null)
+                {
+                    // При обрыве RCI мог принять любые команды последнего пакета, в том числе с пропусками.
+                    using var recovery = new CancellationTokenSource(timeout);
+                    var running = new ConfigurationState(await ReadRunningAsync(recovery.Token));
+                    foreach (var step in pendingBatch)
+                    {
+                        if (step.PresentIn(running) != step.Adding) continue;
+                        step.Apply(expected);
+                        undo.Push(step);
+                    }
+                    if (!expected.Matches(running)) throw Changed();
+                }
+                if (!await RestoreRoutesAsync(undo, pending, original, expected, rebuild?.Active, executing,
+                        batchSize: batches.Length == 0 ? 1 : TunnelTransfer.DefaultBatchSize)) throw;
                 token.ThrowIfCancellationRequested();
                 throw new RouterException(RouterError.RoutesRestored, "Original routes were restored.");
             }
@@ -330,6 +409,25 @@ public sealed partial class RouterClient
             throw TransportError(ex);
         }
         finally { applyLock.Release(); }
+    }
+
+    private async Task RestoreDisabledTunnelAsync(TunnelStateChange disable, string baseline,
+        ConfigurationState original, Action<string>? executing, CancellationToken token)
+    {
+        // Команда up допустима только для прежнего туннеля. Не создаём заново удалённый интерфейс.
+        using var recovery = CancellationTokenSource.CreateLinkedTokenSource(token);
+        recovery.CancelAfter(timeout);
+        if (!original.Matches(await DownloadStartupAsync(recovery.Token))) return;
+        var current = await ReadRunningAsync(recovery.Token);
+        if (!disable.Expected(baseline).Matches(current) ||
+            TunnelRemoval.Inspect(current, disable.Tunnel.Name, out var existing).Issue != null ||
+            existing?.Tunnel.Enabled != false) return;
+        var command = new TunnelStateChange(disable.Tunnel, true).Command;
+        executing?.Invoke(command);
+        await ExecuteAsync(command, recovery.Token);
+        if (!original.Matches(await ReadRunningAsync(recovery.Token)) ||
+            !original.Matches(await DownloadStartupAsync(recovery.Token))) throw Changed();
+        throw new RouterException(RouterError.TunnelRemovalRestored, "Tunnel removal failed. Original state restored.");
     }
 
     private static bool IsRouteFailure(Exception ex) => ex is RouterException or HttpRequestException or
@@ -387,8 +485,9 @@ public sealed partial class RouterClient
         return true;
     }
 
-    private static RouterException Changed(string? setting = null) =>
-        new(RouterError.StateMismatch, "Configuration differs from the expected state.") { WireGuardSetting = setting };
+    private static RouterException Changed(string? setting = null, SnapshotConflict? conflict = null) =>
+        new(RouterError.StateMismatch, "Configuration differs from the expected state.")
+            { WireGuardSetting = setting, Conflict = conflict };
 
     private async Task CheckAscVersionAsync(bool extended, CancellationToken token)
     {
@@ -548,13 +647,29 @@ public sealed partial class RouterClient
             return aliases;
         }
 
-        private static IEnumerable<string> ResolveInterfaces(List<string> lines)
+        private static IEnumerable<string> ResolveInterfaces(List<string> lines, bool normalizeWireGuard = true)
         {
             var aliases = ReadAliases(lines);
             string section = "";
             foreach (var line in lines)
             {
                 if (!line.StartsWith(' ')) section = line;
+                // Для существующих туннелей учитываем те же варианты записи, что и при сверке импорта.
+                if (normalizeWireGuard && section.StartsWith("interface Wireguard", StringComparison.Ordinal))
+                {
+                    if (line == "    ip no name-servers")
+                    {
+                        yield return "    no ip name-servers";
+                        continue;
+                    }
+                    var command = line.StartsWith("    ip address ", StringComparison.Ordinal) ? "    ip address " :
+                        line.StartsWith("        allow-ips ", StringComparison.Ordinal) ? "        allow-ips " : null;
+                    if (command != null && WireGuardImport.TryCidr(line[command.Length..], out _, out _))
+                    {
+                        yield return command + WireGuardImport.WithMask(line[command.Length..]);
+                        continue;
+                    }
+                }
                 if (line.StartsWith("dns-proxy route object-group ", StringComparison.Ordinal) ||
                     section == "dns-proxy" && line.StartsWith("    route object-group ", StringComparison.Ordinal))
                 {

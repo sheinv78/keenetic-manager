@@ -151,6 +151,7 @@ public partial class MainWindow : Window
             registryRequest?.Cancel();
             matchingRequest?.Cancel();
             CancelActiveRead();
+            ResetHostCheck();
             CancelDnsListRead();
             labelRead?.Cancel();
             groupingRead?.Cancel();
@@ -167,6 +168,7 @@ public partial class MainWindow : Window
             dnsInspection?.Cancel();
             zoneRead?.Cancel();
             vpnProbe?.Cancel();
+            vpnStateRead?.Cancel();
             discoveryCancellation?.Cancel();
             if (applyCancellation != null)
                 applyCancellation.Cancel();
@@ -318,6 +320,7 @@ public partial class MainWindow : Window
         RenderUpdates();
         TranslateActiveRouteOrder();
         RenderActiveRoutes();
+        RenderHostCheck();
         RenderDnsRoutes();
         RenderRouteAnalysis();
         RefreshRows();
@@ -414,9 +417,16 @@ public partial class MainWindow : Window
         }
         if (currentPage != page && currentPage is "services" or "zones") CancelActiveRead();
         if (page != "zones") zoneRead?.Cancel();
-        if (currentPage == "vpn" && page != "vpn") CloseVpnWizard();
+        if (currentPage == "vpn" && page != "vpn")
+        {
+            vpnStateRead?.Cancel();
+            CloseVpnWizard();
+        }
         if (currentPage == "routes" && page != "routes")
+        {
+            ResetHostCheck();
             ExitRouteSelection();
+        }
         if (page != "routes" && RouteTabs.SelectedItem == ActiveTab)
             RouteTabs.SelectedIndex = 0;
         if (page != "router")
@@ -447,7 +457,9 @@ public partial class MainWindow : Window
         VpnPage.IsVisible = page == "vpn";
         if (page == "vpn")
         {
+            vpnStates.Clear();
             RenderVpn();
+            _ = RefreshVpnStatesAsync();
             if (journalReview?.Tunnel != null) VpnPage.ScrollToHome();
         }
         ServicesPage.IsVisible = page == "services";
@@ -461,6 +473,7 @@ public partial class MainWindow : Window
         if (page == "routes") UpdateGroupActions();
         if (page == "routes" && routeAnalysis != null) RenderRouteAnalysis();
         if (page == "routes" && RouteTabs.SelectedIndex == 2) RenderAnalysis();
+        if (page == "routes" && RouteTabs.SelectedItem == HostCheckTab) RenderHostCheck();
         ConfigurationPage.IsVisible = page == "configuration";
         RenderConfiguration();
         PlanPage.IsVisible = page == "plan";

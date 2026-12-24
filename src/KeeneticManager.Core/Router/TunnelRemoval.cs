@@ -6,7 +6,9 @@ namespace KeeneticManager.Core.Router;
 internal sealed class TunnelRemoval(WireGuardTunnel tunnel, string remaining)
 {
     internal WireGuardTunnel Tunnel { get; } = tunnel;
+    internal TunnelStateChange? Disable { get; } = tunnel.Enabled == true ? new(tunnel, false) : null;
     internal string Command => $"no interface {Tunnel.Name}";
+    internal string Preview => Disable == null ? Command : $"{Disable.Command}\n{Command}";
     internal RouterClient.ConfigurationState Expected { get; } = new(remaining);
 
     internal static (string? Issue, int Count) Inspect(string configuration, string name, out TunnelRemoval? removal)
@@ -14,7 +16,7 @@ internal sealed class TunnelRemoval(WireGuardTunnel tunnel, string remaining)
         removal = null;
         var candidates = WireGuardTunnel.Read(configuration)
             .Where(t => t.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).ToArray();
-        if (candidates is not [{ Enabled: bool enabled } selected] || selected.Name != name ||
+        if (candidates is not [{ Enabled: not null } selected] || selected.Name != name ||
             !name.StartsWith("Wireguard", StringComparison.Ordinal) ||
             !uint.TryParse(name.AsSpan(9), out var index) || name != $"Wireguard{index}")
             return ("VpnDeleteUnknown", 0);
@@ -66,7 +68,6 @@ internal sealed class TunnelRemoval(WireGuardTunnel tunnel, string remaining)
         // Сначала предлагаем перенести привязки, пока старый туннель ещё доступен.
         if (routes > 0) return ("VpnDeleteRoutes", routes);
         if (other > 0) return ("VpnDeleteReferences", other);
-        if (enabled) return ("VpnDeleteActive", 0);
         removal = new(selected, remaining);
         return (null, 0);
     }

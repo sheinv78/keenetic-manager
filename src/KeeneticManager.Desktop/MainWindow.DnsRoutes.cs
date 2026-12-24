@@ -589,7 +589,23 @@ public partial class MainWindow
         var title = $"{T(action)} · {list.Name} · " + (plan.Before != null && plan.After != null &&
             plan.Before.Route?.Interface != plan.After.Route?.Interface ? $"{Route(plan.Before)} → {Route(plan.After)}" : Route(list));
         var commands = string.Join('\n', plan.Steps.Select(step => step.Command).Append("system configuration save"));
-        if (plan.Move is { } move)
+        if (plan.Move == null && (plan.After == null || draft?.DnsServiceName != null && plan.Before != null))
+            commands = T("DnsListIncludes") + " · " + string.Join(", ", list.Includes) + "\n" +
+                (list.Excludes.Count == 0 ? "" : T("DnsListExcludes") + " · " + string.Join(", ", list.Excludes) + "\n") +
+                "\n" + commands;
+        if (draft?.DnsServiceName is { } service)
+        {
+            title = $"DNS ({list.Includes.Count}) · {title}";
+            if (draft.Rebuild is { } rebuild)
+            {
+                var addresses = FormatServiceRebuild(rebuild);
+                title = $"IPv4 · {addresses.Description}\n{title}";
+                commands = addresses.Commands + "\n\n" + commands;
+            }
+            else if (ServiceProfile.DisplayLabel(service) != list.Name)
+                title = $"{ServiceProfile.DisplayLabel(service)} · {title}";
+        }
+        else if (plan.Move is { } move)
         {
             var label = T(move.ToDns ? "RoutesToDns" : "DnsToRoutes");
             title = $"{label} · {list.Name} · {Route(list)} · IPv4 × {move.Steps.Length}";
@@ -599,10 +615,6 @@ public partial class MainWindow
                 info += "\n" + T("DnsMoveComments");
             commands = info + "\n\n" + commands;
         }
-        else if (plan.After == null)
-            commands = T("DnsListIncludes") + " · " + string.Join(", ", list.Includes) + "\n" +
-                (list.Excludes.Count == 0 ? "" : T("DnsListExcludes") + " · " + string.Join(", ", list.Excludes) + "\n") +
-                "\n" + commands;
         return new(0, title, commands, T("Undo"));
     }
 }

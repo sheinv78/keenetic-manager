@@ -7,6 +7,7 @@ public sealed record ServiceNetworkRow(string Network, string Exit);
 
 public partial class MainWindow
 {
+    private const string ServiceIpv4Prefix = "IPv4 · ";
     private Dictionary<string, ServicePaths> servicePaths = [];
     private bool ReadingPaths => currentPage == "services" && activeRead != null;
 
@@ -106,7 +107,8 @@ public partial class MainWindow
     private bool MatchesServiceFilter(string name) => CoverageFilter.SelectedIndex switch
     {
         <= 0 => true,
-        (int)RoutingMode.Automatic => SelectedExits(name).Length == 0,
+        (int)RoutingMode.Automatic => SelectedExits(name).Length == 0 && !serviceDns.ContainsKey(name),
+        (int)RoutingMode.Dns => serviceDns.ContainsKey(name),
         var index => index == (int)PathFor(name).Mode
     };
 
@@ -138,13 +140,15 @@ public partial class MainWindow
         ServicePathSummary.IsVisible = name != null && coverageReport != null;
         if (name == null || coverageReport == null) return;
         var path = PathFor(name);
-        ServiceSetting.Text = DestinationLabel(name);
+        ServiceDns.IsVisible = serviceDns.TryGetValue(name, out var rules);
+        ServiceDns.Text = rules == null ? "" : ServiceDnsSummary(rules);
+        ServiceSetting.Text = ServiceIpv4Prefix + DestinationLabel(name);
         ServicePathBar.IsVisible = !ReadingPaths && (path.Mode == RoutingMode.Mixed ||
             path.Unknown > 0 && path.Unknown < path.Total);
         if (ReadingPaths || path.Total == 0)
         {
             ToolTip.SetTip(ServiceCurrent, null);
-            ServiceCurrent.Text = ReadingPaths || coverageRead != null ? T("ServiceLoading") : T("PathUnknown");
+            ServiceCurrent.Text = ServiceIpv4Prefix + (ReadingPaths || coverageRead != null ? T("ServiceLoading") : T("PathUnknown"));
             return;
         }
 
@@ -153,7 +157,7 @@ public partial class MainWindow
         if (path.Vpn > 0) lines.Add(T("PathTunnel") + " · " + Share(path.Vpn, path.Total));
         if (path.Direct > 0) lines.Add(T("RouteDirect") + " · " + Share(path.Direct, path.Total));
         if (path.Unknown > 0) lines.Add(T("PathUnknown") + " · " + Share(path.Unknown, path.Total));
-        ServiceCurrent.Text = string.Join("\n", lines.Select(line => string.Format(culture, T("PathAddresses"), line)));
+        ServiceCurrent.Text = string.Join("\n", lines.Select(line => ServiceIpv4Prefix + string.Format(culture, T("PathAddresses"), line)));
         if (!catalogProfiles.ContainsKey(name) && !customProfiles.ContainsKey(name))
             ServiceCurrent.Text += "\n" + T("PathFromRule");
         if (!connected) ServiceCurrent.Text += "\n" + PathSource();

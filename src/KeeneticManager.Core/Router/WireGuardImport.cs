@@ -87,6 +87,46 @@ public sealed class WireGuardImport
 
     private WireGuardImport(string name, bool enable) { Name = name; Enable = enable; }
 
+    // У разных клиентов могут совпадать сервер и ключ пира. Адрес должен принадлежать
+    // тому же интерфейсу, а endpoint — тому же пиру. Роутер может скрыть закрытый ключ.
+    internal bool AlreadyConfigured(string configuration)
+    {
+        var address = "ip address " + Address;
+        var masked = "ip address " + WithMask(Address);
+        var peer = "wireguard peer " + PeerKey;
+        bool inside = false, sameAddress = false, samePeer = false, sameEndpoint = false, differentKey = false;
+        int indent = 0;
+        using var reader = new StringReader(configuration);
+        while (reader.ReadLine() is { } line)
+        {
+            if (string.IsNullOrWhiteSpace(line)) continue;
+            if (!char.IsWhiteSpace(line[0]))
+            {
+                if (sameAddress && sameEndpoint && !differentKey) return true;
+                inside = line.StartsWith("interface Wireguard", StringComparison.OrdinalIgnoreCase) &&
+                    RouteDraft.IsTunnelInterface(line[10..].Trim());
+                sameAddress = samePeer = sameEndpoint = differentKey = false;
+                indent = 0;
+                continue;
+            }
+            if (!inside) continue;
+            int depth = line.Length - line.TrimStart().Length;
+            if (indent == 0) indent = depth;
+            var command = line.Trim();
+            if (depth == indent)
+            {
+                sameAddress |= command == address || command == masked;
+                samePeer = command == peer || command.StartsWith(peer + " !", StringComparison.Ordinal);
+                const string key = "wireguard private-key ";
+                if (command.StartsWith(key, StringComparison.Ordinal) && IsKey(command[key.Length..]))
+                    differentKey = command[key.Length..] != fields["PrivateKey"];
+            }
+            else if (samePeer && command.Equals("endpoint " + Endpoint, StringComparison.OrdinalIgnoreCase))
+                sameEndpoint = true;
+        }
+        return sameAddress && sameEndpoint && !differentKey;
+    }
+
     internal static WireGuardImport Parse(string text, string name, bool enable)
     {
         if (text.Length > MaxFileBytes) throw new WireGuardFileException(0, WireGuardFileError.TooLarge);

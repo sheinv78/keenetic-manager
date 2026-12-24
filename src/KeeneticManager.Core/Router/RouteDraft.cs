@@ -4,6 +4,7 @@ namespace KeeneticManager.Core.Router;
 
 public sealed record ServicePlanResult(int Added, string? Conflict)
 {
+    internal string? Issue { get; init; }
     public IReadOnlyList<(string Name, string Exit)>? ConflictingServices { get; init; }
 }
 
@@ -38,6 +39,7 @@ public sealed class RouteChange
     }
 
     public IReadOnlyList<RouteChange> SplitAdditions { get; }
+    internal IPAddress? ExcludedHost { get; init; }
     public IEnumerable<RouteChange> Steps() => SplitAdditions.Append(this);
     public StaticRoute Route { get; }
     public string? Target { get; }
@@ -113,7 +115,29 @@ public sealed partial class RouteDraft
     internal TunnelTransfer? Transfer { get; private set; }
     private bool HasTunnelEdit => TunnelState != null || Rename != null || Removal != null || DiscardImport != null;
     private bool HasDnsChange => Resolver != null || Zone != null || DnsRoutes != null;
-    public bool HasExclusivePlan => HasDnsChange || IsTunnelTransfer || Rebuild != null || Import != null || HasTunnelEdit || Merge != null || Cleanup != null;
+    public bool HasExclusivePlan => HasDnsChange || IsTunnelTransfer || Rebuild != null || Import != null || HasTunnelEdit ||
+        Merge != null || Cleanup != null || changes.Count == 1 && changes.Values.First().ExcludedHost != null;
+    internal bool BatchRoutes { get; set; }
+    // В одном пакете не должно быть зависимых команд, замен, разделения сети или смены выхода.
+    internal bool CanBatchRoutes => (!HasExclusivePlan || Rebuild != null) && Changes.Count > 1 &&
+        (Changes.All(c => c.IsAddition) || Changes.All(c => !c.IsAddition && c.Target == null)) &&
+        Changes.All(CanBatchRoute);
+
+    private static bool CanBatchRoute(RouteChange change)
+    {
+        var route = change.Result ?? change.Route;
+        return change.SplitAdditions.Count == 0 && route.Network != "0.0.0.0/0" &&
+            route.Fields.Options is "" or "auto" or "auto reject" &&
+            new RouterClient.TransferStep(route, change.IsAddition).Reversible;
+    }
+
+    internal IEnumerable<RouterClient.TransferStep[]> RouteBatches()
+    {
+        if (!BatchRoutes || !CanBatchRoutes) yield break;
+        foreach (var group in Changes.Chunk(TunnelTransfer.DefaultBatchSize))
+            yield return group.Select(c => new RouterClient.TransferStep(c.Result ?? c.Route, c.IsAddition)).ToArray();
+    }
+
     public int PlanCount => Rebuild != null ? 1 : changes.Count + (Transfer?.Dns.Count ?? 0) +
         (!HasDnsChange && Import == null && !HasTunnelEdit && Merge == null ? 0 : 1);
 
@@ -171,12 +195,21 @@ public sealed partial class RouteDraft
             }
             return;
         }
-        if (Rebuild != null)
+        if (line == 0)
         {
-            if (line == 0) Rebuild = null;
-            return;
+            Rebuild = null;
+            DnsServiceName = null;
+            PreviousResolvers = [];
+            DnsPlan = null;
+            Zone = null;
+            DnsRoutes = null;
+            Import = null;
+            DiscardImport = null;
+            TunnelState = null;
+            Rename = null;
+            Removal = null;
+            Merge = null;
         }
-        if (line == 0) { PreviousResolvers = []; DnsPlan = null; Zone = null; DnsRoutes = null; Import = null; DiscardImport = null; TunnelState = null; Rename = null; Removal = null; Merge = null; }
         else if (Cleanup != null && changes.ContainsKey(line))
         {
             var remaining = changes.Keys.Where(key => key != line).ToArray();
@@ -253,6 +286,7 @@ public sealed partial class RouteDraft
         while (Interfaces.Contains($"Wireguard{index}", StringComparer.OrdinalIgnoreCase)) index++;
         var profile = WireGuardImport.Parse(text, $"Wireguard{index}", enable);
         profile.Description = TunnelRename.FromFile(fileName);
+        if (profile.AlreadyConfigured(Baseline)) return "WgDuplicateTunnel";
         if (enable && HasTunnelAddressConflict(profile)) return "WgAddressConflict";
         // Берём свободный приоритет ниже действующих выходов, не перенумеровывая их.
         var priority = internetPriorities.Count == 0 ? 1000 : Math.Max(1, internetPriorities.Min() - 1);

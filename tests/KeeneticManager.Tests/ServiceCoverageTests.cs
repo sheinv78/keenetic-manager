@@ -290,10 +290,10 @@ public class ServiceCoverageTests
                 ip route 203.0.113.0/24 ISP !KM:YouTube
                 """);
             var captions = tiles.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text).ToArray();
-            Assert.Contains("● Через VPN", captions);
-            Assert.Contains("● Напрямую", captions);
-            Assert.Contains("● VPN и напрямую", captions);
-            Assert.Contains("● Путь не определён", captions);
+            Assert.Contains("IPv4 · Через VPN", captions);
+            Assert.Contains("IPv4 · Напрямую", captions);
+            Assert.Contains("IPv4 · VPN и напрямую", captions);
+            Assert.Contains("IPv4 · Путь не определён", captions);
             Assert.DoesNotContain(captions, caption => caption?.Contains("Частично") == true);
             Assert.Contains("Work · Локальный профиль", captions);
             Border Frame(string name) => tiles.ContainerFromItem(name)!.GetVisualDescendants()

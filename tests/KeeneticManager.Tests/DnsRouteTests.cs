@@ -8,6 +8,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using KeeneticManager.Core;
 using KeeneticManager.Core.Router;
 using KeeneticManager.Desktop;
 using Xunit;
@@ -596,6 +597,106 @@ public partial class DnsRouteTests
         finally { window.Close(); directory.Delete(true); }
     }
 
+    private static readonly ServiceProfile Work = ServiceProfile.Parse("Google",
+        "route add 203.0.113.0 mask 255.255.255.0 0.0.0.0", ["example.com"]);
+    private static readonly ServiceSelection ViaTunnel = new(Work.Name, new(Work, "Wireguard0"));
+    private static readonly ActiveRoute[] BasePaths = [new("192.0.2.0/24", "ISP", "0.0.0.0", 10)];
+
+    [Fact]
+    public void Service_dns_reuses_only_an_exact_list_and_keeps_flags_and_exclusions()
+    {
+        var draft = new RouteDraft(Address, Config(One + "\n    exclude mail.example.com", "ISP auto reject"));
+        var result = draft.StageServiceWithDns(Work.Name, "Wireguard0", "EXAMPLE.com.\nexample.com", null, []);
+        Assert.Equal(1, result.Added);
+        Assert.Empty(draft.Changes);
+        var plan = draft.DnsRoutes!;
+        Assert.Equal(Id, plan.Id);
+        Assert.Equal(Tunnel, plan.After!.Route);
+        Assert.Contains("mail.example.com", plan.After.Excludes);
+        Assert.Equal([$"no {Route} ISP", $"{Route} {Tunnel}"], plan.Steps.Select(step => step.Command));
+        draft.Undo(0);
+        Assert.Null(draft.DnsServiceName);
+        Assert.Equal(1, draft.StageServiceWithDns(Work.Name, null, "example.com", null, []).Added);
+        Assert.Equal($"no {Route} ISP", Assert.Single(draft.DnsRoutes!.Steps).Command);
+        Assert.NotNull(draft.DnsRoutes.After);
+    }
+
+    [Theory]
+    [InlineData("example.com", "ServiceSharedDns")]
+    [InlineData("cdn.example.com", "ServiceSharedDns")]
+    [InlineData("192.0.2.1", "ServiceInvalidDomains")]
+    [InlineData("https://example.com", "ServiceInvalidDomains")]
+    [InlineData("", "ServiceInvalidDomains")]
+    public void Service_dns_rejects_shared_or_invalid_domains_before_staging_ipv4(string domains, string issue)
+    {
+        var draft = new RouteDraft(Address, Config(Two, "ISP auto"));
+        Assert.Equal(issue, draft.StageServiceWithDns(Work.Name, "Wireguard0", domains, ViaTunnel, BasePaths).Issue);
+        Assert.Equal(0, draft.PlanCount);
+        Assert.Null(draft.Rebuild);
+        Assert.Null(draft.DnsRoutes);
+    }
+
+    [Fact]
+    public void Service_dns_only_stages_the_missing_part_and_protects_unrelated_lists()
+    {
+        var existingDns = new RouteDraft(Address, Config(One, Tunnel.ToString()));
+        Assert.Equal(1, existingDns.StageServiceWithDns(Work.Name, "Wireguard0", "example.com", ViaTunnel, BasePaths).Added);
+        Assert.Null(existingDns.DnsRoutes);
+        Assert.Single(existingDns.Changes);
+        var existingIp = new RouteDraft(Address, Base + "\nip route 203.0.113.0/24 Wireguard0 !KM:Google");
+        Assert.Equal(1, existingIp.StageServiceWithDns(Work.Name, "Wireguard0", "example.com", ViaTunnel,
+            [.. BasePaths, new("203.0.113.0/24", "Wireguard0", "0.0.0.0", 10)]).Added);
+        Assert.Empty(existingIp.Changes);
+        Assert.NotNull(existingIp.DnsRoutes);
+        var other = new RouteDraft(Address, Config(One, "ISP auto"));
+        Assert.Equal("ServiceSharedDns", other.StageServiceWithDns(Work.Name, "Wireguard0", "example.com",
+            null, [], manualDomains: true).Issue);
+        Assert.Equal(0, other.PlanCount);
+    }
+
+    [Fact]
+    public void Service_conflicts_and_undo_do_not_leave_half_a_plan()
+    {
+        var draft = new RouteDraft(Address, Base);
+        var result = draft.StageServiceWithDns(Work.Name, "Wireguard0", "example.com", ViaTunnel,
+            [.. BasePaths, new("203.0.113.0/24", "ISP", "0.0.0.0", 10)]);
+        Assert.NotNull(result.Conflict);
+        Assert.Equal(0, draft.PlanCount);
+        Assert.Null(draft.DnsRoutes);
+        Assert.Equal(2, draft.StageServiceWithDns(Work.Name, "Wireguard0", "example.com", ViaTunnel, BasePaths).Added);
+        Assert.Equal(1, draft.PlanCount);
+        Assert.NotNull(draft.StageServiceSelections([new(Work.Name, null)], BasePaths).Conflict);
+        Assert.NotNull(draft.Rebuild);
+        draft.Undo(0);
+        Assert.Null(draft.DnsRoutes);
+        Assert.Empty(draft.Changes);
+        Assert.Equal(0, draft.PlanCount);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Service_dns_failure_rolls_back_both_parts_only_in_a_known_state(bool foreign)
+    {
+        var draft = new RouteDraft(Address, Base);
+        Assert.Equal(2, draft.StageServiceWithDns("Google", "Wireguard0", "example.com", ViaTunnel, BasePaths).Added);
+        var add = Assert.Single(draft.Changes).AddCommand!;
+        var withAddress = Base + "\n" + add;
+        var device = new Device(Base,
+            (add, withAddress),
+            ($"{Group} description \"Google\"", Config("", description: "Google") + "\n" + add),
+            ($"{Group} include example.com", Config(One, description: "Google") + "\n" + add + (foreign ? "\nforeign" : "")),
+            ($"no {Group}", withAddress),
+            ("no ip route 203.0.113.0/24 Wireguard0", Base)) { LoseResponse = 3 };
+        using var client = new RouterClient(Address, device);
+        var failure = await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(draft, null, default));
+        Assert.Equal(foreign ? RouterError.StateMismatch : RouterError.RoutesRestored, failure.Kind);
+        Assert.Equal(foreign ? 3 : 5, device.Commands.Count);
+        Assert.Equal(Base, device.Saved);
+        if (foreign) Assert.Contains("foreign", device.Running);
+        else Assert.Equal(Base, device.Running);
+    }
+
     private sealed class Device(string initial, params (string Command, string State)[] steps) : HttpMessageHandler
     {
         public string? Counters { get; init; }
@@ -614,6 +715,12 @@ public partial class DnsRouteTests
                 case "/auth": break;
                 case "/ci/startup-config.txt": response.Content = new StringContent(Saved); break;
                 case "/rci/show/running-config": response.Content = JsonContent.Create(new { message = Running.Split('\n') }); break;
+                case "/rci/show/ip/route":
+                    response.Content = JsonContent.Create(RouteReport.Read(new StringReader(Running)).Routes.Select(row => new
+                    {
+                        destination = row.Network, @interface = row.Fields.Exit, gateway = "0.0.0.0", metric = 10
+                    }));
+                    break;
                 case "/rci/show/object-group/fqdn":
                     Assert.Equal(HttpMethod.Get, request.Method);
                     CounterReads++;

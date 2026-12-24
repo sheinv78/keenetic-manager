@@ -21,7 +21,7 @@ public sealed partial class RouteDraft
     // Always start from the saved snapshot. An incompatible edit must leave the previous plan intact.
     public ServicePlanResult StageServiceSelections(IReadOnlyList<ServiceSelection> selections, IReadOnlyList<ActiveRoute> active)
     {
-        if (PlanCount != 0 && Rebuild is not { Selections.Count: > 0, GroupName: null } || Report.Skipped != 0 ||
+        if (DnsRoutes != null || PlanCount != 0 && Rebuild is not { Selections.Count: > 0, GroupName: null } || Report.Skipped != 0 ||
             selections.Count == 0 || selections.DistinctBy(s => s.Name).Count() != selections.Count)
             return new(0, "");
         var requested = selections.Select(s => s.Name).ToHashSet();

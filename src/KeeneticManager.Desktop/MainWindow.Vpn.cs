@@ -10,6 +10,8 @@ namespace KeeneticManager.Desktop;
 public partial class MainWindow
 {
     private CancellationTokenSource? vpnProbe;
+    private CancellationTokenSource? vpnStateRead;
+    private Dictionary<string, TunnelStatus> vpnStates = [];
     private RouteDraft? vpnSnapshot;
     private bool updatingVpn;
     private bool vpnWizardOpen;
@@ -159,7 +161,7 @@ public partial class MainWindow
         };
         card.Delete.Click += (_, _) =>
         {
-            if (!CanEdit() || !card.Delete.IsEffectivelyVisible) return;
+            if (!CanEdit() || !card.Delete.IsEffectivelyVisible || !card.Delete.IsEnabled) return;
             var result = draft!.StageTunnelRemoval(tunnel.Name);
             vpnMessage = result.Issue;
             vpnDetail = result.Count.ToString(culture);
@@ -268,10 +270,40 @@ public partial class MainWindow
         RenderVpn();
     }
 
-    private void RenderTunnelState(TextBlock label, bool? enabled)
+    private async Task RefreshVpnStatesAsync()
     {
-        label.Text = T(VpnTunnelCard.StateLabel(enabled));
-        VpnTunnelCard.SetStateColor(label, enabled);
+        vpnStateRead?.Cancel();
+        if (!connected || session is not { } client || draft is not { Tunnels.Count: > 0 } snapshot) return;
+        using var request = new CancellationTokenSource();
+        vpnStateRead = request;
+        try
+        {
+            var states = await client.ReadTunnelStatesAsync(snapshot.Tunnels, request.Token);
+            if (request.IsCancellationRequested || currentPage != "vpn" || draft != snapshot || session != client) return;
+            vpnStates = states;
+            RefreshVpnItemTemplate();
+            RenderVpn();
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch (ObjectDisposedException) when (request.IsCancellationRequested || session != client) { }
+        catch (RouterException ex)
+        {
+            if (ex.Kind == RouterError.AuthenticationFailed && !request.IsCancellationRequested && draft == snapshot)
+                EndExpiredSession(client);
+        }
+        finally { if (vpnStateRead == request) vpnStateRead = null; }
+    }
+
+    private (string Label, bool? Color) TunnelDisplay(WireGuardTunnel tunnel) =>
+        VpnTunnelCard.StateDisplay(tunnel.Enabled, vpnStates.GetValueOrDefault(tunnel.Name));
+
+    private void RenderTunnelState(TextBlock label, WireGuardTunnel? tunnel)
+    {
+        label.IsVisible = tunnel != null;
+        if (tunnel == null) return;
+        var state = TunnelDisplay(tunnel);
+        label.Text = T(state.Label);
+        VpnTunnelCard.SetStateColor(label, state.Color);
     }
 
     private void RenderVpn()
@@ -281,6 +313,7 @@ public partial class MainWindow
         if (vpnSnapshot != draft)
         {
             updatingVpn = true;
+            vpnStates.Clear();
             vpnSnapshot = draft;
             CloseVpnWizard();
             vpnImportOpen = false;
@@ -338,7 +371,7 @@ public partial class MainWindow
             VpnCards.Children.OfType<VpnTunnelCard>().Any(card => card.RouteCount > 0);
         foreach (VpnTunnelCard card in VpnCards.Children)
         {
-            card.Render(T, culture, editable);
+            card.Render(T, culture, editable, vpnStates.GetValueOrDefault(card.Tunnel.Name));
             card.Notice.IsVisible = false;
         }
         RenderVpnTransfer(editable);
@@ -355,10 +388,8 @@ public partial class MainWindow
         var source = VpnFrom.SelectedItem as WireGuardTunnel;
         var target = VpnTo.SelectedItem as WireGuardTunnel;
         var hasPair = source != null && target != null && source != target;
-        VpnFromState.IsVisible = source?.Enabled != null;
-        VpnToState.IsVisible = target?.Enabled != null;
-        RenderTunnelState(VpnFromState, source?.Enabled);
-        RenderTunnelState(VpnToState, target?.Enabled);
+        RenderTunnelState(VpnFromState, source);
+        RenderTunnelState(VpnToState, target);
         VpnSwap.IsEnabled = hasPair;
         VpnHostLabel.Text = string.Format(culture, T("VpnHost"), target?.ChoiceLabel);
         if (source != countedTunnel)
@@ -376,7 +407,10 @@ public partial class MainWindow
         VpnCounts.IsVisible = source != null;
         VpnCounts.Text = transferCount > 0
             ? string.Format(culture, T("VpnCounts"), managedRouteCount, manualRouteCount, dnsRouteCount, transferCount) : T("VpnNoRoutes");
-        var canTransfer = VpnTransfer.IsVisible && transferCount > 0 && hasPair && target?.Enabled != false;
+        var liveEnabled = target == null ? null : vpnStates.GetValueOrDefault(target.Name).Enabled;
+        var mismatch = liveEnabled.HasValue && target?.Enabled != null && target.Enabled != liveEnabled;
+        var disabled = liveEnabled == false || target?.Enabled == false;
+        var canTransfer = VpnTransfer.IsVisible && transferCount > 0 && hasPair && !disabled;
         VpnStage.IsVisible = canTransfer;
         VpnBatchOptions.IsVisible = canTransfer && ipv4Count > 1;
         VpnBatch.IsEnabled = editable;
@@ -401,7 +435,7 @@ public partial class MainWindow
         VpnStage.IsEnabled = canTransfer && editable;
         var state = !connected ? null : vpnWizardOpen && vpnProbe != null ? "VpnProbing" :
             vpnMessage ?? (draft?.PlanCount > 0 ? "ServicePendingPlan" :
-                vpnWizardOpen && hasPair && target?.Enabled == false ? "VpnEnableTarget" : null);
+                vpnWizardOpen && hasPair && disabled ? mismatch ? "VpnStateMismatch" : "VpnEnableTarget" : null);
         var status = vpnWizardOpen ? VpnTransferStatus :
             state == "VpnSwitchConflict" || state?.StartsWith("VpnDelete", StringComparison.Ordinal) == true
                 ? vpnNoticeTarget?.Notice ?? VpnManagementStatus :

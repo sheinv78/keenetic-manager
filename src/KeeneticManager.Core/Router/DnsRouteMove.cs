@@ -12,7 +12,7 @@ internal sealed record DnsRouteMove(ImmutableArray<RouterClient.TransferStep> St
         new([.. Steps.Take(count).Reverse().Select(step => step.Reverse())]);
 
     // Только явно настроенные IPv4. Числовые доменные зоны и адреса из кэша сюда не попадают.
-    private static bool TryNetwork(string entry, out IPNetwork network)
+    internal static bool TryNetwork(string entry, out IPNetwork network)
     {
         network = default;
         return entry.Count(c => c == '.') == 3 && !entry.Contains(':') &&
