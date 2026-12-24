@@ -338,6 +338,11 @@ public class HostRouteTests
         {
             Assert.Equal(HttpMethod.Get, request.Method);
             var path = request.RequestUri!.AbsolutePath;
+            if (path == "/rci/show/running-config")
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new { message = Baseline.Split('\n') })
+                });
             if (path == "/rci/show/ip/route")
             {
                 Reads++;

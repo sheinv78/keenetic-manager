@@ -30,12 +30,15 @@ public enum RouterError
 
 public enum DnsFailure { Command, Configuration, Proxy, Query, Traffic, Cached, Counters, Timeout }
 
-internal enum SnapshotConflict { SavedChanged, UnsavedChanges, DuplicateTunnel }
+internal enum SnapshotConflict { SavedChanged, UnsavedChanges, InitialDifference, DuplicateTunnel }
+internal sealed record SnapshotLocation(int? Line, string Command);
+internal sealed record SnapshotDifference(SnapshotLocation? Before, SnapshotLocation? After);
 
 public sealed class RouterException : Exception
 {
     public RouterError Kind { get; }
     internal SnapshotConflict? Conflict { get; init; }
+    internal SnapshotDifference? Difference { get; init; }
     public string? WireGuardSetting { get; internal init; }
     public DnsFailure? DnsFailure { get; internal init; }
 

@@ -51,6 +51,56 @@ public sealed class TunnelDnsTransferTests : IDisposable
     private const string RemoveWork = "no " + Route + "Work Wireguard1";
     private const string AddWork = Route + "Work Wireguard0";
     private const string Save = "system configuration save";
+
+    [Fact]
+    public async Task Ordinary_ipv4_plans_use_the_same_dns_comparison_as_tunnel_transfers()
+    {
+        var device = new Device(0);
+        using var client = new RouterClient(Address, device);
+        var draft = await client.ReadLiveDraftAsync(device.Saved, default);
+        Assert.Null(draft.InitialDifference);
+        Assert.True(draft.MatchesSnapshot(device.Saved));
+        Assert.True(draft.StageAddition("203.0.113.42", "Wireguard1"));
+        await client.CheckPlanSnapshotAsync(draft, default);
+        Assert.Empty(device.Writes);
+        var saved = await client.ApplyRoutesAsync(draft, null, default);
+        Assert.Equal(["ip route 203.0.113.42/32 Wireguard1", Save], device.Writes);
+        Assert.True(new RouteDraft(Address, device.Running).MatchesSnapshot(saved));
+    }
+
+    [Fact]
+    public void Alternate_dns_notation_does_not_hide_changes_to_settings_lists_or_targets()
+    {
+        var device = new Device(0);
+        var draft = new RouteDraft(Address, device.Saved);
+        Assert.True(draft.MatchesSnapshot(device.Running));
+        foreach (var changed in new[]
+        {
+            device.Running.Replace("Music Wireguard1", "Music Wireguard0"),
+            device.Running.Replace("auto reject", "auto"),
+            device.Running.Replace("music.example", "other.example"),
+            device.Running.Replace("Music and video", "Video"),
+            device.Running + "\n" + Route + "Music Wireguard1 auto reject",
+            device.Running + "\ndns-proxy\n    debug\nexit",
+            device.Running + "\ninterface OpenVPN0\n    rename UK\nexit",
+            device.Running + "\ndns-proxy\nexit",
+            device.Running + "\n" + Rule(0, 1)
+        })
+            Assert.False(draft.MatchesSnapshot(changed));
+    }
+
+    [Fact]
+    public void First_difference_skips_equivalent_dns_blocks_and_preserves_source_line_numbers()
+    {
+        var device = new Device(2);
+        var saved = device.Saved + "\nhostname first";
+        var running = device.Running + "\nhostname second";
+        var draft = RouteDraft.FromRouter(Address, saved, running);
+        Assert.Equal(new SnapshotDifference(
+            new(saved.Count(c => c == '\n') + 1, "hostname"),
+            new(running.Count(c => c == '\n') + 1, "hostname")), draft.InitialDifference);
+    }
+
     private static readonly string[] DnsCommands = [RemoveMusic, AddMusic, RemoveWork, AddWork];
     private static string Prefix(int n) => $"100.64.{n / 256}.{n % 256}/32";
     private static string Rule(int n, int exit) => $"ip route {Prefix(n)} Wireguard{exit} auto !KM:Work";

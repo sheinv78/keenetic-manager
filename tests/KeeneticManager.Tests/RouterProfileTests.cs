@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
@@ -148,7 +149,8 @@ public sealed class RouterProfileTests : IDisposable
         Assert.Equal("Офис", Control<TextBlock>("SessionTitle").Text);
         Assert.True(Control<StackPanel>("RouterSummary").IsVisible);
         Assert.False(clients[1].Closed);
-        Assert.Equal(4, requests.Count);
+        Assert.Equal([Home + "/auth", Home + "/ci/startup-config.txt", Home + "/rci/show/running-config",
+            Office + "/auth", Office + "/ci/startup-config.txt", Office + "/rci/show/running-config"], requests);
         window.Close();
     }
 
@@ -247,7 +249,7 @@ public sealed class RouterProfileTests : IDisposable
             requests.Clear();
             Open();
             await WaitForSnapshot();
-            Assert.Equal(new[] { Office + "/auth", Office + "/ci/startup-config.txt" }, requests);
+            Assert.Equal([Office + "/auth", Office + "/ci/startup-config.txt", Office + "/rci/show/running-config"], requests);
             window.Close();
             var file = new RouterProfilesFile(path + ".routers.json");
             var profile = Assert.Single(file.Read());
@@ -345,15 +347,18 @@ public sealed class RouterProfileTests : IDisposable
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
+            const string configuration = "interface VPN\nexit\nip route 203.0.113.0/24 VPN";
+            Assert.Equal(HttpMethod.Get, request.Method);
             requests.Add(request.RequestUri!.AbsoluteUri);
-            var content = request.RequestUri.AbsolutePath switch
+            HttpContent content = request.RequestUri.AbsolutePath switch
             {
-                "/auth" => "",
-                "/rci/show/ip/route" => "[]",
-                "/ci/startup-config.txt" => "interface VPN\nexit\nip route 203.0.113.0/24 VPN",
+                "/auth" => new StringContent(""),
+                "/rci/show/ip/route" => new StringContent("[]"),
+                "/ci/startup-config.txt" => new StringContent(configuration),
+                "/rci/show/running-config" => JsonContent.Create(new { message = configuration.Split('\n') }),
                 _ => throw new InvalidOperationException()
             };
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(content) });
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
         }
     }
 }

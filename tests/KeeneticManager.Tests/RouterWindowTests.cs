@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Net.Sockets;
 using System.Text;
 using Avalonia.Controls;
@@ -78,7 +79,8 @@ public class RouterWindowTests
             Click("ConfigurationPageButton");
             Assert.Equal("ip route default ISP\nip route default ISP\n", configuration.Text!.ReplaceLineEndings("\n"));
             Click("RouterPageButton");
-            Assert.Equal(["/auth", "/ci/startup-config.txt", "/ci/startup-config.txt"], device.Requests);
+            Assert.Equal(["/auth", "/ci/startup-config.txt", "/rci/show/running-config",
+                "/ci/startup-config.txt", "/rci/show/running-config"], device.Requests);
             window.Width = 720;
             window.Height = 440;
             window.UpdateLayout();
@@ -97,14 +99,20 @@ public class RouterWindowTests
     private sealed class SessionDevice : HttpMessageHandler
     {
         public List<string> Requests { get; } = [];
+        private string configuration = "";
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             Assert.Equal("192.0.2.1", request.RequestUri!.Host);
+            Assert.Equal(HttpMethod.Get, request.Method);
             Requests.Add(request.RequestUri.AbsolutePath);
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            HttpContent content = request.RequestUri.AbsolutePath switch
             {
-                Content = new StringContent(string.Concat(Enumerable.Repeat("ip route default ISP\n", Requests.Count - 1)))
-            });
+                "/auth" => new StringContent(""),
+                "/ci/startup-config.txt" => new StringContent(configuration += "ip route default ISP\n"),
+                "/rci/show/running-config" => JsonContent.Create(new { message = configuration.Split('\n') }),
+                _ => throw new InvalidOperationException()
+            };
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
         }
     }
 
@@ -119,11 +127,14 @@ public class RouterWindowTests
         var finishDownload = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var server = Task.Run(async () =>
         {
-            for (int i = 0; i < 4; i++)
+            string[] requests = ["GET /auth", "POST /auth", "GET /ci/startup-config.txt",
+                "GET /rci/show/running-config", "GET /ci/startup-config.txt"];
+            for (int i = 0; i < requests.Length; i++)
             {
                 using var connection = await listener.AcceptTcpClientAsync(timeout.Token);
                 await using var stream = connection.GetStream();
-                await RouterHttpRequest.ReadHeadersAndDrainBodyAsync(stream, timeout.Token);
+                var headers = await RouterHttpRequest.ReadHeadersAndDrainBodyAsync(stream, timeout.Token);
+                Assert.StartsWith(requests[i] + " HTTP/", headers);
                 if (i == 2)
                 {
                     var length = knownSize ? "Content-Length: 21\r\n" : "";
@@ -133,11 +144,14 @@ public class RouterWindowTests
                     await stream.WriteAsync("efault ISP\n"u8.ToArray(), timeout.Token);
                     continue;
                 }
-                var response = i == 0
-                    ? "HTTP/1.1 401 Unauthorized\r\nX-NDM-Realm: Keenetic\r\nX-NDM-Challenge: xyz\r\nSet-Cookie: session=abc; Path=/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-                    : i == 1
-                        ? "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-                        : "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                var response = i switch
+                {
+                    0 => "HTTP/1.1 401 Unauthorized\r\nX-NDM-Realm: Keenetic\r\nX-NDM-Challenge: xyz\r\nSet-Cookie: session=abc; Path=/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                    1 => "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                    3 => "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n" +
+                         """{"message":["ip route default ISP",""]}""",
+                    _ => "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                };
                 await stream.WriteAsync(Encoding.ASCII.GetBytes(response), timeout.Token);
             }
         }, timeout.Token);

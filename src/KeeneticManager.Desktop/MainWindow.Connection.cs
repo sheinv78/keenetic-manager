@@ -64,7 +64,6 @@ public partial class MainWindow
         RenderBackButton();
         SwitchRouter.Content = T("SwitchRouter");
         RefreshRouter.Content = T("RefreshRouter");
-        SessionPlanHint.Text = T("ServicePendingPlan");
         SessionActions.IsVisible = !busy;
         DisconnectButton.IsVisible = summary && !busy;
         CancelButton.IsVisible = busy;
@@ -93,9 +92,13 @@ public partial class MainWindow
         UpdateReadProgress();
     });
 
-    private void SetRouterSnapshot(RouteDraft snapshot, string configuration)
+    private static Task<RouteDraft> ReadSessionSnapshotAsync(RouterClient client, Uri address, string saved,
+        ApplyReview? review, CancellationToken token) => review?.Blocks == true
+        ? Task.FromResult(new RouteDraft(address, saved)) : client.ReadLiveDraftAsync(saved, token);
+
+    private void SetRouterSnapshot(RouteDraft snapshot)
     {
-        configurationText = configuration;
+        configurationText = snapshot.Baseline;
         snapshotTime = DateTimeOffset.Now;
         report = snapshot.Report;
         draft = snapshot;
@@ -122,8 +125,8 @@ public partial class MainWindow
             connectionMessage = "ReadingRoutes";
             downloadPercent = null;
             UpdateReadProgress();
-            var snapshot = await Task.Run(() => new RouteDraft(endpoint, configuration), cancellation.Token);
             var review = await Task.Run(() => InspectJournalAsync(client, endpoint, configuration, cancellation.Token));
+            var snapshot = await Task.Run(() => ReadSessionSnapshotAsync(client, endpoint, configuration, review, cancellation.Token));
             cancellation.Token.ThrowIfCancellationRequested();
             connectionMessage = null;
             if (client != session || draft != original || original.PlanCount != 0) return;
@@ -133,7 +136,7 @@ public partial class MainWindow
             ResetComments();
             planMessage = lastCommand = null;
             journalReview = review;
-            SetRouterSnapshot(snapshot, configuration);
+            SetRouterSnapshot(snapshot);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { connectionMessage = "Cancelled"; }
         catch (RouterException ex)

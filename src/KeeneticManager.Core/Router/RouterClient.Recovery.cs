@@ -24,7 +24,7 @@ public sealed partial class RouterClient
             }
             writer.Write(other.Count);
             // Сохраняем формат отпечатков для незавершённых операций предыдущих версий.
-            foreach (var line in ResolveInterfaces(other, normalizeWireGuard: false)) writer.Write(line);
+            foreach (var line in ResolveInterfaces(other, normalizeInterfaceCommands: false)) writer.Write(line);
             foreach (var (route, count) in routes.OrderBy(pair => pair.Key.Network, StringComparer.Ordinal)
                 .ThenBy(pair => pair.Key.Parameters, StringComparer.Ordinal))
             {

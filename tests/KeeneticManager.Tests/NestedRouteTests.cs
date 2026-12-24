@@ -1,3 +1,4 @@
+using System.Net.Http.Json;
 using System.Text;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
@@ -75,6 +76,7 @@ public class NestedRouteTests
 
     private sealed class SnapshotHandler : HttpMessageHandler
     {
+        private const string Configuration = "interface VPN\nexit\n" + Pair + "\nip route 192.0.2.64/27 VPN auto !Manual";
         public int Reads { get; private set; }
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
@@ -85,7 +87,10 @@ public class NestedRouteTests
             {
                 case "/auth": break;
                 case "/ci/startup-config.txt":
-                    response.Content = new StringContent("interface VPN\nexit\n" + Pair + "\nip route 192.0.2.64/27 VPN auto !Manual");
+                    response.Content = new StringContent(Configuration);
+                    break;
+                case "/rci/show/running-config":
+                    response.Content = JsonContent.Create(new { message = Configuration.Split('\n') });
                     break;
                 case "/rci/show/ip/route":
                     Reads++;

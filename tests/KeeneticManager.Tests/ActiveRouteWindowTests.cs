@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
@@ -346,6 +347,8 @@ public class ActiveRouteWindowTests
             if (path == "/auth") return new HttpResponseMessage(HttpStatusCode.OK);
             if (path == "/ci/startup-config.txt")
                 return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(configuration) };
+            if (path == "/rci/show/running-config")
+                return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { message = configuration.Split('\n') }) };
             Assert.Equal("/rci/show/ip/route", path);
             TableRequests++;
             LastTableToken = token;

@@ -42,7 +42,8 @@ public class ReconnectTests
             try
             {
                 await WaitAsync(() => second.FindControl<Grid>("RoutesPage")!.IsVisible);
-                Assert.Equal(new[] { "GET /auth", "POST /auth", "GET /ci/startup-config.txt" }, router.Requests);
+                Assert.Equal(["GET /auth", "POST /auth", "GET /ci/startup-config.txt",
+                    "GET /rci/show/running-config"], router.Requests);
                 Assert.Equal("operator", second.FindControl<TextBox>("UserName")!.Text);
                 Assert.Equal("", second.FindControl<TextBox>("Password")!.Text);
                 Assert.Equal(2, second.ConfiguredRouteCount());
@@ -151,7 +152,8 @@ public class ReconnectTests
             Click(second, "RouterPageButton");
             Click(second, "RefreshRouter");
             await WaitAsync(() => second.ConfiguredRouteCount() == 2);
-            Assert.Single(router.Requests, r => r == "POST /auth");
+            Assert.Equal(["GET /auth", "POST /auth", "GET /ci/startup-config.txt", "GET /rci/show/running-config",
+                "GET /ci/startup-config.txt", "GET /rci/show/running-config"], router.Requests);
         }
         finally { second.Close(); File.Delete(path); }
     }
@@ -381,14 +383,24 @@ public class ReconnectTests
         public string Endpoint { get; init; } = "http://192.0.2.9:8081";
         public bool Reject { get; init; }
         public bool Offline { get; init; }
-        private int reads;
+        private string configuration = "";
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             Assert.Equal(Endpoint, request.RequestUri!.GetLeftPart(UriPartial.Authority));
             Requests.Add($"{request.Method} {request.RequestUri.AbsolutePath}");
             if (Offline) throw new HttpRequestException("Test router is offline.");
             if (request.RequestUri.AbsolutePath == "/ci/startup-config.txt")
-                return new(HttpStatusCode.OK) { Content = new StringContent(string.Concat(Enumerable.Repeat("ip route default ISP\n", ++reads))) };
+            {
+                Assert.Equal(HttpMethod.Get, request.Method);
+                configuration += "ip route default ISP\n";
+                return new(HttpStatusCode.OK) { Content = new StringContent(configuration) };
+            }
+            if (request.RequestUri.AbsolutePath == "/rci/show/running-config")
+            {
+                Assert.Equal(HttpMethod.Get, request.Method);
+                return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { message = configuration.Split('\n') }) };
+            }
+            Assert.Equal("/auth", request.RequestUri.AbsolutePath);
             if (request.Method == HttpMethod.Post)
             {
                 using var form = await request.Content!.ReadFromJsonAsync<JsonDocument>(token);

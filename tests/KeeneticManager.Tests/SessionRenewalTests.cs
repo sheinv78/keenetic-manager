@@ -27,6 +27,7 @@ public class SessionRenewalTests
         Assert.Equal(2, device.Logins);
         Assert.Equal(4, device.RouteReads);
         Assert.Equal(1, device.StartupReads);
+        Assert.Equal(0, device.RunningReads);
         Assert.Equal(0, device.Writes);
     }
 
@@ -100,6 +101,7 @@ public class SessionRenewalTests
             Find<TextBox>("Password").Text = "test-only";
             Click("ConnectButton");
             await Wait(() => Find<Grid>("RoutesPage").IsVisible);
+            Assert.Equal(1, device.RunningReads);
             Click("ShowRouteTable");
             Find<ComboBox>("TargetExit").SelectedItem = "PPPoE0";
             Find<TextBox>("NewNetwork").Text = "198.51.100.0/24";
@@ -129,11 +131,13 @@ public class SessionRenewalTests
                 Assert.False(Find<Button>("ApplyPlanButton").IsEnabled);
                 Assert.Equal(plan, Assert.Single(plans.Items.Cast<PlanRow>()));
                 Assert.Contains("отличается от снимка", Find<TextBlock>("RouterStatus").Text);
+                Assert.Equal(1, device.RunningReads);
                 Find<TextBox>("Password").Text = "test-only";
                 device.Fault = "";
                 Click("ConnectButton");
                 await Wait(() => Find<Grid>("PlanPage").IsVisible);
                 Assert.Contains("Подключено", state.Text);
+                Assert.Equal(2, device.RunningReads);
             }
             Assert.Equal(plan, Assert.Single(plans.Items.Cast<PlanRow>()));
             Assert.True(Find<Button>("ApplyPlanButton").IsEnabled);
@@ -146,9 +150,10 @@ public class SessionRenewalTests
     {
         private readonly TaskCompletionSource both = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private string? lastProof;
+        private string configuration = "";
         public bool Parallel { get; init; }
         public string Fault { get; set; } = "";
-        public int Logins, RouteReads, StartupReads, Writes;
+        public int Logins, RouteReads, StartupReads, RunningReads, Writes;
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
@@ -171,8 +176,13 @@ public class SessionRenewalTests
                     return new(++Logins > 1 && Fault == "rejected" ? HttpStatusCode.Unauthorized : HttpStatusCode.OK);
                 case "/ci/startup-config.txt":
                     StartupReads++;
-                    return new(HttpStatusCode.OK) { Content = new StringContent("interface PPPoE0\nip route default PPPoE0" +
-                        (Fault == "changed" ? "\nip route 192.0.2.0/24 PPPoE0" : "")) };
+                    configuration = "interface PPPoE0\nip route default PPPoE0" +
+                        (Fault == "changed" ? "\nip route 192.0.2.0/24 PPPoE0" : "");
+                    return new(HttpStatusCode.OK) { Content = new StringContent(configuration) };
+                case "/rci/show/running-config":
+                    Assert.Equal(HttpMethod.Get, request.Method);
+                    RunningReads++;
+                    return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { message = configuration.Split('\n') }) };
                 case "/rci/show/ip/route":
                     var count = Interlocked.Increment(ref RouteReads);
                     if (Fault == "denied") return new(HttpStatusCode.Forbidden);

@@ -27,6 +27,7 @@ public partial class MainWindow
     private CancellationTokenSource? applyCancellation;
     private TransferProgress? transferProgress;
     private string? planMessage;
+    private SnapshotDifference? snapshotDifference;
     private string? lastCommand;
     private bool openingFile;
     private bool selectingRoutes;
@@ -126,6 +127,8 @@ public partial class MainWindow
             OpenDraft();
         };
         ApplyPlanButton.Click += async (_, _) => await ApplyPlanAsync();
+        CheckPlanButton.Click += async (_, _) => await CheckPlanAsync();
+        RouterCheckPlan.Click += async (_, _) => await CheckPlanAsync();
         JournalOpen.Click += (_, _) => ShowPage("plan");
         PlanReconnect.Click += (_, _) => ShowPage("router");
         JournalConfirm.Click += async (_, _) => await ConfirmJournalAsync();
@@ -467,6 +470,13 @@ public partial class MainWindow
             affectedServices = [];
         }
         int count = (plan?.PlanCount ?? 0) + duplicatePreviews.Count;
+        if (count == 0 && planMessage is "PlanSavedChanged" or "PlanUnsavedChanges" or "PlanInitialDifference" or "PlanPreflightFailed" or
+            "WgDuplicateAtApply" or "PlanStale" or "CleanupStale" or "PlanSnapshotMatches")
+            planMessage = null;
+        if (planMessage is not ("PlanSavedChanged" or "PlanUnsavedChanges" or "PlanInitialDifference")) snapshotDifference = null;
+        SnapshotNotice.IsVisible = connected && !JournalBlocked && draft?.InitialDifference != null && planMessage == null;
+        SnapshotNotice.Text = SnapshotNotice.IsVisible ? T("PlanInitialDifference") + "\n" +
+            FormatSnapshotDifference(draft!.InitialDifference!) : "";
         PlanPageButton.Content = count == 0 ? T("Plan") : $"{T("Plan")} · {count}";
         PlanTarget.IsVisible = plan != null;
         PlanTarget.Text = draft?.Address is { } address ? $"{activeRouter?.Name ?? T("Router")} · {address.GetLeftPart(UriPartial.Authority)}" :
@@ -560,27 +570,31 @@ public partial class MainWindow
             result += "\n" + T("VpnBatchRetry");
         if (lastCommand != null)
             result += $"\n{T(planMessage == "WgVerificationFailed" ? "WgCheckSetting" : "LastCommand")} · {lastCommand}";
-        PlanSummary.Text = duplicatePreviews.Count > 0 ? T("DuplicatePreviewHint") : count > 0 && planMessage == null ? T(fileCommentPlan == null ? "SaveSummary" : "FileCommentPreview") : result.Length > 0 ? result : T("NoPlan");
-        if (draft?.ReturningDns == true && planMessage == null) PlanSummary.Text = T("DnsReturnWarning");
-        if (draft?.DnsRoutes is { } dns && planMessage == null)
+        if (snapshotDifference != null) result += "\n" + FormatSnapshotDifference(snapshotDifference);
+        bool showSummary = planMessage is null or "PlanSnapshotMatches";
+        PlanSummary.Text = duplicatePreviews.Count > 0 ? T("DuplicatePreviewHint") : count > 0 && showSummary ? T(fileCommentPlan == null ? "SaveSummary" : "FileCommentPreview") : result.Length > 0 ? result : T("NoPlan");
+        if (draft?.ReturningDns == true && showSummary) PlanSummary.Text = T("DnsReturnWarning");
+        if (draft?.DnsRoutes is { } dns && showSummary)
         {
             PlanSummary.Text = T(dns.Move == null ? "DnsListPlan" : "DnsMoveSummary");
             if (dns.Before?.Route is { } from && dns.After?.Route is { } to && from.Interface != to.Interface)
                 PlanSummary.Text += "\n" + T("DnsListSwitch");
         }
-        if (draft?.DiscardImport is { } discard && planMessage == null)
+        if (draft?.DiscardImport is { } discard && showSummary)
             PlanSummary.Text = string.Format(culture, T("WgCancelSummary"), discard.Label);
-        if (draft?.Removal is { } deletion && planMessage == null)
+        if (draft?.Removal is { } deletion && showSummary)
             PlanSummary.Text = string.Format(culture, T(deletion.Disable == null ? "VpnDeleteWarning" : "VpnDeleteEnabled"),
                 deletion.Tunnel.Label);
-        if (draft?.Rebuild != null && planMessage == null && duplicatePreviews.Count == 0)
+        if (draft?.Rebuild != null && showSummary && duplicatePreviews.Count == 0)
             PlanSummary.Text = (draft.DnsRoutes == null ? "" : PlanSummary.Text + "\n") +
                 (draft.Rebuild.VerifiedIntervals > 0 ? OptimizationHintFor(draft.Rebuild) : T("ServiceRebuildHint"));
-        if (draft?.Cleanup is { } simulation && planMessage == null)
+        if (draft?.Cleanup is { } simulation && showSummary)
             PlanSummary.Text += "\n" + string.Format(culture, T("CleanupSummary"), draft.Report.Routes.Count,
                 draft.Report.Routes.Count - simulation.Items.Count, simulation.Intervals);
         if (draft?.Changes.Any(change => change.IsCommentOnly) == true)
             PlanSummary.Text += "\n" + T("CommentReplaceWarning");
+        if (planMessage == "PlanSnapshotMatches" && duplicatePreviews.Count == 0)
+            PlanSummary.Text = result + "\n" + PlanSummary.Text;
         bool busy = applyCancellation != null || Observing;
         AddServiceToPlan.IsVisible = PendingServices.Count > 0 && draft?.DnsRoutes == null && connected && session != null;
         AddServiceToPlan.IsEnabled = !busy;
@@ -603,6 +617,13 @@ public partial class MainWindow
         ApplyPlanButton.Content = T(draft?.DiscardImport != null ? "WgConfirmCancel" :
             draft?.Removal != null ? "VpnConfirmDelete" : "ApplyPlan");
         ApplyPlanButton.IsEnabled = CanApplyPlan && connected && duplicatePreviews.Count == 0 && draft != null && count > 0 && session != null && !busy && !recoveryPending;
+        RouterCheckPlan.Content = CheckPlanButton.Content = T("CheckPlanSnapshot");
+        RouterCheckPlan.IsVisible = CheckPlanButton.IsVisible = connected && draft is { PlanCount: > 0, PendingImport: null }
+            && duplicatePreviews.Count == 0 && CanApplyPlan && !recoveryPending;
+        RouterCheckPlan.IsEnabled = CheckPlanButton.IsEnabled = CheckPlanButton.IsVisible &&
+            ApplyPlanButton.IsEnabled && connectionCancellation == null;
+        if (draft?.InitialDifference != null) ApplyPlanButton.IsEnabled = false;
+        RefreshRouter.IsVisible = !RouterCheckPlan.IsVisible;
         UpdateNotice.IsEnabled = UpdatesPageButton.IsEnabled = ResolverPageButton.IsEnabled = ZonesPageButton.IsEnabled = VpnPageButton.IsEnabled = ServicesPageButton.IsEnabled = RoutesPageButton.IsEnabled = RouterPageButton.IsEnabled = ConfigurationPageButton.IsEnabled = !busy;
         bool replaceable = !busy && !openingFile && (count == 0 || VisiblePlan == null);
         OpenFile.IsEnabled = replaceable && connectionCancellation == null;
@@ -617,14 +638,75 @@ public partial class MainWindow
         SwitchRouter.IsEnabled = RefreshRouter.IsEnabled = canConnect;
         DisconnectButton.IsEnabled = canConnect;
         SessionPlanHint.IsVisible = connected && count > 0;
+        SessionPlanHint.Text = T(RouterCheckPlan.IsVisible ? "CheckPlanHint" : "ServicePendingPlan");
         RenderCacheButton();
         UpdateRouteButtons();
         if (OnDnsTab) RenderDnsRows();
     }
 
+    private string FormatSnapshotDifference(SnapshotDifference difference)
+    {
+        string Describe(SnapshotLocation? point) => point?.Line is int line
+            ? string.Format(culture, T("SnapshotLine"), line, point.Command)
+            : point?.Command ?? T("SnapshotAbsent");
+        if (difference.Before == difference.After)
+            return string.Format(culture, T("SnapshotDifference"), Describe(difference.Before));
+        var template = planMessage switch
+        {
+            "PlanSavedChanged" => "SnapshotSavedDifference",
+            "PlanUnsavedChanges" => "SnapshotRunningDifference",
+            _ => "SnapshotInitialDifference"
+        };
+        return string.Format(culture, T(template),
+            Describe(difference.Before), Describe(difference.After));
+    }
+
+    private void ShowPreflightError(RouterException error)
+    {
+        snapshotDifference = error.Difference;
+        planMessage = error.Kind != RouterError.StateMismatch ? "PlanPreflightFailed" :
+            error.Conflict switch
+            {
+                SnapshotConflict.SavedChanged => "PlanSavedChanged",
+                SnapshotConflict.UnsavedChanges => "PlanUnsavedChanges",
+                SnapshotConflict.InitialDifference => "PlanInitialDifference",
+                SnapshotConflict.DuplicateTunnel => "WgDuplicateAtApply",
+                _ => draft?.Cleanup == null && draft?.Rebuild == null ? "PlanStale" : "CleanupStale"
+            };
+        ResetActiveRoutes();
+    }
+
+    private async Task CheckPlanAsync()
+    {
+        if (!CheckPlanButton.IsEnabled || session is not { } client || draft is not { } plan || applyCancellation != null)
+            return;
+        if (currentPage != "plan") ShowPage("plan");
+        using var cancellation = new CancellationTokenSource();
+        applyCancellation = cancellation;
+        planMessage = "CheckingSnapshot";
+        lastCommand = null;
+        UpdatePlanView();
+        try
+        {
+            await Task.Run(() => client.CheckPlanSnapshotAsync(plan, cancellation.Token));
+            planMessage = "PlanSnapshotMatches";
+        }
+        catch (RouterException ex) when (ex.Kind == RouterError.AuthenticationFailed) { EndExpiredSession(client); }
+        catch (RouterException ex) { ShowPreflightError(ex); }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { planMessage = null; }
+        finally
+        {
+            applyCancellation = null;
+            if (cancellation.IsCancellationRequested) client.Dispose();
+            Translate();
+            FinishPendingClose(false);
+        }
+    }
+
     private async Task ApplyPlanAsync()
     {
-        if (!connected || Observing || recoveryPending || !CanApplyPlan || session == null || draft == null || draft.PlanCount == 0 || duplicatePreviews.Count > 0 || applyCancellation != null)
+        if (!connected || Observing || recoveryPending || !CanApplyPlan || session == null || draft == null ||
+            draft.InitialDifference != null || draft.PlanCount == 0 || duplicatePreviews.Count > 0 || applyCancellation != null)
             return;
         using var cancellation = new CancellationTokenSource();
         updateRequest?.Cancel();
@@ -643,6 +725,7 @@ public partial class MainWindow
             approved.BatchRoutes = RouteBatch.IsVisible && RouteBatch.IsChecked == true;
             journalReview = null;
             var path = ApplyJournal.FileFor(addressFile, approved.Address!);
+            string? verifiedRunning = null;
             var saved = await Task.Run(() => ApplyJournal.ApplyAsync(path, device, approved, step =>
             {
                 command = step;
@@ -656,16 +739,15 @@ public partial class MainWindow
                 if (applyCancellation != cancellation) return;
                 transferProgress = progress;
                 UpdateReadProgress();
-            })));
-            var address = draft.Address;
-            var newDraft = await Task.Run(() => new RouteDraft(address, saved));
+            }), text => verifiedRunning = text));
+            var newDraft = await Task.Run(() => RouteDraft.FromRouter(approved.Address!, saved, verifiedRunning ?? saved));
             var loaded = newDraft.Report;
             ExitRouteSelection();
             ResetActiveRoutes();
             ResetRanges();
             ResetComments();
             planOrigin = null;
-            configurationText = saved;
+            configurationText = newDraft.Baseline;
             snapshotTime = DateTimeOffset.Now;
             report = loaded;
             SaveRouteCache();
@@ -761,15 +843,7 @@ public partial class MainWindow
         {
             // Проверка до первой команды не меняет роутер. План можно сверить повторно в этом же сеансе.
             journalReview = previousReview;
-            planMessage = ex.Kind != RouterError.StateMismatch ? "PlanPreflightFailed" :
-                ex.Conflict switch
-                {
-                    SnapshotConflict.SavedChanged => "PlanSavedChanged",
-                    SnapshotConflict.UnsavedChanges => "PlanUnsavedChanges",
-                    SnapshotConflict.DuplicateTunnel => "WgDuplicateAtApply",
-                    _ => draft.Cleanup == null && draft.Rebuild == null ? "PlanStale" : "CleanupStale"
-                };
-            ResetActiveRoutes();
+            ShowPreflightError(ex);
         }
         catch (RouterException ex)
         {

@@ -12,7 +12,7 @@ public sealed partial class RouterClient
         ApplyRoutesAsync(draft, executing, token, null);
 
     internal async Task<string> ApplyRoutesAsync(RouteDraft draft, Action<string>? executing, CancellationToken token,
-        Action<string>? beforeSave, Action<TransferProgress>? transferProgress = null)
+        Action<string>? beforeSave, Action<TransferProgress>? transferProgress = null, Action<string>? readback = null)
     {
         if (draft.Address != baseAddress || draft.PlanCount == 0 || !await applyLock.WaitAsync(0, token))
             throw new RouterException(RouterError.InvalidResponse, "The plan cannot be applied to this session.");
@@ -57,30 +57,21 @@ public sealed partial class RouterClient
 
             deadline.CancelAfter(timeout);
             var expected = new ConfigurationState(draft.Baseline, draft.Transfer is { Dns.Count: > 0 });
-            RouterException Conflict(string configuration, SnapshotConflict reason) =>
-                Changed(conflict: draft.Import is { Pending: null } profile && profile.AlreadyConfigured(configuration)
-                    ? SnapshotConflict.DuplicateTunnel : reason);
-            var initialSaved = await DownloadStartupAsync(deadline.Token);
-            if (!expected.Matches(initialSaved)) throw Conflict(initialSaved, SnapshotConflict.SavedChanged);
-            var initialRunning = await ReadRunningAsync(deadline.Token);
+            var initialRunning = await VerifySnapshotAsync(draft, expected, deadline.Token);
             if (draft.DiscardImport is { } cancel)
             {
-                if (PendingTunnel.Detect(cancel.Operation, cancel.JournalSteps, draft.Baseline, initialRunning) != cancel)
-                    throw Changed();
                 deadline.Token.ThrowIfCancellationRequested();
                 executing?.Invoke(cancel.RemoveCommand);
                 await ExecuteAsync(cancel.RemoveCommand, deadline.Token);
                 // Отмена возвращает исходное состояние. Сохранять конфигурацию при этом нельзя.
                 deadline.CancelAfter(timeout);
                 var restored = await DownloadStartupAsync(deadline.Token);
-                if (!expected.Matches(restored) || !expected.Matches(await ReadRunningAsync(deadline.Token))) throw Changed();
+                if (!expected.Matches(restored)) throw Changed();
+                var current = await ReadRunningAsync(deadline.Token);
+                if (!expected.Matches(current)) throw Changed();
+                readback?.Invoke(current);
                 return restored;
             }
-            if (draft.Import is { Pending: { } pendingTunnel } existing)
-            {
-                if (!existing.MatchesPending(pendingTunnel, initialRunning, expected)) throw Changed();
-            }
-            else if (!expected.Matches(initialRunning)) throw Conflict(initialRunning, SnapshotConflict.UnsavedChanges);
 
             if (changes.LastOrDefault() is { ExcludedHost: not null } exclusion &&
                 !RouteDraft.IsIsolatedHostRule(exclusion.Route, await ReadActiveRoutesAsync(deadline.Token)))
@@ -386,12 +377,14 @@ public sealed partial class RouterClient
                 var saved = await DownloadStartupAsync(deadline.Token);
                 if (MatchesResult(saved))
                 {
-                    if (!MatchesResult(await ReadRunningAsync(deadline.Token))) throw Changed(importMismatch);
+                    var current = await ReadRunningAsync(deadline.Token);
+                    if (!MatchesResult(current)) throw Changed(importMismatch);
                     if (dnsPlan != null && !dnsPlan.Accepts(await ReadProxyAsync(dnsPlan.Resolvers, deadline.Token)))
                         throw Changed();
                     if (zone != null && !await zone.VerifyAsync(draft, this, true, deadline.Token)) throw Changed();
                     if (transfer && changes.Length > 0) VerifyTransferPaths(changes, await ReadActiveRoutesAsync(deadline.Token));
                     if (cleanup != null || rebuild != null) VerifyPaths(expectedPaths!, await ReadActiveRoutesAsync(deadline.Token));
+                    readback?.Invoke(current);
                     return saved;
                 }
                 if (!original.Matches(saved)) throw Changed(importMismatch);
@@ -485,9 +478,10 @@ public sealed partial class RouterClient
         return true;
     }
 
-    private static RouterException Changed(string? setting = null, SnapshotConflict? conflict = null) =>
+    private static RouterException Changed(string? setting = null, SnapshotConflict? conflict = null,
+        SnapshotDifference? difference = null) =>
         new(RouterError.StateMismatch, "Configuration differs from the expected state.")
-            { WireGuardSetting = setting, Conflict = conflict };
+            { WireGuardSetting = setting, Conflict = conflict, Difference = difference };
 
     private async Task CheckAscVersionAsync(bool extended, CancellationToken token)
     {
@@ -575,6 +569,7 @@ public sealed partial class RouterClient
     internal sealed partial class ConfigurationState
     {
         private readonly List<string> other = [];
+        private readonly List<int> lineNumbers = [];
         private readonly Dictionary<(string Network, string Parameters), int> routes = [];
         private readonly Dictionary<string, DnsRouteBinding>? bindings;
         internal IReadOnlyDictionary<string, DnsRouteBinding>? Bindings => bindings;
@@ -582,6 +577,7 @@ public sealed partial class RouterClient
         private ConfigurationState(ConfigurationState source)
         {
             other = source.other;
+            lineNumbers = source.lineNumbers;
             routes = new(source.routes);
             if (source.bindings != null) bindings = new(source.bindings);
         }
@@ -616,7 +612,10 @@ public sealed partial class RouterClient
                 if (parsed.TryGetValue(++number, out var route))
                     Add(route.Network, route.Parameters);
                 else if (!string.IsNullOrWhiteSpace(line) && !line.StartsWith('!'))
+                {
                     other.Add(line.TrimEnd());
+                    lineNumbers.Add(number);
+                }
             }
         }
 
@@ -647,22 +646,35 @@ public sealed partial class RouterClient
             return aliases;
         }
 
-        private static IEnumerable<string> ResolveInterfaces(List<string> lines, bool normalizeWireGuard = true)
+        private static IEnumerable<string> ResolveInterfaces(List<string> lines, bool normalizeInterfaceCommands = true)
         {
             var aliases = ReadAliases(lines);
             string section = "";
+            bool inInterface = false;
             foreach (var line in lines)
             {
-                if (!line.StartsWith(' ')) section = line;
-                // Для существующих туннелей учитываем те же варианты записи, что и при сверке импорта.
-                if (normalizeWireGuard && section.StartsWith("interface Wireguard", StringComparison.Ordinal))
+                if (!line.StartsWith(' '))
                 {
-                    if (line == "    ip no name-servers")
-                    {
-                        yield return "    no ip name-servers";
-                        continue;
-                    }
+                    section = line;
+                    inInterface = normalizeInterfaceCommands && section.StartsWith("interface ", StringComparison.Ordinal)
+                        && section.Length > 10 && !section.AsSpan(10).ContainsAny(' ', '\t');
+                }
+                else if (!line.StartsWith("    ", StringComparison.Ordinal)) inInterface = false;
+                // Только известные команды первого уровня интерфейса. Для журнала оставляем исходную запись.
+                if (inInterface &&
+                    line is "    ip no name-servers" or "    ip dhcp client no name-servers" or
+                        "    ipcp no name-servers" or "    openvpn no name-servers" or "    ipsec no name-servers" or
+                        "    mobile no name-servers" or "    ipv6 no name-servers auto" or
+                        "    ipv6 no name-servers" or "    no ipv6 name-servers")
+                {
+                    yield return "    " + ExternalDnsPlan.Canonical(line[4..]);
+                    continue;
+                }
+                // Один и тот же адрес интерфейса может быть записан с префиксом или с маской.
+                if (inInterface)
+                {
                     var command = line.StartsWith("    ip address ", StringComparison.Ordinal) ? "    ip address " :
+                        section.StartsWith("interface Wireguard", StringComparison.Ordinal) &&
                         line.StartsWith("        allow-ips ", StringComparison.Ordinal) ? "        allow-ips " : null;
                     if (command != null && WireGuardImport.TryCidr(line[command.Length..], out _, out _))
                     {
@@ -718,14 +730,32 @@ public sealed partial class RouterClient
 
         public bool Matches(string text) => Matches(new ConfigurationState(text, bindings != null));
 
+        private bool SameBindings(ConfigurationState actual) =>
+            bindings?.Count == actual.bindings?.Count &&
+            (bindings == null || bindings.All(pair => actual.bindings!.GetValueOrDefault(pair.Key) == pair.Value));
+
+        // В файле привязки могут находиться внутри блока dns-proxy и ссылаться на rename.
+        // В RCI те же привязки приходят отдельными командами, иногда в другом порядке.
+        // Выделяем только однозначные правила известных списков, как при переносе VPN.
+        private ConfigurationState? SeparateDnsBindings()
+        {
+            if (bindings != null || !other.Any(line => line == "dns-proxy" ||
+                line.StartsWith("dns-proxy route object-group ", StringComparison.Ordinal))) return null;
+            var separated = new ConfigurationState(string.Join('\n', other), separateBindings: true);
+            return separated.bindings is { Count: > 0 } && separated.routes.Count == 0 ? separated : null;
+        }
+
+        private bool SameSettings(ConfigurationState actual) =>
+            other.SequenceEqual(actual.other) || ResolveInterfaces(other).SequenceEqual(ResolveInterfaces(actual.other));
+
         internal bool Matches(ConfigurationState actual)
         {
-            return bindings?.Count == actual.bindings?.Count &&
-                    (bindings == null || bindings.All(pair => actual.bindings!.GetValueOrDefault(pair.Key) == pair.Value)) &&
-                    (other.SequenceEqual(actual.other) ||
-                        ResolveInterfaces(other).SequenceEqual(ResolveInterfaces(actual.other))) &&
-                    routes.Count == actual.routes.Count &&
-                routes.All(entry => actual.routes.GetValueOrDefault(entry.Key) == entry.Value);
+            if (routes.Count != actual.routes.Count ||
+                routes.Any(entry => actual.routes.GetValueOrDefault(entry.Key) != entry.Value) ||
+                !SameBindings(actual)) return false;
+            if (SameSettings(actual)) return true;
+            return SeparateDnsBindings() is { } before && actual.SeparateDnsBindings() is { } after &&
+                before.SameBindings(after) && before.SameSettings(after);
         }
 
         internal string DnsFingerprint(Uri address) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(

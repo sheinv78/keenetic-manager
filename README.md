@@ -8,13 +8,13 @@ Keenetic Manager is a Windows and Linux desktop app for managing IPv4 and DNS ro
 
 The app and configuration editor follow the system theme by default. Select the light or dark theme at the bottom of the sidebar or on the editor toolbar. Both windows share this setting and remember it after restart. Select **System theme** to resume automatic switching.
 
-**[Release 0.6.0](https://github.com/sheinv78/keenetic-manager/releases/tag/v0.6.0)**
+**[Release 0.6.1](https://github.com/sheinv78/keenetic-manager/releases/tag/v0.6.1)**
 
-[Windows x64 installer](https://github.com/sheinv78/keenetic-manager/releases/download/v0.6.0/KeeneticManager-0.6.0-win-x64-setup.exe) · [Windows x64 ZIP](https://github.com/sheinv78/keenetic-manager/releases/download/v0.6.0/KeeneticManager-0.6.0-win-x64.zip) · [Debian and Ubuntu x64](https://github.com/sheinv78/keenetic-manager/releases/download/v0.6.0/keenetic-manager_0.6.0_amd64.deb)
+[Windows x64 installer](https://github.com/sheinv78/keenetic-manager/releases/download/v0.6.1/KeeneticManager-0.6.1-win-x64-setup.exe) · [Windows x64 ZIP](https://github.com/sheinv78/keenetic-manager/releases/download/v0.6.1/KeeneticManager-0.6.1-win-x64.zip) · [Debian and Ubuntu x64](https://github.com/sheinv78/keenetic-manager/releases/download/v0.6.1/keenetic-manager_0.6.1_amd64.deb)
 
 All three packages include .NET. Download the matching `.sha256` file from the release page to verify your package.
 
-**Upgrading to 0.6.0.** In version 0.4.1 or later, select **Updates → Check for app updates** and open the release page. Versions 0.3.0 and 0.4.0 only check RockBlack lists, so use the download links above. Quit the app, including the tray icon. On Windows, run the installer over the existing installation or extract the ZIP into a separate folder. On Debian or Ubuntu, install the new DEB using the command below. You can keep the previous installation in place during the upgrade.
+**Upgrading to 0.6.1.** In version 0.4.1 or later, select **Updates → Check for app updates** and open the release page. Versions 0.3.0 and 0.4.0 only check RockBlack lists, so use the download links above. Quit the app, including the tray icon. On Windows, run the installer over the existing installation or extract the ZIP into a separate folder. On Debian or Ubuntu, install the new DEB using the command below. You can keep the previous installation in place during the upgrade.
 
 [Windows setup](#windows-x64-installer) · [ZIP](#windows-x64-zip) · [Linux setup](#linux-x64-deb) · [Run from source](#run-from-source)
 
@@ -22,7 +22,7 @@ All three packages include .NET. Download the matching `.sha256` file from the r
 
 ## Check a service’s routes and choose a VPN
 
-The screenshots show Keenetic Manager 0.6.0 with a simulated router and a sample catalog. In version 0.3.0, the **IPv4 rules** tab was called **Configured**.
+The screenshots show Keenetic Manager 0.6.1 with a simulated router and a sample catalog. In version 0.3.0, the **IPv4 rules** tab was called **Configured**.
 
 Open **Router**, enter the address, username and password, then click **Connect** or press Enter in the password field.
 
@@ -50,9 +50,9 @@ Before your first change, back up the settings using **Configuration → Export 
 
 ## Windows x64 installer
 
-In PowerShell, run `Get-FileHash .\KeeneticManager-0.6.0-win-x64-setup.exe -Algorithm SHA256` and compare the result with the checksum in the `.sha256` file. For the ZIP, substitute the archive name.
+In PowerShell, run `Get-FileHash .\KeeneticManager-0.6.1-win-x64-setup.exe -Algorithm SHA256` and compare the result with the checksum in the `.sha256` file. For the ZIP, substitute the archive name.
 
-Run `KeeneticManager-0.6.0-win-x64-setup.exe`. Setup adds a Start menu shortcut for the current user and offers an optional desktop shortcut. It includes .NET and requires no administrator privileges. Start the app manually after installation. Saved credentials may reconnect automatically.
+Run `KeeneticManager-0.6.1-win-x64-setup.exe`. Setup adds a Start menu shortcut for the current user and offers an optional desktop shortcut. It includes .NET and requires no administrator privileges. Start the app manually after installation. Saved credentials may reconnect automatically.
 
 Close the app before updating. If background mode is enabled, choose **Exit** from the tray menu. Run the new installer. If a portable copy starts at login, enable that option again in the installed app.
 
@@ -68,7 +68,7 @@ To create a local build, use Windows x64, PowerShell 7.2 or newer and the .NET 1
 
 ## Linux x64 DEB
 
-Place the package and its `.sha256` file in the same folder. In that folder, run `sha256sum -c keenetic-manager_0.6.0_amd64.deb.sha256`. If verification succeeds, run `sudo apt install ./keenetic-manager_0.6.0_amd64.deb`. Start **Keenetic Manager** from the application menu or run `keenetic-manager`. The .NET runtime is included. Run `keenetic-manager --check-startup` to check both interface languages without connecting to a router.
+Place the package and its `.sha256` file in the same folder. In that folder, run `sha256sum -c keenetic-manager_0.6.1_amd64.deb.sha256`. If verification succeeds, run `sudo apt install ./keenetic-manager_0.6.1_amd64.deb`. Start **Keenetic Manager** from the application menu or run `keenetic-manager`. The .NET runtime is included. Run `keenetic-manager --check-startup` to check both interface languages without connecting to a router.
 
 To build locally, run `bash packaging/build-linux.sh` from the repository root on Debian or Ubuntu amd64 with a graphical session (including WSLg), .NET 11 SDK, Python 3, dpkg and desktop-file-utils. The script validates the desktop entry, compares the extracted files and checks startup before writing the DEB and SHA-256 file to `bin/releases`.
 
@@ -111,7 +111,7 @@ Open **Router**, enter the management address, username and password, then choos
 
 **Show** next to the password field reveals your entry until you connect. Changing the address, username or connection mode clears the password field. The status area shows the current step and, when the router reports the configuration size, download progress.
 
-After signing in, open **Router** to see the address, username, last read time and route count. **Refresh data** reads the configuration using the current session. Apply or undo pending changes before refreshing, switching routers or disconnecting.
+After signing in, open **Router** to see the address, username, last read time and route count. **Refresh data** reads both the running and saved configurations in the current session. If you have a plan, select **Compare configurations** to check it without writing any changes. Apply or undo pending changes before refreshing, switching routers or disconnecting.
 
 If a read returns HTTP 401, the app tries to renew the session once and repeat the read. Concurrent requests share the same sign-in attempt. If it fails, open **Router** and sign in again. You can resume an unsubmitted plan after the app verifies the configuration. Use the same address, connection mode, profile and username. Configuration commands are never replayed automatically.
 
@@ -193,7 +193,9 @@ Open **Change plan** to review the router address and the commands for each netw
 
 For plans that only add or only remove multiple simple IPv4 routes, you can select **Send up to 32 IPv4 routes per request**. This includes eligible service plans. The app verifies each batch and saves separately. The default is one command per request.
 
-If the configuration changes before the first command, the session and plan stay open. Check unsaved changes on the router. If you discard them, you can retry the plan. If the saved configuration has changed, cancel the outdated plan and refresh the snapshot on the **Router** page.
+When you connect or refresh, the app reads the running configuration and the saved file. The change plan uses the running configuration. If the firmware cannot provide it, you can still view the saved snapshot. Both configurations must pass verification before the app writes any changes.
+
+If the router returns different settings at sign-in, a warning appears before you create a plan. You can copy the first difference with parameter values hidden. If a difference appears later, the session and plan stay open. Select **Compare configurations** on the **Change plan** or **Router** page to compare each response against the original snapshot from the same source without writing to the router. If settings have changed, cancel the outdated plan, refresh and prepare a new plan. The app repeats the check when you confirm the plan.
 
 Edits support global routes with one rule per network and an outgoing interface declared in the snapshot. Moving a route preserves supported flags and a simple comment. Deleting a row removes the rule for its entire range, including any services that share it.
 

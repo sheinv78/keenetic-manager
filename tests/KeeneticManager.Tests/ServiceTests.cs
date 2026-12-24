@@ -1384,13 +1384,41 @@ public class ServiceTests
         finally { window.Close(); folder.Delete(true); }
     }
 
-    private sealed class ServiceApplyHandler(string baseline) : HttpMessageHandler
+    [Fact]
+    public async Task Six_service_routes_can_be_saved_when_mobile_dns_and_lan_address_use_alternate_notation()
+    {
+        const string saved = "interface UsbQmi0\n    mobile no name-servers\nexit\n" +
+            "interface Bridge0\n    ip address 192.168.0.1 255.255.255.0\nexit\ninterface Wireguard1\nip route default UsbQmi0";
+        var running = saved.Replace("mobile no name-servers", "no mobile name-servers")
+            .Replace("192.168.0.1 255.255.255.0", "192.168.0.1/24");
+        var device = new ServiceApplyHandler(saved, running);
+        using var client = new RouterClient(Address, device);
+        var stored = await client.ReadStartupConfigurationAsync("admin", "example");
+        var draft = await client.ReadLiveDraftAsync(stored, default);
+        Assert.Equal(running, draft.Baseline);
+        Assert.Equal(saved, draft.SavedBaseline);
+        Assert.Null(draft.InitialDifference);
+        string[] networks = ["8.6.112.0", "8.47.69.0", "45.196.29.0", "132.243.178.0", "143.198.248.0", "193.17.93.0"];
+        var service = ServiceProfile.Parse("Telegram", string.Join('\n',
+            networks.Select(network => $"route add {network} mask 255.255.255.0 0.0.0.0")));
+        Assert.Equal(6, draft.StageServiceDestination(service, "Wireguard1", await client.ReadActiveRoutesAsync()).Added);
+        await client.CheckPlanSnapshotAsync(draft, default);
+        Assert.Empty(device.Commands);
+        var result = await client.ApplyRoutesAsync(draft, null, default);
+        Assert.Equal(0, device.Batches);
+        Assert.Equal(7, device.Commands.Count);
+        Assert.Equal("system configuration save", device.Commands.Last());
+        foreach (var network in service.Networks)
+            Assert.Contains($"ip route {network} Wireguard1 !KM:Telegram", result);
+    }
+
+    private sealed class ServiceApplyHandler(string baseline, string? initialRunning = null) : HttpMessageHandler
     {
         public int Batches { get; private set; }
         public Func<HttpResponseMessage>? ActiveOverride { get; set; }
         public string Saved { get; private set; } = baseline;
         public List<string> Commands { get; } = [];
-        private readonly List<string> running = baseline.Split('\n').ToList();
+        private readonly List<string> running = (initialRunning ?? baseline).Split('\n').ToList();
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
@@ -1442,6 +1470,11 @@ public class ServiceTests
             Assert.Equal(HttpMethod.Get, request.Method);
             if (request.RequestUri!.AbsolutePath == "/rci/show/interface") return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
             if (request.RequestUri!.AbsolutePath == "/rci/show/ip/route") return Task.FromResult(ActiveResponse(configuration));
+            if (request.RequestUri.AbsolutePath == "/rci/show/running-config")
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new { message = configuration.Split('\n') })
+                });
             Assert.Contains(request.RequestUri.AbsolutePath, new[] { "/auth", "/ci/startup-config.txt" });
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(configuration) });
         }

@@ -169,6 +169,7 @@ public sealed class RouterDnsLogTests
 
     private sealed class Device(params object[] logs) : HttpMessageHandler
     {
+        private const string Configuration = "interface VPN\nexit";
         public bool IncludeBom { get; init; }
         public int Reads { get; private set; }
 
@@ -178,7 +179,10 @@ public sealed class RouterDnsLogTests
             {
                 case "/auth": return new(HttpStatusCode.OK);
                 case "/ci/startup-config.txt":
-                    return new(HttpStatusCode.OK) { Content = new StringContent("interface VPN\nexit") };
+                    return new(HttpStatusCode.OK) { Content = new StringContent(Configuration) };
+                case "/rci/show/running-config":
+                    Assert.Equal(HttpMethod.Get, request.Method);
+                    return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { message = Configuration.Split('\n') }) };
                 case "/rci/show":
                     Assert.Equal(HttpMethod.Post, request.Method);
                     using (var json = await request.Content!.ReadFromJsonAsync<JsonDocument>(token))

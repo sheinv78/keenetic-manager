@@ -68,6 +68,7 @@ public sealed partial class RouteDraft
     public RouteDraft(Uri? address, string baseline)
     {
         Address = address;
+        SavedBaseline = baseline;
         Tunnels = WireGuardTunnel.Read(baseline);
         Baseline = baseline;
         Report = RouteReport.Read(new StringReader(baseline));
@@ -86,6 +87,22 @@ public sealed partial class RouteDraft
     public Uri? Address { get; }
     public RouteReport Report { get; }
     internal string Baseline { get; }
+    // У каждого источника свой исходный снимок. Исходное расхождение блокирует запись.
+    internal string SavedBaseline { get; private init; }
+    internal SnapshotDifference? InitialDifference { get; private init; }
+
+    internal static RouteDraft FromRouter(Uri address, string saved, string running)
+    {
+        if (saved == running) return new(address, saved);
+        var stored = new RouterClient.ConfigurationState(saved);
+        var current = new RouterClient.ConfigurationState(running);
+        return new(address, running)
+        {
+            SavedBaseline = saved,
+            InitialDifference = stored.Matches(current) ? null : stored.DescribeDifference(current)
+        };
+    }
+
     public bool MatchesSnapshot(string configuration) => new RouterClient.ConfigurationState(Baseline).Matches(configuration);
     public IReadOnlyList<string> Interfaces { get; }
     public IReadOnlyList<WireGuardTunnel> Tunnels { get; }

@@ -68,7 +68,7 @@ internal sealed class ApplyJournal : IDisposable
     internal void Begin(RouteDraft draft)
     {
         dnsTransfer = draft.Transfer is { Dns.Count: > 0 };
-        var original = new RouterClient.ConfigurationState(draft.Baseline, dnsTransfer).Fingerprint();
+        var original = new RouterClient.ConfigurationState(draft.SavedBaseline, dnsTransfer).Fingerprint();
         if (draft.PendingImport is { } pending)
         {
             // Под эксклюзивной блокировкой проверяем, что операция по-прежнему ждёт сохранения.
@@ -108,7 +108,8 @@ internal sealed class ApplyJournal : IDisposable
     }
 
     internal static async Task<string> ApplyAsync(string path, RouterClient client, RouteDraft draft,
-        Action<string> progress, CancellationToken token, Action<TransferProgress>? transferProgress = null)
+        Action<string> progress, CancellationToken token, Action<TransferProgress>? transferProgress = null,
+        Action<string>? readback = null)
     {
         try
         {
@@ -125,7 +126,7 @@ internal sealed class ApplyJournal : IDisposable
                 {
                     try { journal.Saving(target); }
                     catch (Exception ex) when (StorageFailure(ex)) { throw JournalError(); }
-                }, transferProgress);
+                }, transferProgress, readback);
                 journal.Finish(journal.id);
                 return saved;
             }

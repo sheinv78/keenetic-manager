@@ -177,12 +177,17 @@ internal sealed class DnsRouteTable
                 if (index >= 0 && Find(id) is { Unsupported: null, Route: not null }) omitted.Add(index);
         foreach (var (start, end) in sections)
         {
+            if (separateBindings && !Enumerable.Range(start + 1, end - start).Any(omitted.Contains)) continue;
             if (!Enumerable.Range(start + 1, end - start)
                 .All(index => omitted.Contains(index) || string.IsNullOrWhiteSpace(lines[index]))) continue;
             omitted.Add(start);
             if (end + 1 < lines.Length && lines[end + 1].TrimEnd() == "exit") omitted.Add(end + 1);
         }
-        Remainder = omitted.Count == 0 ? configuration : string.Join('\n', lines.Where((_, index) => !omitted.Contains(index)));
+        // При сверке конфигураций оставляем пустые строки на месте выделенных привязок.
+        // Так позиция следующей команды по-прежнему указывает на строку исходного снимка.
+        Remainder = omitted.Count == 0 ? configuration : separateBindings
+            ? string.Join('\n', lines.Select((line, index) => omitted.Contains(index) ? "" : line))
+            : string.Join('\n', lines.Where((_, index) => !omitted.Contains(index)));
 
         // Считаем и сложные маршруты, чтобы мастер не пропустил их при полном переезде.
         void IndexRoute(string id, string options)

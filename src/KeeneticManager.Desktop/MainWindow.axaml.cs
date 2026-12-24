@@ -656,15 +656,21 @@ public partial class MainWindow : Window
             connectionMessage = "ReadingRoutes";
             downloadPercent = null;
             UpdateReadProgress();
-            var newDraft = await Task.Run(() => pending == null ? new RouteDraft(address!, configuration) :
-                pending.MatchesSnapshot(configuration) ? pending : null, cancellation.Token);
-            if (newDraft == null || pending != null && draft != pending)
+            if (pending != null && (draft != pending || !await Task.Run(() =>
+                    new RouterClient.ConfigurationState(pending.SavedBaseline).Matches(configuration), cancellation.Token)))
             {
                 connectionMessage = "PlanStale";
                 return;
             }
             cancellation.Token.ThrowIfCancellationRequested();
             var review = await Task.Run(() => InspectJournalAsync(client, address!, configuration, cancellation.Token));
+            var snapshot = await Task.Run(() => ReadSessionSnapshotAsync(client, address!, configuration, review, cancellation.Token));
+            if (pending != null && (draft != pending || !await Task.Run(() => pending.MatchesSnapshot(snapshot.Baseline), cancellation.Token)))
+            {
+                connectionMessage = "PlanStale";
+                return;
+            }
+            var newDraft = pending ?? snapshot;
             cancellation.Token.ThrowIfCancellationRequested();
             if (store != null)
             {
@@ -686,7 +692,7 @@ public partial class MainWindow : Window
             connected = true;
             editingConnection = false;
             sessionCachePath = RouteCache.FileFor(addressFile, profile?.Id, address!, username!);
-            SetRouterSnapshot(newDraft, configuration);
+            SetRouterSnapshot(newDraft);
             planMessage = null;
             connectionMessage = null;
             try

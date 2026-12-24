@@ -77,7 +77,7 @@ public partial class MainWindow
         });
         try
         {
-            journalReview = await Task.Run(() => InspectJournalAsync(client, address, current.Baseline, stop.Token, request, Verified));
+            journalReview = await Task.Run(() => InspectJournalAsync(client, address, current.SavedBaseline, stop.Token, request, Verified));
             ResetActiveRoutes();
             ResetRanges();
             ResetComments();

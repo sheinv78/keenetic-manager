@@ -207,6 +207,34 @@ public class RouteApplyTests
         Assert.Contains(NewRoute, result);
     }
 
+    [Theory]
+    [InlineData("no mobile name-servers", true)]
+    [InlineData("mobile name-servers", false)]
+    public async Task Route_addition_accepts_equivalent_dns_syntax_and_stops_before_writing_on_dns_change(
+        string runningCommand, bool equivalent)
+    {
+        var saved = "interface UsbQmi0\n    mobile no name-servers\nexit\n" + Baseline;
+        var running = saved.Replace("mobile no name-servers", runningCommand);
+        var router = new TestRouter(baseline: saved, initialRunning: running);
+        using var client = new RouterClient(Address, router);
+        var draft = new RouteDraft(Address, saved);
+        Assert.True(draft.StageAddition("203.0.113.42", "Wireguard3"));
+
+        if (!equivalent)
+        {
+            var error = await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(draft, null, default));
+            Assert.Equal(RouterError.StateMismatch, error.Kind);
+            Assert.Equal(SnapshotConflict.UnsavedChanges, error.Conflict);
+            Assert.Empty(router.Commands);
+            Assert.Equal(saved, router.Saved);
+            return;
+        }
+
+        var result = await client.ApplyRoutesAsync(draft, null, default);
+        Assert.Equal([NewRoute, "system configuration save"], router.Commands);
+        Assert.Equal(running + "\n" + NewRoute, result);
+    }
+
     [Fact]
     public async Task Removing_only_selected_route_saves_and_preserves_other_configuration()
     {
@@ -642,12 +670,185 @@ public class RouteApplyTests
         finally { window.Close(); File.Delete(path); }
     }
 
-    private sealed class TestRouter(string? failure = null, string baseline = Baseline) : HttpMessageHandler
+    [AvaloniaFact]
+    public async Task Login_and_refresh_display_the_live_configuration_and_flag_an_initial_difference_before_planning()
+    {
+        const string saved = "interface UsbQmi0\n    mobile no name-servers\nexit\n" + Baseline;
+        var router = new TestRouter(baseline: saved, initialRunning: saved.Replace("mobile no name-servers", "mobile name-servers"));
+        var folder = Directory.CreateTempSubdirectory();
+        var path = Path.Combine(folder.FullName, "address.txt");
+        File.WriteAllText(path + ".language", "ru");
+        var window = new MainWindow(path, address => new RouterClient(address, router));
+        T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+        void Click(string name) => Find<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        window.Show();
+        try
+        {
+            Find<TextBox>("Address").Text = Address.ToString();
+            Find<TextBox>("Password").Text = "example";
+            Click("ConnectButton");
+            while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, timeout.Token);
+            var notice = Find<TextBlock>("SnapshotNotice");
+            Assert.True(notice.IsEffectivelyVisible);
+            Assert.Contains("Уже при чтении", notice.Text);
+            Assert.Contains("interface UsbQmi", notice.Text);
+            Assert.Equal(1, router.RunningReads);
+            Click("ConfigurationPageButton");
+            Assert.Contains("mobile name-servers", Find<AvaloniaEdit.TextEditor>("ConfigurationText").Text);
+            Click("RouterPageButton");
+            router.Running = saved.Replace("mobile no name-servers", "no mobile name-servers");
+            Click("RefreshRouter");
+            while (!Find<Button>("RefreshRouter").IsEnabled) await Task.Delay(10, timeout.Token);
+            Assert.Equal(2, router.RunningReads);
+            Assert.Equal(2, router.SavedReads);
+            Assert.False(notice.IsVisible);
+            Click("ConfigurationPageButton");
+            Assert.Contains("no mobile name-servers", Find<AvaloniaEdit.TextEditor>("ConfigurationText").Text);
+            Assert.Empty(router.Commands);
+        }
+        finally { window.Close(); folder.Delete(true); }
+    }
+
+    [Theory]
+    [InlineData("stable", nameof(SnapshotConflict.InitialDifference))]
+    [InlineData("running", nameof(SnapshotConflict.UnsavedChanges))]
+    [InlineData("saved", nameof(SnapshotConflict.SavedChanged))]
+    public async Task A_real_difference_at_login_or_since_login_always_blocks_writes(string state, string reason)
+    {
+        var router = new TestRouter(baseline: Baseline, initialRunning: Baseline + "\nhostname first");
+        using var client = new RouterClient(Address, router);
+        var draft = await client.ReadLiveDraftAsync(router.Saved, default);
+        Assert.True(draft.StageAddition("203.0.113.42", "Wireguard3"));
+        if (state == "running") router.Running += "\nhostname second";
+        if (state == "saved") router.Saved += "\nhostname second";
+        var error = await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(draft, null, default));
+        Assert.Equal(reason, error.Conflict?.ToString());
+        Assert.Empty(router.Commands);
+    }
+
+    [AvaloniaFact]
+    public async Task Plan_and_router_recheck_both_snapshots_without_saving_or_losing_the_plan()
+    {
+        const string saved = "! heading\ninterface UsbQmi0\n    mobile apn private-value\nexit\n" + Baseline;
+        const string changed = "mobile apn another-private-value";
+        var router = new TestRouter(baseline: saved);
+        var folder = Directory.CreateTempSubdirectory();
+        var path = Path.Combine(folder.FullName, "address.txt");
+        File.WriteAllText(path + ".language", "ru");
+        var window = new MainWindow(path, address => new RouterClient(address, router)) { Width = 990, Height = 680 };
+        T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+        void Click(string name) => Find<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        window.Show();
+        try
+        {
+            Find<TextBox>("Address").Text = Address.ToString();
+            Find<TextBox>("Password").Text = "example";
+            Click("ConnectButton");
+            while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, timeout.Token);
+            Assert.False(Find<Button>("RouterCheckPlan").IsVisible);
+            Find<ComboBox>("TargetExit").SelectedItem = "Wireguard3";
+            Find<TextBox>("NewNetwork").Text = "203.0.113.42/32";
+            Click("StageAddition");
+            var list = Find<ListBox>("PlanList");
+            var summary = Find<TextBlock>("PlanSummary");
+            var apply = Find<Button>("ApplyPlanButton");
+            var check = Find<Button>("CheckPlanButton");
+            Assert.Single(list.Items);
+            Assert.True(check.IsVisible);
+
+            async Task CheckAsync(string button)
+            {
+                var previous = (router.SavedReads, router.RunningReads);
+                Click(button);
+                while (!apply.IsEnabled) await Task.Delay(10, timeout.Token);
+                Assert.Equal((previous.SavedReads + 1, previous.RunningReads + 1), (router.SavedReads, router.RunningReads));
+                Assert.Single(list.Items);
+                Assert.Empty(router.Commands);
+                Assert.DoesNotContain("private-value", summary.Text);
+            }
+
+            router.Running = saved.Replace("mobile apn private-value", changed);
+            await CheckAsync("ApplyPlanButton");
+            Assert.Contains("строка 3", summary.Text);
+            Assert.Contains("interface UsbQmi › mobile apn", summary.Text);
+            await DocumentationTests.CaptureAfterLayoutAsync(window, "snapshot-comparison-ru");
+            Click("RouterPageButton");
+            Assert.False(Find<Button>("RefreshRouter").IsVisible);
+            Assert.True(Find<Button>("RouterCheckPlan").IsVisible);
+            router.Running = saved;
+            await CheckAsync("RouterCheckPlan");
+            Assert.True(list.IsEffectivelyVisible);
+            Assert.Contains("Обе конфигурации совпадают", summary.Text);
+            Assert.DoesNotContain("mobile apn", summary.Text);
+
+            // Успешная проверка не заменяет сверку непосредственно перед записью.
+            router.Running += "\nuser private-value";
+            await CheckAsync("ApplyPlanButton");
+            Assert.Contains("user", summary.Text);
+            await CheckAsync("CheckPlanButton");
+            router.Saved = router.Running;
+            Click("CheckPlanButton");
+            while (!apply.IsEnabled) await Task.Delay(10, timeout.Token);
+            Assert.Contains("Сохранённая конфигурация изменилась", summary.Text);
+            Assert.DoesNotContain("private-value", summary.Text);
+            Assert.Empty(router.Commands);
+            window.UpdateLayout();
+            list.GetVisualDescendants().OfType<Button>().Single(b => b.DataContext is PlanRow).Press();
+            Assert.Empty(list.Items);
+            Assert.DoesNotContain("конфигурация изменилась", summary.Text);
+            Assert.False(check.IsVisible);
+            Assert.True(Find<Button>("RefreshRouter").IsVisible);
+            Assert.True(Find<Button>("RefreshRouter").IsEnabled);
+        }
+        finally { window.Close(); folder.Delete(true); }
+    }
+
+    [Theory]
+    [InlineData("interface Wireguard2\n    wireguard private-key secret", "interface Wireguard2\n    wireguard private-key hidden",
+        "interface Wireguard › wireguard private-key")]
+    [InlineData("user secret", "user hidden", "user")]
+    [InlineData("secret extra", "hidden extra", "…")]
+    [InlineData("ip route 192.0.2.0/24 Wireguard2 !secret", "ip route 192.0.2.0/24 Wireguard2 !hidden", "ip route")]
+    public async Task Conflict_details_contain_only_known_command_names(string saved, string running, string label)
+    {
+        var router = new TestRouter(baseline: Baseline + "\n" + saved, initialRunning: Baseline + "\n" + running);
+        using var client = new RouterClient(Address, router);
+        var plan = new RouteDraft(Address, router.Saved);
+        Assert.True(plan.StageAddition("203.0.113.42", "Wireguard3"));
+        var error = await Assert.ThrowsAsync<RouterException>(() => client.CheckPlanSnapshotAsync(plan, default));
+        Assert.Equal(SnapshotConflict.UnsavedChanges, error.Conflict);
+        Assert.Equal(label, error.Difference?.Before?.Command);
+        Assert.Equal(label, error.Difference?.After?.Command);
+        var details = $"{error} {error.Difference}";
+        Assert.DoesNotContain("secret", details);
+        Assert.DoesNotContain("hidden", details);
+        Assert.DoesNotContain("192.0.2.0", details);
+        Assert.Empty(router.Commands);
+    }
+
+    [Fact]
+    public async Task Snapshot_position_accounts_for_comment_lines_routes_aliases_and_a_single_insertion()
+    {
+        const string saved = "interface UsbQmi0\n    mobile no name-servers\nexit\n" + Baseline;
+        var running = "! header\n" + saved.Replace("mobile no name-servers", "no mobile name-servers") + "\nuser secret\nhostname same";
+        var router = new TestRouter(baseline: saved + "\nhostname same", initialRunning: running);
+        using var client = new RouterClient(Address, router);
+        var plan = new RouteDraft(Address, router.Saved);
+        Assert.True(plan.StageAddition("203.0.113.42", "Wireguard3"));
+        var error = await Assert.ThrowsAsync<RouterException>(() => client.CheckPlanSnapshotAsync(plan, default));
+        Assert.Equal(new SnapshotDifference(null, new(11, "user")), error.Difference);
+        Assert.Empty(router.Commands);
+    }
+
+    private sealed class TestRouter(string? failure = null, string baseline = Baseline, string? initialRunning = null) : HttpMessageHandler
     {
         public readonly List<string> Commands = [];
-        public string Saved { get; private set; } = failure == "saved-drift" ? baseline + "\nhostname changed" : baseline;
-        private string running = failure == "before" ? baseline + "\nhostname changed" : baseline;
-        public string Running => running;
+        public string Saved { get; set; } = failure == "saved-drift" ? baseline + "\nhostname changed" : baseline;
+        private string running = initialRunning ?? (failure == "before" ? baseline + "\nhostname changed" : baseline);
+        public string Running { get => running; set => running = value; }
+        public int SavedReads { get; private set; }
         public int RunningReads { get; private set; }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
@@ -655,7 +856,10 @@ public class RouteApplyTests
             if (request.RequestUri!.AbsolutePath == "/auth")
                 return new HttpResponseMessage(HttpStatusCode.OK);
             if (request.RequestUri.AbsolutePath == "/ci/startup-config.txt")
+            {
+                SavedReads++;
                 return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Saved) };
+            }
             if (request.RequestUri.AbsolutePath == "/rci/show/running-config")
             {
                 RunningReads++;
