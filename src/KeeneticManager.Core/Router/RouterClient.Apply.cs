@@ -646,20 +646,35 @@ public sealed partial class RouterClient
             return aliases;
         }
 
+        // После for допускаются и имя интерфейса, и его псевдоним из rename.
+        private static readonly string[] RolePrefixes = ["role inet for ", "role iptv for ", "role voip for ", "role misc for "];
+
+        private static string? RolePrefix(ReadOnlySpan<char> command)
+        {
+            if (!command.StartsWith("role ", StringComparison.Ordinal)) return null;
+            foreach (var prefix in RolePrefixes)
+                if (command.StartsWith(prefix, StringComparison.Ordinal)) return prefix;
+            return null;
+        }
+
         private static IEnumerable<string> ResolveInterfaces(List<string> lines, bool normalizeInterfaceCommands = true)
         {
+            static bool NamedSection(string line, string prefix) =>
+                line.StartsWith(prefix, StringComparison.Ordinal) && line.Length > prefix.Length &&
+                !line.AsSpan(prefix.Length).ContainsAny(' ', '\t');
+
             var aliases = ReadAliases(lines);
             string section = "";
-            bool inInterface = false;
+            bool inInterface = false, inIpv6Subnet = false;
             foreach (var line in lines)
             {
                 if (!line.StartsWith(' '))
                 {
                     section = line;
-                    inInterface = normalizeInterfaceCommands && section.StartsWith("interface ", StringComparison.Ordinal)
-                        && section.Length > 10 && !section.AsSpan(10).ContainsAny(' ', '\t');
+                    inInterface = normalizeInterfaceCommands && NamedSection(section, "interface ");
+                    inIpv6Subnet = normalizeInterfaceCommands && NamedSection(section, "ipv6 subnet ");
                 }
-                else if (!line.StartsWith("    ", StringComparison.Ordinal)) inInterface = false;
+                else if (!line.StartsWith("    ", StringComparison.Ordinal)) inInterface = inIpv6Subnet = false;
                 // Только известные команды первого уровня интерфейса. Для журнала оставляем исходную запись.
                 if (inInterface &&
                     line is "    ip no name-servers" or "    ip dhcp client no name-servers" or
@@ -697,8 +712,9 @@ public sealed partial class RouterClient
                 {
                     _ when line.StartsWith("ip nat ", StringComparison.Ordinal) => "ip nat ",
                     _ when line.StartsWith("upnp lan ", StringComparison.Ordinal) => "upnp lan ",
+                    _ when inInterface && RolePrefix(line.AsSpan(4)) is { } role => "    " + role,
                     _ when section.StartsWith("interface Bridge", StringComparison.Ordinal) => "    include ",
-                    _ when section.StartsWith("ip dhcp pool ", StringComparison.Ordinal) ||
+                    _ when inIpv6Subnet || section.StartsWith("ip dhcp pool ", StringComparison.Ordinal) ||
                            section.StartsWith("mws wlan ", StringComparison.Ordinal) => "    bind ",
                     _ when section == "ip hotspot" => "    policy ",
                     _ => ""

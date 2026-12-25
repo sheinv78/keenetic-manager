@@ -117,6 +117,11 @@
   <data name="SnapshotLine"><value>line {0} · {1}</value></data>
   <data name="SnapshotDifference"><value>First difference · {0}. Values are hidden.</value></data>
   <data name="SnapshotAbsent"><value>line absent</value></data>
+  <data name="SnapshotIndentation"><value>The command text matches, but the indentation differs.</value></data>
+  <data name="SnapshotSpacing"><value>Only whitespace differs on this line.</value></data>
+  <data name="SnapshotCase"><value>The interface names differ in letter case.</value></data>
+  <data name="SnapshotPortRole"><value>The port roles differ.</value></data>
+  <data name="SnapshotInterfaceReference"><value>Unable to confirm that both commands refer to the same interface.</value></data>
   <data name="SnapshotRunningDifference"><value>First difference · plan snapshot — {0} · running — {1}. Values are hidden.</value></data>
   <data name="SnapshotInitialDifference"><value>First difference · saved — {0} · running at last read — {1}. Values are hidden.</value></data>
   <data name="SnapshotSavedDifference"><value>First difference · plan snapshot — {0} · saved — {1}. Values are hidden.</value></data>
@@ -143,6 +148,7 @@
   <data name="ServiceCatalogScope"><value>All networks in this catalog profile</value></data>
   <data name="ServiceByAddress"><value>By IP address</value></data>
   <data name="ServiceByDns"><value>By DNS</value></data>
+  <data name="EnterServiceDomains"><value>Enter domains…</value></data>
   <data name="ServiceProfileDomains"><value>Profile domains</value></data>
   <data name="ServiceListDomains"><value>Domains from the router list</value></data>
   <data name="ServiceInvalidDomains"><value>Enter one domain per line without protocols, wildcards or IP addresses.</value></data>

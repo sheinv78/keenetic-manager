@@ -31,8 +31,9 @@ public enum RouterError
 public enum DnsFailure { Command, Configuration, Proxy, Query, Traffic, Cached, Counters, Timeout }
 
 internal enum SnapshotConflict { SavedChanged, UnsavedChanges, InitialDifference, DuplicateTunnel }
+internal enum SnapshotDetail { None, Indentation, Spacing, LetterCase, PortRole, InterfaceReference }
 internal sealed record SnapshotLocation(int? Line, string Command);
-internal sealed record SnapshotDifference(SnapshotLocation? Before, SnapshotLocation? After);
+internal sealed record SnapshotDifference(SnapshotLocation? Before, SnapshotLocation? After, SnapshotDetail Detail = SnapshotDetail.None);
 
 public sealed class RouterException : Exception
 {

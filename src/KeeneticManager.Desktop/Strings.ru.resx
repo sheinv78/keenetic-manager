@@ -117,6 +117,11 @@
   <data name="SnapshotLine"><value>строка {0} · {1}</value></data>
   <data name="SnapshotDifference"><value>Первое отличие · {0}. Значения скрыты.</value></data>
   <data name="SnapshotAbsent"><value>нет строки</value></data>
+  <data name="SnapshotIndentation"><value>Текст команды совпадает, различается отступ в начале строки.</value></data>
+  <data name="SnapshotSpacing"><value>В этой строке различаются только пробельные символы.</value></data>
+  <data name="SnapshotCase"><value>Имена интерфейсов различаются регистром букв.</value></data>
+  <data name="SnapshotPortRole"><value>Для порта указаны разные роли.</value></data>
+  <data name="SnapshotInterfaceReference"><value>Не удалось подтвердить, что обе команды ссылаются на один интерфейс.</value></data>
   <data name="SnapshotRunningDifference"><value>Первое отличие · снимок плана — {0} · сейчас — {1}. Значения скрыты.</value></data>
   <data name="SnapshotInitialDifference"><value>Первое отличие · сохранено — {0} · при чтении — {1}. Значения скрыты.</value></data>
   <data name="SnapshotSavedDifference"><value>Первое отличие · снимок плана — {0} · сохранено — {1}. Значения скрыты.</value></data>
@@ -143,6 +148,7 @@
   <data name="ServiceCatalogScope"><value>Все сети сервиса из каталога</value></data>
   <data name="ServiceByAddress"><value>По адресам</value></data>
   <data name="ServiceByDns"><value>По DNS</value></data>
+  <data name="EnterServiceDomains"><value>Указать домены…</value></data>
   <data name="ServiceProfileDomains"><value>Домены профиля</value></data>
   <data name="ServiceListDomains"><value>Домены из списка на роутере</value></data>
   <data name="ServiceInvalidDomains"><value>Укажите домены по одному в строке, без протокола, звёздочек и IP-адресов.</value></data>

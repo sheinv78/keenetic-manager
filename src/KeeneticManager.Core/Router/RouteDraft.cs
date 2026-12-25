@@ -135,10 +135,22 @@ public sealed partial class RouteDraft
     public bool HasExclusivePlan => HasDnsChange || IsTunnelTransfer || Rebuild != null || Import != null || HasTunnelEdit ||
         Merge != null || Cleanup != null || changes.Count == 1 && changes.Values.First().ExcludedHost != null;
     internal bool BatchRoutes { get; set; }
-    // В одном пакете не должно быть зависимых команд, замен, разделения сети или смены выхода.
-    internal bool CanBatchRoutes => (!HasExclusivePlan || Rebuild != null) && Changes.Count > 1 &&
-        (Changes.All(c => c.IsAddition) || Changes.All(c => !c.IsAddition && c.Target == null)) &&
-        Changes.All(CanBatchRoute);
+    internal bool CanBatchRoutes
+    {
+        get
+        {
+            if (Changes.Count < 2 || HasExclusivePlan && Rebuild == null) return false;
+            int additions = 0;
+            foreach (var change in Changes)
+            {
+                if (!change.IsAddition && change.Target != null || !CanBatchRoute(change)) return false;
+                if (change.IsAddition) additions++;
+            }
+            if (additions == 0 || additions == Changes.Count) return true;
+            // Только оптимизация проверила неизменность путей на всех интервалах адресов.
+            return Rebuild is { VerifiedIntervals: > 0 } && (additions > 1 || Changes.Count - additions > 1);
+        }
+    }
 
     private static bool CanBatchRoute(RouteChange change)
     {
@@ -151,8 +163,10 @@ public sealed partial class RouteDraft
     internal IEnumerable<RouterClient.TransferStep[]> RouteBatches()
     {
         if (!BatchRoutes || !CanBatchRoutes) yield break;
-        foreach (var group in Changes.Chunk(TunnelTransfer.DefaultBatchSize))
-            yield return group.Select(c => new RouterClient.TransferStep(c.Result ?? c.Route, c.IsAddition)).ToArray();
+        // Роутер должен подтвердить новые маршруты до удаления исходных.
+        foreach (var adding in new[] { true, false })
+        foreach (var group in Changes.Where(c => c.IsAddition == adding).Chunk(TunnelTransfer.DefaultBatchSize))
+            yield return group.Select(c => new RouterClient.TransferStep(c.Result ?? c.Route, adding)).ToArray();
     }
 
     public int PlanCount => Rebuild != null ? 1 : changes.Count + (Transfer?.Dns.Count ?? 0) +

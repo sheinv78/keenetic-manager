@@ -14,7 +14,7 @@ using Xunit;
 
 namespace KeeneticManager.Tests;
 
-public class ServiceTests
+public partial class ServiceTests
 {
     private const string Baseline = "interface ISP\ninterface Wireguard0\nip route default ISP";
     private const string List = """
@@ -1227,6 +1227,8 @@ public class ServiceTests
             Assert.Contains("257", first.Description);
             Assert.Contains("Telegram", first.Description);
             Assert.True(Find<Button>("AddServiceToPlan").IsVisible);
+            Assert.True(Find<CheckBox>("RouteBatch").IsChecked);
+            Find<CheckBox>("RouteBatch").IsChecked = false;
             Click("AddServiceToPlan");
             await WaitFor(() => Find<ComboBox>("CoverageFilter").IsEnabled);
             Assert.Equal("IPv4 · Напрямую · 100% адресов", current.Text);
@@ -1246,8 +1248,11 @@ public class ServiceTests
             Assert.Empty(device.Commands);
             var batch = Find<CheckBox>("RouteBatch");
             Assert.True(batch.IsEffectivelyVisible);
-            Assert.False(batch.IsChecked);
+            Assert.True(batch.IsChecked);
             batch.IsChecked = batched;
+            Click("ServicesPageButton");
+            Click("PlanPageButton");
+            Assert.Equal(batched, batch.IsChecked);
             Click("ApplyPlanButton");
             await WaitFor(() => plans.ItemCount == 0);
             Assert.Equal(batched ? 1 : 0, device.Batches);
@@ -1319,17 +1324,19 @@ public class ServiceTests
             var input = Find<TextBox>("ServiceDomainInput");
             Assert.True(addresses.IsChecked);
             Assert.False(dns.IsChecked == true);
-            addresses.IsChecked = false;
-            Assert.True(dns.IsChecked);
+            Assert.False(dns.IsVisible);
+            Assert.False(input.IsVisible);
+            Assert.True(Find<Button>("RouteViaTunnel").IsEnabled);
+            Click("EnterServiceDomains");
             Assert.False(input.IsReadOnly);
             Assert.True(input.IsEffectivelyVisible);
-            Assert.False(Find<Button>("RouteViaTunnel").IsEnabled);
+            Assert.True(Find<Button>("RouteViaTunnel").IsEnabled);
             input.Text = "work.example.org";
-            await WaitFor(() => Find<Button>("RouteViaTunnel").IsEnabled);
-            if (combined) addresses.IsChecked = true;
-            else
+            await WaitFor(() => dns.IsVisible && dns.IsChecked == true);
+            if (!combined)
             {
                 tiles.SelectedItem = "Google";
+                addresses.IsChecked = false;
                 Assert.True(input.IsReadOnly);
                 Assert.Equal("media.example.org", input.Text);
                 Assert.False(Find<TextBlock>("ServiceScope").IsVisible);
@@ -1356,7 +1363,7 @@ public class ServiceTests
                 Assert.Empty(device.Commands);
                 Click("RouteViaTunnel");
                 await WaitFor(() => plans.ItemCount == 1);
-                Find<CheckBox>("RouteBatch").IsChecked = true;
+                Assert.True(Find<CheckBox>("RouteBatch").IsChecked);
             }
             Click("ApplyPlanButton");
             await WaitFor(() => plans.ItemCount == 0 && Find<ScrollViewer>("ServicesPage").IsVisible);
@@ -1398,9 +1405,7 @@ public class ServiceTests
         Assert.Equal(running, draft.Baseline);
         Assert.Equal(saved, draft.SavedBaseline);
         Assert.Null(draft.InitialDifference);
-        string[] networks = ["8.6.112.0", "8.47.69.0", "45.196.29.0", "132.243.178.0", "143.198.248.0", "193.17.93.0"];
-        var service = ServiceProfile.Parse("Telegram", string.Join('\n',
-            networks.Select(network => $"route add {network} mask 255.255.255.0 0.0.0.0")));
+        var service = TelegramProfile();
         Assert.Equal(6, draft.StageServiceDestination(service, "Wireguard1", await client.ReadActiveRoutesAsync()).Added);
         await client.CheckPlanSnapshotAsync(draft, default);
         Assert.Empty(device.Commands);
@@ -1415,6 +1420,7 @@ public class ServiceTests
     private sealed class ServiceApplyHandler(string baseline, string? initialRunning = null) : HttpMessageHandler
     {
         public int Batches { get; private set; }
+        public int ExpectedBatchSize { get; init; } = 2;
         public Func<HttpResponseMessage>? ActiveOverride { get; set; }
         public string Saved { get; private set; } = baseline;
         public List<string> Commands { get; } = [];
@@ -1434,24 +1440,32 @@ public class ServiceTests
             if (body!.RootElement.ValueKind == JsonValueKind.Array)
             {
                 var batch = body.RootElement.EnumerateArray().Select(item => item.GetProperty("parse").GetString()!).ToArray();
-                Assert.Equal(2, batch.Length);
+                Assert.Equal(ExpectedBatchSize, batch.Length);
                 foreach (var item in batch)
                 {
-                    Assert.StartsWith("ip route ", item);
-                    running.Add(item);
-                    Commands.Add(item);
+                    Assert.StartsWith(batch[0].StartsWith("no ") ? "no ip route " : "ip route ", item);
+                    Apply(item);
                 }
                 Batches++;
                 return new(HttpStatusCode.OK) { Content = JsonContent.Create(batch.Select(_ =>
                     new { parse = new { status = new[] { new { status = "message" } } } })) };
             }
-            var command = body.RootElement.GetProperty("parse").GetString()!;
+            Apply(body.RootElement.GetProperty("parse").GetString()!);
+            return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { parse = new { status = new[] { new { status = "message" } } } }) };
+        }
+
+        private void Apply(string command)
+        {
             Commands.Add(command);
             if (command == "system configuration save") Saved = string.Join('\n', running);
             else if (command.StartsWith("no ip route ") || command.StartsWith("no dns-proxy route "))
-                Assert.Equal(1, running.RemoveAll(r => r.StartsWith(command[3..] + " ")));
+            {
+                var flat = command[3..];
+                var nested = flat.StartsWith("dns-proxy ") ? "    " + flat["dns-proxy ".Length..] : null;
+                Assert.Equal(1, running.RemoveAll(r => r == flat || r.StartsWith(flat + " ") ||
+                    nested != null && (r == nested || r.StartsWith(nested + " "))));
+            }
             else running.Add(command);
-            return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { parse = new { status = new[] { new { status = "message" } } } }) };
         }
     }
 

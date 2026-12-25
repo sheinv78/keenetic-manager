@@ -8,13 +8,13 @@ Keenetic Manager is a Windows and Linux desktop app for managing IPv4 and DNS ro
 
 The app and configuration editor follow the system theme by default. Select the light or dark theme at the bottom of the sidebar or on the editor toolbar. Both windows share this setting and remember it after restart. Select **System theme** to resume automatic switching.
 
-**[Release 0.6.1](https://github.com/sheinv78/keenetic-manager/releases/tag/v0.6.1)**
+**[Release 0.6.2](https://github.com/sheinv78/keenetic-manager/releases/tag/v0.6.2)**
 
-[Windows x64 installer](https://github.com/sheinv78/keenetic-manager/releases/download/v0.6.1/KeeneticManager-0.6.1-win-x64-setup.exe) · [Windows x64 ZIP](https://github.com/sheinv78/keenetic-manager/releases/download/v0.6.1/KeeneticManager-0.6.1-win-x64.zip) · [Debian and Ubuntu x64](https://github.com/sheinv78/keenetic-manager/releases/download/v0.6.1/keenetic-manager_0.6.1_amd64.deb)
+[Windows x64 installer](https://github.com/sheinv78/keenetic-manager/releases/download/v0.6.2/KeeneticManager-0.6.2-win-x64-setup.exe) · [Windows x64 ZIP](https://github.com/sheinv78/keenetic-manager/releases/download/v0.6.2/KeeneticManager-0.6.2-win-x64.zip) · [Debian and Ubuntu x64](https://github.com/sheinv78/keenetic-manager/releases/download/v0.6.2/keenetic-manager_0.6.2_amd64.deb)
 
 All three packages include .NET. Download the matching `.sha256` file from the release page to verify your package.
 
-**Upgrading to 0.6.1.** In version 0.4.1 or later, select **Updates → Check for app updates** and open the release page. Versions 0.3.0 and 0.4.0 only check RockBlack lists, so use the download links above. Quit the app, including the tray icon. On Windows, run the installer over the existing installation or extract the ZIP into a separate folder. On Debian or Ubuntu, install the new DEB using the command below. You can keep the previous installation in place during the upgrade.
+**Upgrading to 0.6.2.** In version 0.4.1 or later, select **Updates → Check for app updates** and open the release page. Versions 0.3.0 and 0.4.0 only check RockBlack lists, so use the download links above. Quit the app, including the tray icon. On Windows, run the installer over the existing installation or extract the ZIP into a separate folder. On Debian or Ubuntu, install the new DEB using the command below. You can keep the previous installation in place during the upgrade.
 
 [Windows setup](#windows-x64-installer) · [ZIP](#windows-x64-zip) · [Linux setup](#linux-x64-deb) · [Run from source](#run-from-source)
 
@@ -22,7 +22,7 @@ All three packages include .NET. Download the matching `.sha256` file from the r
 
 ## Check a service’s routes and choose a VPN
 
-The screenshots show Keenetic Manager 0.6.1 with a simulated router and a sample catalog. In version 0.3.0, the **IPv4 rules** tab was called **Configured**.
+The screenshots show Keenetic Manager 0.6.2 with a simulated router and a sample catalog. In version 0.3.0, the **IPv4 rules** tab was called **Configured**.
 
 Open **Router**, enter the address, username and password, then click **Connect** or press Enter in the password field.
 
@@ -50,9 +50,9 @@ Before your first change, back up the settings using **Configuration → Export 
 
 ## Windows x64 installer
 
-In PowerShell, run `Get-FileHash .\KeeneticManager-0.6.1-win-x64-setup.exe -Algorithm SHA256` and compare the result with the checksum in the `.sha256` file. For the ZIP, substitute the archive name.
+In PowerShell, run `Get-FileHash .\KeeneticManager-0.6.2-win-x64-setup.exe -Algorithm SHA256` and compare the result with the checksum in the `.sha256` file. For the ZIP, substitute the archive name.
 
-Run `KeeneticManager-0.6.1-win-x64-setup.exe`. Setup adds a Start menu shortcut for the current user and offers an optional desktop shortcut. It includes .NET and requires no administrator privileges. Start the app manually after installation. Saved credentials may reconnect automatically.
+Run `KeeneticManager-0.6.2-win-x64-setup.exe`. Setup adds a Start menu shortcut for the current user and offers an optional desktop shortcut. It includes .NET and requires no administrator privileges. Start the app manually after installation. Saved credentials may reconnect automatically.
 
 Close the app before updating. If background mode is enabled, choose **Exit** from the tray menu. Run the new installer. If a portable copy starts at login, enable that option again in the installed app.
 
@@ -68,7 +68,7 @@ To create a local build, use Windows x64, PowerShell 7.2 or newer and the .NET 1
 
 ## Linux x64 DEB
 
-Place the package and its `.sha256` file in the same folder. In that folder, run `sha256sum -c keenetic-manager_0.6.1_amd64.deb.sha256`. If verification succeeds, run `sudo apt install ./keenetic-manager_0.6.1_amd64.deb`. Start **Keenetic Manager** from the application menu or run `keenetic-manager`. The .NET runtime is included. Run `keenetic-manager --check-startup` to check both interface languages without connecting to a router.
+Place the package and its `.sha256` file in the same folder. In that folder, run `sha256sum -c keenetic-manager_0.6.2_amd64.deb.sha256`. If verification succeeds, run `sudo apt install ./keenetic-manager_0.6.2_amd64.deb`. Start **Keenetic Manager** from the application menu or run `keenetic-manager`. The .NET runtime is included. Run `keenetic-manager --check-startup` to check both interface languages without connecting to a router.
 
 To build locally, run `bash packaging/build-linux.sh` from the repository root on Debian or Ubuntu amd64 with a graphical session (including WSLg), .NET 11 SDK, Python 3, dpkg and desktop-file-utils. The script validates the desktop entry, compares the extracted files and checks startup before writing the DEB and SHA-256 file to `bin/releases`.
 
@@ -191,7 +191,7 @@ Connect to the router and open **Routes → IPv4 rules → All routes**.
 
 Open **Change plan** to review the router address and the commands for each network. You can remove individual items. **Confirm and apply to router** sends the approved commands over RCI in the current session. The app checks the running configuration before saving and reads back the result.
 
-For plans that only add or only remove multiple simple IPv4 routes, you can select **Send up to 32 IPv4 routes per request**. This includes eligible service plans. The app verifies each batch and saves separately. The default is one command per request.
+The app checks whether it can batch commands whenever you create or change a plan. It automatically selects **Send up to 32 IPv4 routes per request** for eligible additions or removals of multiple independent routes, including service plans. During optimization the app adds and verifies the aggregate routes before removing the originals in separate batches. It checks each batch before sending the next one and saves separately. Clear the checkbox to send one command per request.
 
 When you connect or refresh, the app reads the running configuration and the saved file. The change plan uses the running configuration. If the firmware cannot provide it, you can still view the saved snapshot. Both configurations must pass verification before the app writes any changes.
 
@@ -206,7 +206,7 @@ The app reads the Global directory of one [RockBlack](https://github.com/RockBla
 Select **By IP address**, **By DNS**, or both on the service card. With both selected, the IPv4 networks and the domain list use the same exit in a single plan. Clearing a checkbox leaves those rules unchanged.
 
 - **By IP address** is selected by default. It covers every network in the catalog or local profile. Without a profile, you can switch only the networks assigned to this service on the router.
-- **By DNS** uses the profile’s domains. If the profile has none, the app shows domains from a router list with the same name or prompts you to enter one domain per line. Review the list before confirming. An exact match keeps the existing exclusions and route flags. If domains overlap other rules, review the lists under **DNS routes**. Clients must use the router’s DNS for these rules to work.
+- **By DNS** uses domains from the profile or a router list with the same name. When neither has domains, the app hides the checkbox and selects **By IP address**. To supply your own list, select **Enter domains…** and type one domain per line. This enables **By DNS**. Review the list before confirming. An exact match keeps the existing exclusions and route flags. If domains overlap other rules, review the lists under **DNS routes**. Clients must use the router’s DNS for these rules to work.
 
 Choose **Via tunnel** or **Direct**. Direct uses the provider connection even when the default route uses a VPN. If several connections are available, pick one next to the button. A single connection is selected automatically.
 

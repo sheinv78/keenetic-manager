@@ -288,10 +288,11 @@
                     <TextBlock Name="ServiceSetting" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}"/>
                   </StackPanel>
                   <StackPanel Name="ServiceRouting" Spacing="5" IsVisible="{Binding IsVisible, ElementName=ServiceActions}">
-                    <StackPanel Orientation="Horizontal" Spacing="18">
-                      <CheckBox Name="ServiceByAddress" IsChecked="True"/>
-                      <CheckBox Name="ServiceByDns"/>
-                    </StackPanel>
+                    <WrapPanel>
+                      <CheckBox Name="ServiceByAddress" IsChecked="True" Margin="0,0,18,0"/>
+                      <CheckBox Name="ServiceByDns" IsVisible="False"/>
+                      <Button Name="EnterServiceDomains" IsVisible="False"/>
+                    </WrapPanel>
                     <TextBlock Name="ServiceScope" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource KmLink}"/>
                     <TextBlock Name="ServiceDomainScope" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource KmLink}"/>
                     <TextBox Name="ServiceDomainInput" AcceptsReturn="True" MaxHeight="78" TextWrapping="Wrap"

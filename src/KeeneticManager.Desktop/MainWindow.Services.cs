@@ -254,9 +254,16 @@ public partial class MainWindow
         ServiceProvider.SelectionChanged += (_, _) => { serviceMessage = null; RenderServices(); };
         ServiceByAddress.IsCheckedChanged += (_, _) => ChangeRoutingMode(ServiceByDns);
         ServiceByDns.IsCheckedChanged += (_, _) => ChangeRoutingMode(ServiceByAddress);
+        EnterServiceDomains.Click += (_, _) =>
+        {
+            editingServiceDomains = !editingServiceDomains;
+            RenderServices();
+            if (editingServiceDomains) ServiceDomainInput.Focus();
+        };
         ServiceDomainInput.TextChanged += (_, _) =>
         {
-            if (serviceMessage is "ServiceInvalidDomains" or "ServiceSharedDns" or "DnsListDuplicate")
+            if (serviceMessage is "ServiceInvalidDomains" or "ServiceSharedDns" or "DnsListDuplicate" ||
+                editingServiceDomains && ServiceByDns.IsVisible != HasManualDomains)
             {
                 serviceMessage = null;
                 RenderServices();
@@ -291,7 +298,7 @@ public partial class MainWindow
         picker.IsEnabled = serviceRead == null;
         caption.IsVisible = !picker.IsVisible;
         caption.Text = picker.SelectedItem is string target ? ExitLabel(target) : T(missing);
-        action.IsEnabled = CanChangeDestination &&
+        action.IsEnabled = CanChangeDestination() &&
             picker.SelectedItem != null && ServiceActions.IsVisible;
     }
 
@@ -299,7 +306,7 @@ public partial class MainWindow
     {
         RenderDestination(ServiceTunnel, TunnelCaption, RouteViaTunnel, "RouteViaTunnel", "NoServiceTunnel");
         RenderDestination(ServiceProvider, ProviderCaption, RouteDirect, "RouteDirect", "NoServiceProvider");
-        RouteAutomatic.IsEnabled = CanChangeDestination;
+        RouteAutomatic.IsEnabled = CanChangeDestination(reset: true) && (!UseServiceDns || coverageRead == null);
     }
 
     private string ServiceDestinationScope(string name)
@@ -324,12 +331,20 @@ public partial class MainWindow
     }
 
     private bool UseServiceAddresses => ServiceByAddress.IsChecked == true;
-    private bool UseServiceDns => ServiceByDns.IsChecked == true;
+    private bool UseServiceDns => ServiceByDns.IsVisible && ServiceByDns.IsChecked == true;
+    private bool editingServiceDomains;
+    private bool HasManualDomains => editingServiceDomains && !string.IsNullOrWhiteSpace(ServiceDomainInput.Text);
+    private bool settingRoutingMode;
     private (RouteDraft? Draft, string? Name, string? Domains) serviceDomainSource;
 
     private void ChangeRoutingMode(CheckBox other)
     {
-        if (!UseServiceAddresses && !UseServiceDns) other.IsChecked = true;
+        if (settingRoutingMode) return;
+        if (!UseServiceAddresses && !UseServiceDns)
+        {
+            (ServiceByDns.IsVisible ? other : ServiceByAddress).IsChecked = true;
+            return;
+        }
         serviceMessage = null;
         RenderServices();
     }
@@ -339,52 +354,76 @@ public partial class MainWindow
         ServiceByAddress.Content = T("ServiceByAddress");
         ServiceByDns.Content = T("ServiceByDns");
         ServiceRouting.IsEnabled = serviceRead == null && applyCancellation == null && draft?.DnsRoutes == null;
-        ServiceByDns.IsEnabled = ServiceByAddress.IsEnabled = draft is { PlanCount: 0 } || UseServiceDns;
-        ServiceScope.IsVisible = UseServiceAddresses;
-        ServiceScope.Text = ServiceActions.IsVisible && UseServiceAddresses ? ServiceDestinationScope(name!) : "";
-        ServiceDomainScope.IsVisible = ServiceDomainInput.IsVisible = UseServiceDns;
         if (!ServiceActions.IsVisible || name == null || draft == null)
         {
             serviceDomainSource = default;
+            editingServiceDomains = false;
+            ServiceByDns.IsVisible = EnterServiceDomains.IsVisible = false;
+            ServiceDomainScope.IsVisible = ServiceDomainInput.IsVisible = false;
             ServiceDomainInput.Text = "";
             return;
         }
         var profile = serviceProfile?.Name == name ? serviceProfile : localProfiles.GetValueOrDefault(name);
         var domains = profile?.Domains is { Count: > 0 } names ? names : null;
-        var list = domains == null && UseServiceDns ? draft.NamedServiceList(name) : null;
+        var list = domains == null ? draft.NamedServiceList(name) : null;
         var text = domains != null ? string.Join('\n', domains) : list != null ? string.Join('\n', list.Includes) : "";
         if (serviceDomainSource != (draft, name, text))
         {
             serviceDomainSource = (draft, name, text);
+            editingServiceDomains = false;
             ServiceDomainInput.Text = text;
         }
+        bool hasDomains = text.Length > 0 || HasManualDomains;
+        settingRoutingMode = true;
+        try
+        {
+            if (!hasDomains)
+            {
+                ServiceByAddress.IsChecked = true;
+                ServiceByDns.IsChecked = false;
+            }
+            else if (HasManualDomains && !ServiceByDns.IsVisible) ServiceByDns.IsChecked = true;
+            ServiceByDns.IsVisible = hasDomains;
+        }
+        finally { settingRoutingMode = false; }
+        ServiceByDns.IsEnabled = ServiceByAddress.IsEnabled = hasDomains && (draft.PlanCount == 0 || UseServiceDns);
+        EnterServiceDomains.IsVisible = !hasDomains && draft.PlanCount == 0;
+        EnterServiceDomains.Content = T(editingServiceDomains ? "Cancel" : "EnterServiceDomains");
+        ServiceScope.IsVisible = UseServiceAddresses;
+        ServiceScope.Text = UseServiceAddresses ? ServiceDestinationScope(name) : "";
+        ServiceDomainScope.IsVisible = ServiceDomainInput.IsVisible = UseServiceDns || editingServiceDomains && !hasDomains;
         ServiceDomainInput.IsReadOnly = text.Length > 0;
         ServiceDomainInput.Watermark = "example.org";
         ServiceDomainScope.Text = domains != null ? $"{T("ServiceProfileDomains")} ({domains.Count})" :
             list != null ? $"{T("ServiceListDomains")} ({list.Includes.Count})" : T("ServiceDomains");
     }
 
-    private bool CanChangeDestination => !JournalBlocked && (draft is { PlanCount: 0 } ||
+    // При сбросе снимаем только существующие правила выбранных типов.
+    private bool ShouldChangeServiceDns(bool reset) => UseServiceDns &&
+        (!reset || CatalogService.SelectedItem is string name && serviceDns.ContainsKey(name));
+
+    private bool CanChangeDestination(bool reset = false) => !JournalBlocked && (draft is { PlanCount: 0 } ||
         !UseServiceDns && draft?.DnsRoutes == null && PendingServices.Count > 0) &&
-        (!UseServiceDns || !string.IsNullOrWhiteSpace(ServiceDomainInput.Text)) &&
+        (!ShouldChangeServiceDns(reset) || !string.IsNullOrWhiteSpace(ServiceDomainInput.Text)) &&
         !Observing && !recoveryPending && connected && session != null && applyCancellation == null &&
         connectionCancellation == null && !openingFile && serviceRead == null && refreshSource == null && duplicatePreviews.Count == 0;
 
     private async Task RouteServiceAsync(ComboBox? picker)
     {
-        if (!CanChangeDestination || draft is not { } selected || session is not { } router ||
+        bool reset = picker == null;
+        if (!CanChangeDestination(reset) || draft is not { } selected || session is not { } router ||
             CatalogService.SelectedItem is not string name || currentPage != "services") return;
         var target = picker?.SelectedItem as string;
-        if (picker != null && target == null || picker == null && !RouteAutomatic.IsVisible) return;
-        if ((picker != null || UseServiceDns) && serviceProfile == null && customProfiles.ContainsKey(name))
+        if (!reset && target == null || reset && (!RouteAutomatic.IsVisible || !RouteAutomatic.IsEnabled)) return;
+        if ((!reset || ShouldChangeServiceDns(reset)) && serviceProfile == null && customProfiles.ContainsKey(name))
         {
             await LoadServiceAsync();
-            if (serviceProfile == null || !CanChangeDestination || selected != draft || router != session ||
+            if (serviceProfile == null || !CanChangeDestination(reset) || selected != draft || router != session ||
                 currentPage != "services" || !Equals(CatalogService.SelectedItem, name) || !Equals(picker?.SelectedItem, target)) return;
         }
         var source = serviceProfile;
         var byAddress = UseServiceAddresses;
-        var byDns = UseServiceDns;
+        var byDns = ShouldChangeServiceDns(reset);
         var domains = ServiceDomainInput.Text ?? "";
         var choices = PendingServices.Where(s => s.Name != name).ToList();
         if (byAddress && target != null)
@@ -416,7 +455,7 @@ public partial class MainWindow
             if (request.IsCancellationRequested || draft != selected || session != router || !connected ||
                 !Equals(picker?.SelectedItem, target) || !Equals(CatalogService.SelectedItem, name) ||
                 applyCancellation != null || previous != selected.Rebuild || serviceProfile != source ||
-                byAddress != UseServiceAddresses || byDns != UseServiceDns || byDns && domains != ServiceDomainInput.Text ||
+                byAddress != UseServiceAddresses || byDns != ShouldChangeServiceDns(reset) || byDns && domains != ServiceDomainInput.Text ||
                 (picker != null || byDns) && source != null && !IsCurrentProfile(source)) return;
             var result = byDns
                 ? selected.StageServiceWithDns(name, target, domains, choices.SingleOrDefault(), paths,
@@ -516,10 +555,10 @@ public partial class MainWindow
         RenderServiceRefresh();
         RenderServiceDestinations();
         RouteAutomatic.Content = T("ResetServiceRule");
-        ToolTip.SetTip(RouteAutomatic, T(UseServiceDns ? "ServiceDnsResetHint" : "AutomaticHint"));
-        RouteAutomatic.IsVisible = ServiceActions.IsVisible && name != null && (UseServiceDns
-            ? serviceDns.ContainsKey(name)
-            : boundServices.Contains(name) || PendingServices.Any(s => s.Name == name));
+        var resetDns = ShouldChangeServiceDns(reset: true);
+        ToolTip.SetTip(RouteAutomatic, T(resetDns ? "ServiceDnsResetHint" : "AutomaticHint"));
+        RouteAutomatic.IsVisible = ServiceActions.IsVisible && name != null && (resetDns ||
+            UseServiceAddresses && (boundServices.Contains(name) || PendingServices.Any(s => s.Name == name)));
         RenderServicePath(name);
         BuilderTitle.Text = T("BuilderTitle");
         CustomServiceHint.Text = T("CustomServiceHint");

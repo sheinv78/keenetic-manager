@@ -8,7 +8,11 @@ public sealed partial class RouteDraft
     public RouteDraft? PreviewOptimization(IReadOnlyList<ActiveRoute> active, CancellationToken token = default)
     {
         if (PlanCount != 0 || Report.Skipped != 0 || active.Count == 0) return null;
-        var preview = new RouteDraft(Address, Baseline);
+        var preview = new RouteDraft(Address, Baseline)
+        {
+            SavedBaseline = SavedBaseline,
+            InitialDifference = InitialDifference
+        };
         return preview.Optimize(active, token) ? preview : null;
     }
 

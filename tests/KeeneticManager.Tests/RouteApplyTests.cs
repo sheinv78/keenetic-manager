@@ -538,6 +538,123 @@ public class RouteApplyTests
             Assert.False(new RouterClient.ConfigurationState(saved + extra).Matches(running + extra));
     }
 
+    [Fact]
+    public void Ipv6_subnet_binding_matches_a_unique_alias_without_changing_journal_fingerprints()
+    {
+        const string prefix = "interface Bridge0\n    rename LAN\n!\ninterface Bridge1\n    rename Guest\n!\n";
+        const string saved = prefix + "ipv6 subnet Local\n    bind LAN\n    mode slaac\n!";
+        const string running = prefix + "ipv6 subnet Local\n    bind Bridge0\n    mode slaac\n!";
+        var stored = new RouterClient.ConfigurationState(saved);
+        var current = new RouterClient.ConfigurationState(running);
+        Assert.True(stored.Matches(current));
+        Assert.True(current.Matches(stored));
+        Assert.NotEqual(stored.Fingerprint(), current.Fingerprint());
+        var changed = new RouterClient.ConfigurationState(running.Replace("bind Bridge0", "bind Bridge1"));
+        Assert.False(stored.Matches(changed));
+        Assert.Equal(new SnapshotLocation(8, "ipv6 subnet › bind"), stored.DescribeDifference(changed).After);
+        Assert.False(stored.Matches(running.Replace("subnet Local", "subnet Other")));
+        Assert.False(stored.Matches(running.Replace("mode slaac", "mode dhcp")));
+        foreach (var extra in new[] { "\ninterface Bridge2\n    rename LAN", "\ninterface LAN" })
+            Assert.False(new RouterClient.ConfigurationState(saved + extra).Matches(running + extra));
+        foreach (var section in new[] { "ipv6 policy Local", "ipv6 subnet", "ipv6 subnet Local extra", "ipv6 subnet Local\n  nested" })
+            Assert.False(new RouterClient.ConfigurationState(saved.Replace("ipv6 subnet Local\n", section + "\n"))
+                .Matches(running.Replace("ipv6 subnet Local\n", section + "\n")));
+    }
+
+    private const string PortRole = """
+        interface GigabitEthernet1
+            rename ISP
+            up
+        !
+        interface GigabitEthernet1/0
+            rename 0
+            role inet for ISP
+            up
+        !
+        """;
+
+    [Theory]
+    [InlineData("inet")]
+    [InlineData("iptv")]
+    [InlineData("voip")]
+    [InlineData("misc")]
+    public void Port_role_resolves_only_declared_unambiguous_references(string role)
+    {
+        var saved = PortRole.Replace("inet", role).Replace("ISP", "Uplink");
+        var running = saved.Replace("for Uplink", "for GigabitEthernet1");
+        var stored = new RouterClient.ConfigurationState(saved);
+        var current = new RouterClient.ConfigurationState(running);
+        Assert.True(stored.Matches(current));
+        Assert.True(current.Matches(stored));
+        Assert.NotEqual(stored.Fingerprint(), current.Fingerprint());
+        foreach (var extra in new[] { "\ninterface GigabitEthernet2\n    rename Uplink", "\ninterface Uplink" })
+            Assert.False(new RouterClient.ConfigurationState(saved + extra).Matches(running + extra));
+        Assert.False(stored.Matches(running.Replace("rename Uplink", "rename Other")));
+        Assert.False(stored.Matches(running.Replace("for GigabitEthernet1", "for GigabitEthernet2")));
+    }
+
+    [Theory]
+    [InlineData("interface GigabitEthernet1/0\n    role unknown for ISP")]
+    [InlineData("interface GigabitEthernet1/0\n    role inet for ISP extra")]
+    [InlineData("interface GigabitEthernet1/0\n    description role inet for ISP")]
+    [InlineData("interface GigabitEthernet1/0\n    nested\n        role inet for ISP")]
+    [InlineData("ip policy test\n    role inet for ISP")]
+    [InlineData("role inet for ISP")]
+    public void Port_role_does_not_substitute_names_outside_supported_commands(string command)
+    {
+        var saved = "interface GigabitEthernet1\n    rename ISP\nexit\n" + command;
+        Assert.False(new RouterClient.ConfigurationState(saved).Matches(saved.Replace("for ISP", "for GigabitEthernet1")));
+    }
+
+    [Theory]
+    [InlineData("role inet for GigabitEthernet2", "role inet for")]
+    [InlineData("role iptv for GigabitEthernet1", "role iptv for")]
+    public async Task Port_role_changes_block_writes_and_report_the_command_without_its_target(string command, string label)
+    {
+        var saved = new string('\n', 95) + PortRole + "\n" + Baseline;
+        var router = new TestRouter(baseline: saved, initialRunning: saved.Replace("role inet for ISP", command));
+        using var client = new RouterClient(Address, router);
+        var draft = await client.ReadLiveDraftAsync(router.Saved, default);
+        Assert.Equal(new SnapshotDifference(new(102, "interface GigabitEthernet › role inet for"),
+            new(102, "interface GigabitEthernet › " + label),
+            label == "role inet for" ? SnapshotDetail.InterfaceReference : SnapshotDetail.PortRole), draft.InitialDifference);
+        Assert.True(draft.StageAddition("203.0.113.42", "Wireguard3"));
+        var error = await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(draft, null, default));
+        Assert.Equal(SnapshotConflict.InitialDifference, error.Conflict);
+        Assert.Empty(router.Commands);
+    }
+
+    [Theory]
+    [InlineData("\trole inet for ISP", nameof(SnapshotDetail.Indentation))]
+    [InlineData("    role inet for  ISP", nameof(SnapshotDetail.Spacing))]
+    [InlineData("    role inet for isp", nameof(SnapshotDetail.LetterCase))]
+    [InlineData("    role inet for private-target", nameof(SnapshotDetail.InterfaceReference))]
+    public void Port_role_details_explain_similar_lines_without_disclosing_parameter_values(string line, string detail)
+    {
+        var running = PortRole.Replace("    role inet for ISP", line);
+        var difference = RouteDraft.FromRouter(Address, PortRole, running).InitialDifference;
+        Assert.Equal(detail, difference?.Detail.ToString());
+        Assert.DoesNotContain("private-target", difference!.ToString());
+        Assert.DoesNotContain("ISP", difference.ToString());
+    }
+
+    [Fact]
+    public async Task Port_role_alias_allows_preflight_and_route_application_without_changing_the_port()
+    {
+        var saved = new string('\n', 95) + PortRole + "\n" + Baseline;
+        var running = saved.Replace("role inet for ISP", "role inet for GigabitEthernet1");
+        var router = new TestRouter(baseline: saved, initialRunning: running);
+        using var client = new RouterClient(Address, router);
+        var draft = await client.ReadLiveDraftAsync(router.Saved, default);
+        Assert.Null(draft.InitialDifference);
+        Assert.True(draft.StageAddition("203.0.113.42", "Wireguard3"));
+        await client.CheckPlanSnapshotAsync(draft, default);
+        Assert.Empty(router.Commands);
+        await client.ApplyRoutesAsync(draft, null, default);
+        Assert.Equal([NewRoute, "system configuration save"], router.Commands);
+        Assert.Equal(running + "\n" + NewRoute, router.Saved);
+    }
+
     [AvaloniaTheory]
     [InlineData(true)]
     [InlineData(false)]
@@ -705,6 +822,11 @@ public class RouteApplyTests
             Assert.False(notice.IsVisible);
             Click("ConfigurationPageButton");
             Assert.Contains("no mobile name-servers", Find<AvaloniaEdit.TextEditor>("ConfigurationText").Text);
+            Click("RouterPageButton");
+            router.Running = saved.Replace("    mobile", "\tmobile");
+            Click("RefreshRouter");
+            while (!Find<Button>("RefreshRouter").IsEnabled) await Task.Delay(10, timeout.Token);
+            Assert.Contains("различается отступ", notice.Text);
             Assert.Empty(router.Commands);
         }
         finally { window.Close(); folder.Delete(true); }

@@ -34,6 +34,19 @@ public class RouteOptimizationTests
     }
 
     [Fact]
+    public void Optimization_preserves_saved_configuration_and_initial_difference()
+    {
+        var running = Draft("192.0.2.0/25 VPN", "192.0.2.128/25 VPN");
+        var saved = running.Baseline + "\nip route 198.51.100.0/24 ISP";
+        var draft = RouteDraft.FromRouter(running.Address!, saved, running.Baseline);
+        var preview = draft.PreviewOptimization(Active(draft));
+        Assert.NotNull(preview);
+        Assert.NotNull(preview.InitialDifference);
+        Assert.Equal(saved, preview.SavedBaseline);
+        Assert.Equal(running.Baseline, preview.Baseline);
+    }
+
+    [Fact]
     public void Unordered_host_routes_on_both_sides_of_a_gap_leave_exactly_that_gap()
     {
         var rules = Enumerable.Range(0, 2048).Where(i => i != 1023).Reverse()

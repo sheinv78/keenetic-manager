@@ -103,6 +103,59 @@ public sealed class BatchedTransferTests : IDisposable
         Assert.False(move.CanBatchRoutes);
     }
 
+    private static async Task<RouteDraft> OptimizationPlan(Device device, RouterClient client, int pairs)
+    {
+        for (int i = 0; i < pairs; i++)
+        {
+            device.Apply($"ip route 203.0.{2 * i}.0/25 Wireguard1");
+            device.Apply($"ip route 203.0.{2 * i}.128/25 Wireguard1");
+        }
+        device.Apply(Save);
+        var plan = new RouteDraft(Address, device.Saved).PreviewOptimization(await client.ReadActiveRoutesAsync());
+        Assert.NotNull(plan);
+        Assert.True(plan.CanBatchRoutes);
+        plan.BatchRoutes = true;
+        return plan;
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(33)]
+    public async Task Optimization_checks_aggregates_before_removing_originals_in_separate_batches(int pairs)
+    {
+        var device = new Device(0);
+        using var client = new RouterClient(Address, device);
+        var plan = await OptimizationPlan(device, client, pairs);
+        var result = await ApplyJournal.ApplyAsync(JournalPath, client, plan, _ => { }, default);
+        Assert.Equal(pairs == 1 ? new[] { 1, 2, 1 } : [32, 1, 32, 32, 2, 1], device.Writes.Select(batch => batch.Length));
+        var commands = device.Writes.SelectMany(batch => batch).ToArray();
+        Assert.All(commands.Take(pairs), command => Assert.StartsWith("ip route ", command));
+        Assert.All(commands.Skip(pairs).Take(2 * pairs), command => Assert.StartsWith("no ip route ", command));
+        Assert.Equal(Save, Assert.Single(device.Writes[^1]));
+        Assert.Equal(pairs, new RouteDraft(Address, result).Report.Routes.Count);
+        Assert.Equal(device.Saved, device.Running);
+    }
+
+    [Theory]
+    [InlineData("inactive-aggregate")]
+    [InlineData("lost-optimized-removal")]
+    public async Task Failed_optimization_restores_only_verified_changes_before_save(string fault)
+    {
+        var device = new Device(0, fault);
+        using var client = new RouterClient(Address, device);
+        var plan = await OptimizationPlan(device, client, 33);
+        var error = await Assert.ThrowsAsync<RouterException>(() =>
+            ApplyJournal.ApplyAsync(JournalPath, client, plan, _ => { }, default));
+        Assert.Equal(RouterError.RoutesRestored, error.Kind);
+        Assert.Equal(plan.Baseline, device.Saved);
+        Assert.True(plan.MatchesSnapshot(device.Running));
+        Assert.DoesNotContain(Save, device.Writes.SelectMany(batch => batch));
+        if (fault == "inactive-aggregate")
+            Assert.DoesNotContain(device.Writes.SelectMany(batch => batch), command => command.Contains("/25"));
+        else
+            Assert.Equal(31, device.Writes[3].Length);
+    }
+
     [Fact]
     public async Task Foreign_edit_during_batched_deletions_stops_recovery_without_replaying_commands()
     {
@@ -480,6 +533,7 @@ public sealed class BatchedTransferTests : IDisposable
                     return Json(routes.Where(line => fault is not ("inactive" or "partial-rollback") || Writes.Count != 4 || line != Rule(34, 0))
                         .Where(line => fault != "previous-path-lost" || Writes.Count != 4 || line != Rule(1, 0))
                         .Where(line => fault != "service-path" || Writes.Count != 1 || !line.Contains("203.0.113.0/32"))
+                        .Where(line => fault != "inactive-aggregate" || Writes.Count != 1 || !line.Contains("203.0.0.0/24"))
                         .Select(line => line.Split(' ')).Select(parts => new { destination = parts[2], @interface = parts[3], metric = 10 }).ToArray());
                 case "/rci/":
                     Assert.Equal(HttpMethod.Post, request.Method);
@@ -503,7 +557,7 @@ public sealed class BatchedTransferTests : IDisposable
                         Writes.Add(batch);
                         if (fault == "too-large") return new(HttpStatusCode.RequestEntityTooLarge);
                         bool skip = Writes.Count == 1 && fault == "lost-all" ||
-                            Writes.Count == 3 && fault is ("partial-add" or "lost-add") ||
+                            Writes.Count == 3 && fault is ("partial-add" or "lost-add" or "lost-optimized-removal") ||
                             Writes.Count == 4 && fault is ("partial-delete" or "lost-delete") ||
                             Writes.Count == 5 && fault == "partial-rollback";
                         for (int i = 0; i < batch.Length; i++)

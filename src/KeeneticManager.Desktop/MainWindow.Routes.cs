@@ -21,6 +21,7 @@ public partial class MainWindow
 {
     private RouterClient? session;
     private RouteDraft? draft;
+    private RouteChange[]? batchPlan;
     private RouteDraft? fileCommentPlan;
     private readonly Dictionary<int, (RouteAnalysisEntry Keep, RouteAnalysisEntry Duplicate)> duplicatePreviews = [];
     private RouteDraft? VisiblePlan => draft ?? fileCommentPlan;
@@ -313,7 +314,6 @@ public partial class MainWindow
         comparisonLanguage = null;
         planMessage = null;
         lastCommand = null;
-        RouteBatch.IsChecked = false;
         UpdatePlanView();
         ShowPage("plan");
     }
@@ -611,7 +611,21 @@ public partial class MainWindow
         RenderJournal(busy, count);
         PlanReconnect.IsVisible = !connected && planMessage == "PlanInterrupted";
         ApplyPlanButton.IsVisible = !JournalConfirm.IsVisible && !PlanReconnect.IsVisible;
-        RouteBatch.IsVisible = connected && draft?.CanBatchRoutes == true && duplicatePreviews.Count == 0;
+        if (connected && draft is { CanBatchRoutes: true } candidate && duplicatePreviews.Count == 0)
+        {
+            // Обновление представления сохраняет ручной выбор до изменения состава плана.
+            if (batchPlan == null || !candidate.Changes.SequenceEqual(batchPlan))
+            {
+                batchPlan = [.. candidate.Changes];
+                RouteBatch.IsChecked = true;
+            }
+        }
+        else
+        {
+            batchPlan = null;
+            RouteBatch.IsChecked = false;
+        }
+        RouteBatch.IsVisible = batchPlan != null;
         RouteBatch.IsEnabled = !busy;
         RouteBatch.Content = string.Format(culture, T("RouteBatch"), TunnelTransfer.DefaultBatchSize);
         ApplyPlanButton.Content = T(draft?.DiscardImport != null ? "WgConfirmCancel" :
@@ -649,8 +663,18 @@ public partial class MainWindow
         string Describe(SnapshotLocation? point) => point?.Line is int line
             ? string.Format(culture, T("SnapshotLine"), line, point.Command)
             : point?.Command ?? T("SnapshotAbsent");
+        var detail = difference.Detail switch
+        {
+            SnapshotDetail.Indentation => T("SnapshotIndentation"),
+            SnapshotDetail.Spacing => T("SnapshotSpacing"),
+            SnapshotDetail.LetterCase => T("SnapshotCase"),
+            SnapshotDetail.PortRole => T("SnapshotPortRole"),
+            SnapshotDetail.InterfaceReference => T("SnapshotInterfaceReference"),
+            _ => ""
+        };
+        var suffix = detail.Length == 0 ? "" : " " + detail;
         if (difference.Before == difference.After)
-            return string.Format(culture, T("SnapshotDifference"), Describe(difference.Before));
+            return string.Format(culture, T("SnapshotDifference"), Describe(difference.Before)) + suffix;
         var template = planMessage switch
         {
             "PlanSavedChanged" => "SnapshotSavedDifference",
@@ -658,7 +682,7 @@ public partial class MainWindow
             _ => "SnapshotInitialDifference"
         };
         return string.Format(culture, T(template),
-            Describe(difference.Before), Describe(difference.After));
+            Describe(difference.Before), Describe(difference.After)) + suffix;
     }
 
     private void ShowPreflightError(RouterException error)

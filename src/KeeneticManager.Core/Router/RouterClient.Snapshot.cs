@@ -75,12 +75,12 @@ public sealed partial class RouterClient
         private static readonly string[] KnownCommands =
         [
             "ip dhcp client", "ip dhcp pool", "ip name-server", "ip name-servers", "ip address", "ip global", "ip route",
-            "ip policy", "ip hotspot", "ip nat", "ipv6 name-server", "ipv6 address", "ipv6 route",
+            "ip policy", "ip hotspot", "ip nat", "ipv6 name-server", "ipv6 address", "ipv6 route", "ipv6 subnet",
             "dns-proxy", "object-group fqdn", "route object-group", "wireguard peer", "wireguard private-key",
             "wireguard asc", "wireguard", "allow-ips", "endpoint", "keepalive-interval", "security-level",
             "mobile apn", "mobile name-servers", "mobile no name-servers", "mobile", "ipcp", "openvpn", "ipsec",
             "ipv6", "ip", "interface", "include",
-            "exclude", "bind", "policy", "rename", "description", "hostname", "system", "user", "password",
+            "exclude", "bind", "policy", "role", "rename", "description", "hostname", "system", "user", "password",
             "access-list", "mws", "upnp", "service", "ssid", "down", "up", "exit", "!"
         ];
 
@@ -91,12 +91,15 @@ public sealed partial class RouterClient
             if (negative) text = text[3..];
             if (text.StartsWith("interface ", StringComparison.Ordinal))
             {
-                var name = text.AsSpan(10).TrimEnd("0123456789");
+                var name = text.AsSpan(10);
+                int slash = name.IndexOf('/');
+                if (slash >= 0) name = name[..slash];
+                name = name.TrimEnd("0123456789");
                 if (name is "UsbQmi" or "UsbLte" or "UsbModem" or "Mobile" or "Lte" or "Wireguard" or
                     "Bridge" or "GigabitEthernet" or "FastEthernet" or "PPPoE" or "OpenVPN" or "WifiMaster")
                     return "interface " + name.ToString();
             }
-            var label = KnownCommands.FirstOrDefault(command => text == command ||
+            var label = RolePrefix(text)?.TrimEnd() ?? KnownCommands.FirstOrDefault(command => text == command ||
                 text.StartsWith(command + " ", StringComparison.Ordinal)) ?? "…";
             return negative ? "no " + label : label;
         }
@@ -112,6 +115,24 @@ public sealed partial class RouterClient
             int? number = position < source.other.Count && source.other[position] == other[index]
                 ? source.lineNumbers[position] : null;
             return new(number, command);
+        }
+
+        // Поясняем расхождение, не ослабляя сравнение и не передавая исходные строки в интерфейс.
+        private static SnapshotDetail ExplainDifference(string before, string after)
+        {
+            if (before == after) return SnapshotDetail.None;
+            var left = before.TrimStart();
+            var right = after.TrimStart();
+            if (left == right) return SnapshotDetail.Indentation;
+            if (left.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+                .SequenceEqual(right.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))) return SnapshotDetail.Spacing;
+            if (RolePrefix(left) is { } first && RolePrefix(right) is { } second)
+            {
+                if (first != second) return SnapshotDetail.PortRole;
+            }
+            else if (!left.StartsWith("bind ", StringComparison.Ordinal) || !right.StartsWith("bind ", StringComparison.Ordinal))
+                return SnapshotDetail.None;
+            return left.Equals(right, StringComparison.OrdinalIgnoreCase) ? SnapshotDetail.LetterCase : SnapshotDetail.InterfaceReference;
         }
 
         internal SnapshotDifference DescribeDifference(ConfigurationState actual)
@@ -134,8 +155,10 @@ public sealed partial class RouterClient
             // При одиночной вставке или удалении не помечаем соседнюю неизменённую команду.
             int tail = 0;
             while (tail < end - start && before[^(tail + 1)] == after[^(tail + 1)]) tail++;
-            return new(start < before.Length - tail ? left.Location(start, this) : null,
-                start < after.Length - tail ? right.Location(start, actual) : null);
+            var oldLocation = start < before.Length - tail ? left.Location(start, this) : null;
+            var newLocation = start < after.Length - tail ? right.Location(start, actual) : null;
+            return new(oldLocation, newLocation, oldLocation != null && newLocation != null
+                ? ExplainDifference(left.other[start], right.other[start]) : SnapshotDetail.None);
         }
     }
 }

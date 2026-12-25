@@ -168,12 +168,14 @@ public class AdjacentRouteTests
             Assert.Empty(Find<ItemsControl>("PlanList").Items);
             Click("StageOptimization");
             var plan = Assert.IsType<PlanRow>(Assert.Single(Find<ItemsControl>("PlanList").Items));
+            Assert.True(Find<CheckBox>("RouteBatch").IsChecked);
             Assert.StartsWith(Add, plan.Commands);
             Assert.Contains("2 → 1", plan.Description);
             Assert.Empty(device.Commands);
             Click("ApplyPlanButton");
             while (window.ConfiguredRouteCount() != 1) await Task.Delay(10, timeout.Token);
             Assert.Equal(new[] { Add, $"no ip route {Left} VPN", $"no ip route {Right} VPN", Save }, device.Commands);
+            Assert.Equal(1, device.Batches);
             Click("RoutesPageButton");
             while (Find<ProgressBar>("OptimizationProgress").IsVisible) await Task.Delay(10, timeout.Token);
             window.UpdateLayout();
@@ -236,6 +238,8 @@ public class AdjacentRouteTests
             Assert.Equal($"{expected} · {saved + 1} → 1", title.Text);
             Assert.True(title.Bounds.Width <= Find<ScrollViewer>("OptimizationView").Viewport.Width);
             Find<Button>("StageOptimization").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal(saved > 1, Find<CheckBox>("RouteBatch").IsVisible);
+            Assert.Equal(saved > 1, Find<CheckBox>("RouteBatch").IsChecked);
             var plan = Find<ListBox>("PlanList");
             var row = Assert.Single(plan.Items.Cast<PlanRow>());
             Assert.Equal(title.Text, row.Description);
@@ -272,6 +276,7 @@ public class AdjacentRouteTests
         public string Running => running;
         public string Saved { get; private set; } = initial;
         public List<string> Commands { get; } = [];
+        public int Batches { get; private set; }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
@@ -295,17 +300,35 @@ public class AdjacentRouteTests
                 case "/rci/":
                     using (var json = await request.Content!.ReadFromJsonAsync<JsonDocument>(token))
                     {
-                        var command = json!.RootElement.GetProperty("parse").GetString()!;
-                        Commands.Add(command);
-                        if (command.StartsWith("ip route ")) running += "\n" + command;
-                        else if (command == Save) Saved = running;
-                        else running = running.Replace("\nip route " + command.Split(' ')[3] + Tail, "");
+                        var body = json!.RootElement;
+                        var reply = new { parse = new { status = new[] { new { status = "message" } } } };
+                        if (body.ValueKind == JsonValueKind.Array)
+                        {
+                            Assert.Equal(2, body.GetArrayLength());
+                            Assert.Equal(Add, Assert.Single(Commands));
+                            foreach (var item in body.EnumerateArray()) Apply(item);
+                            Batches++;
+                            response.Content = JsonContent.Create(new[] { reply, reply });
+                        }
+                        else
+                        {
+                            Apply(body);
+                            response.Content = JsonContent.Create(reply);
+                        }
                     }
-                    response.Content = JsonContent.Create(new { parse = new { status = new[] { new { status = "message" } } } });
                     break;
                 default: Assert.Fail("Unexpected endpoint."); break;
             }
             return response;
+        }
+
+        private void Apply(JsonElement item)
+        {
+            var command = item.GetProperty("parse").GetString()!;
+            Commands.Add(command);
+            if (command.StartsWith("ip route ")) running += "\n" + command;
+            else if (command == Save) Saved = running;
+            else running = running.Replace("\nip route " + command.Split(' ')[3] + Tail, "");
         }
     }
 }
