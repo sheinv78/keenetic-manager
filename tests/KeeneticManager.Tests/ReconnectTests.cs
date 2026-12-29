@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
@@ -89,6 +91,48 @@ public class ReconnectTests
         finally { window.Close(); File.Delete(path); }
     }
 
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Saved_gateway_login_uses_one_fresh_challenge_when_the_first_exchange_lacks_parameters(bool accepted)
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        var path = Path.Combine(folder.FullName, "router.txt");
+        var login = new RouterLogin("http://192.168.77.1", "operator", "example-only");
+        var store = new MemoryStore();
+        await store.SaveAsync(login, default);
+        var first = new TestRouter { Endpoint = login.Address, DualChallenge = "initial" };
+        var second = new TestRouter { Endpoint = login.Address, DualChallenge = "fresh", Reject = !accepted };
+        var clients = 0;
+        var window = new MainWindow(path, address => new RouterClient(address, ++clients == 1 ? first : second)
+        {
+            LocalGateways = () => [new(IPAddress.Parse("192.168.77.1"), "Test adapter")]
+        }, store);
+        try
+        {
+            window.Show();
+            await WaitAsync(() => clients > 0 && window.FindControl<Button>("ConnectButton")!.IsEnabled);
+            Assert.Equal(2, clients);
+            Assert.Equal(["GET /auth", "POST /auth"], first.Requests);
+            Assert.Equal(accepted
+                ? new[] { "GET /auth", "POST /auth", "GET /ci/startup-config.txt", "GET /rci/show/running-config" }
+                : ["GET /auth", "POST /auth"], second.Requests);
+            Assert.Equal(accepted, window.FindControl<Grid>("RoutesPage")!.IsVisible);
+            Assert.Equal(accepted, store.AutoRestore);
+            Assert.Equal(login, await store.LoadAsync(default));
+            Assert.Empty(window.FindControl<TextBox>("Password")!.Text!);
+            if (!accepted)
+            {
+                var status = window.FindControl<TextBlock>("RouterStatus")!.Text;
+                Assert.False(string.IsNullOrWhiteSpace(status));
+                Assert.DoesNotContain("NDW", status);
+                Assert.DoesNotContain(login.Password, status);
+                Assert.DoesNotContain(login.Password, window.FindControl<SelectableTextBlock>("ConnectionDetailsText")!.Text);
+            }
+        }
+        finally { window.Close(); folder.Delete(true); }
+    }
+
     [Fact]
     public async Task Windows_vault_keeps_the_profile_when_auto_login_is_paused()
     {
@@ -126,9 +170,15 @@ public class ReconnectTests
             Assert.Equal(["GET /auth", "POST /auth", "GET /ci/startup-config.txt"], router.Requests);
             var status = window.FindControl<TextBlock>("RouterStatus")!.Text;
             Assert.Contains("startup-config", status);
-            Assert.Contains("401", status);
+            Assert.DoesNotContain("401", status);
             Assert.DoesNotContain(login.Password, status);
-            Assert.DoesNotContain("POST /auth", status);
+            var details = window.FindControl<Expander>("ConnectionDetails")!;
+            Assert.True(details.IsVisible);
+            Assert.False(details.IsExpanded);
+            var diagnostic = window.FindControl<SelectableTextBlock>("ConnectionDetailsText")!.Text;
+            Assert.Contains("GET /ci/startup-config.txt · HTTP 401", diagnostic);
+            Assert.DoesNotContain("POST /auth", diagnostic);
+            Assert.DoesNotContain(login.Password, diagnostic);
             Assert.Empty(window.FindControl<TextBox>("Password")!.Text!);
         }
         finally { window.Close(); File.Delete(path); }
@@ -440,12 +490,28 @@ public class ReconnectTests
             window.FindControl<CheckBox>("RemoteMode")!.IsChecked = true;
             window.FindControl<TextBox>("Address")!.Text = remote.Endpoint;
             window.FindControl<TextBox>("UserName")!.Text = "operator";
-            window.FindControl<TextBox>("Password")!.Text = "wrong";
+            const string remotePassword = "rejected-remote-password";
+            window.FindControl<TextBox>("Password")!.Text = remotePassword;
             Click(window, "ConnectButton");
             await WaitAsync(() => window.FindControl<Button>("ConnectButton")!.IsEnabled);
             Assert.Equal(dnsError ? new[] { "GET /auth" } : ["GET /auth", "POST /auth"], remote.Requests);
             var message = window.FindControl<TextBlock>("RouterStatus")!.Text;
-            Assert.Contains(dnsError ? "DNS" : "POST /auth, HTTP 401", message);
+            Assert.False(string.IsNullOrWhiteSpace(message));
+            Assert.DoesNotContain("POST /auth", message);
+            Assert.DoesNotContain("401", message);
+            Assert.DoesNotContain(remotePassword, message);
+            Assert.DoesNotContain(login.Password, message);
+            var details = window.FindControl<Expander>("ConnectionDetails")!;
+            Assert.Equal(!dnsError, details.IsVisible);
+            Assert.False(details.IsExpanded);
+            if (dnsError) Assert.Contains("DNS", message);
+            else
+            {
+                var diagnostic = window.FindControl<SelectableTextBlock>("ConnectionDetailsText")!.Text;
+                Assert.Contains("POST /auth · HTTP 401", diagnostic);
+                Assert.DoesNotContain(remotePassword, diagnostic);
+                Assert.DoesNotContain(login.Password, diagnostic);
+            }
             Assert.DoesNotContain("remote.example.org", message);
             Assert.False(File.Exists(path + ".remote"));
             Assert.Equal(login, await store.LoadAsync(default));
@@ -477,6 +543,7 @@ public class ReconnectTests
     {
         public List<string> Requests { get; } = [];
         public string Endpoint { get; init; } = "http://192.0.2.9:8081";
+        public string? DualChallenge { get; init; }
         public bool Reject { get; init; }
         public bool RejectStartup { get; init; }
         public bool DnsError { get; init; }
@@ -505,11 +572,30 @@ public class ReconnectTests
             {
                 using var form = await request.Content!.ReadFromJsonAsync<JsonDocument>(token);
                 Assert.Equal("operator", form!.RootElement.GetProperty("login").GetString());
+                if (DualChallenge == "initial")
+                {
+                    Assert.True(form.RootElement.TryGetProperty("nonce", out _));
+                    Assert.Equal(2, form.RootElement.EnumerateObject().Count());
+                    var missing = new HttpResponseMessage(HttpStatusCode.Unauthorized);
+                    missing.Headers.TryAddWithoutValidation("WWW-Authenticate", "x-ndw4-interactive endpoint=\"/auth\"");
+                    return missing;
+                }
+                if (DualChallenge == "fresh")
+                {
+                    var digest = Convert.ToHexStringLower(MD5.HashData("operator:Keenetic:example-only"u8));
+                    var expected = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(DualChallenge + digest)));
+                    Assert.Equal(expected, form.RootElement.GetProperty("password").GetString());
+                }
                 return new(Reject ? HttpStatusCode.Unauthorized : HttpStatusCode.OK);
             }
             var response = new HttpResponseMessage(HttpStatusCode.Unauthorized);
             response.Headers.Add("X-NDM-Realm", "Keenetic");
-            response.Headers.Add("X-NDM-Challenge", "xyz");
+            response.Headers.Add("X-NDM-Challenge", DualChallenge ?? "xyz");
+            if (DualChallenge != null)
+            {
+                response.Headers.TryAddWithoutValidation("WWW-Authenticate", $"x-ndw2-interactive realm=\"Keenetic\" challenge=\"{DualChallenge}\"");
+                response.Headers.TryAddWithoutValidation("WWW-Authenticate", "x-ndw4-interactive endpoint=\"/auth\" data=\"e30=\"");
+            }
             return response;
         }
     }

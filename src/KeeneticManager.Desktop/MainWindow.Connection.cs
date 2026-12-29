@@ -1,3 +1,4 @@
+using Avalonia.Threading;
 using KeeneticManager.Core.Router;
 
 namespace KeeneticManager.Desktop;
@@ -8,12 +9,43 @@ public partial class MainWindow
     private string? sessionUsername;
     private Ndw4Failure? ndw4Failure;
     private (string Message, string Request, int Status)? connectionResponse;
-    private RouterClient.Ndw2Option? alternativeLogin;
-
-    private bool CanSelectNdw2 => !connected && !editingProfile && IsRemote &&
-        alternativeLogin != null && TryInputAddress(out var address) && alternativeLogin.Matches(address, UserName.Text);
 
     private RouteDraft? PlanAwaitingLogin => !connected && draft is { PlanCount: > 0 } ? draft : null;
+
+    private RouterClient StartSession(Uri address, bool remote, RouterClient.Ndw2Option? option = null)
+    {
+        var client = createClient(address);
+        client.RemoteManagement = remote;
+        client.SelectedNdw2 = option;
+        session = client;
+        client.SessionExpired += () => Dispatcher.UIThread.Post(() =>
+        {
+            if (applyCancellation == null && connectionCancellation == null) EndExpiredSession(client);
+        });
+        return client;
+    }
+
+    private async Task<(RouterClient Client, string Configuration)> OpenSessionAsync(
+        Uri address, bool remote, string username, string password, CancellationTokenSource cancellation)
+    {
+        var token = cancellation.Token;
+        var progress = ReadProgressFor(cancellation);
+        var client = StartSession(address, remote);
+        try
+        {
+            return (client, await client.ReadStartupConfigurationAsync(username, password, token, progress));
+        }
+        catch (RouterException) when (client.OfferedNdw2 is { } option)
+        {
+            // Роутер повторил предложение без параметров первого шага. Начинаем
+            // с чистыми cookie на том же адресе. Второй вход не повторяется.
+            client.Dispose();
+            session = null;
+            token.ThrowIfCancellationRequested();
+            var compatible = StartSession(address, remote, option);
+            return (compatible, await compatible.ReadStartupConfigurationAsync(username, password, token, progress));
+        }
+    }
 
     private void EndExpiredSession(RouterClient client)
     {
@@ -89,17 +121,13 @@ public partial class MainWindow
             T("Connected") + "\n" + (activeRouter == null ? "" : activeRouter.Name + "\n") + endpoint.Authority;
         RouterStatus.IsVisible = !busy && connectionMessage != null;
         RouterStatus.Text = connectionMessage == null ? "" : T(connectionMessage);
-        if (connectionResponse is { } response && response.Message == connectionMessage)
-            RouterStatus.Text += $"\n{response.Request} · HTTP {response.Status}";
-        AlternativeLogin.IsVisible = !busy && CanSelectNdw2 &&
-            connectionMessage is "AuthNdw4Begin" or "CredentialsRequired";
-        AlternativeLoginHint.Text = T("AlternativeLoginHint");
-        ConnectWithNdw2.Content = T("ConnectWithNdw2");
+        var details = connectionResponse is { } response && response.Message == connectionMessage
+            ? $"{response.Request} · HTTP {response.Status}" : null;
         if (ndw4Failure is { } failure && connectionMessage is
             "AuthNdw4Begin" or "AuthNdw4Invalid" or "AuthNdw4Rejected" or "AuthNdw4Signature" or "AuthNdw4Confirm")
         {
             var step = failure.Phase == 0 ? "GET /auth" : string.Format(culture, T("AuthNdw4Step"), failure.Phase);
-            RouterStatus.Text += $"\n{step} · {failure.Field} · HTTP {failure.StatusCode}";
+            details = $"NDW4 · {step} · {failure.Field} · HTTP {failure.StatusCode}";
             var detail = failure.Issue switch
             {
                 Ndw4Issue.NoCookie => "AuthNdw4NoCookie",
@@ -109,8 +137,12 @@ public partial class MainWindow
                 Ndw4Issue.Duplicate => "AuthNdw4Duplicate",
                 _ => null
             };
-            if (detail != null) RouterStatus.Text += "\n" + T(detail);
+            if (detail != null) details += "\n" + T(detail);
         }
+        ConnectionDetails.Header = T("ConnectionDetails");
+        ConnectionDetails.IsVisible = RouterStatus.IsVisible && details != null;
+        if (!ConnectionDetails.IsVisible) ConnectionDetails.IsExpanded = false;
+        ConnectionDetailsText.Text = details;
     }
 
     private string ResponseFailure(RouterException error)
@@ -133,6 +165,8 @@ public partial class MainWindow
             {
                 >= 500 and < 600 => "ConnectionServerError",
                 >= 300 and < 400 => "ConnectionRedirect",
+                _ when error.Kind == RouterError.AuthenticationFailed =>
+                    error.LoginStep == LoginStep.Startup ? "AuthStartup" : "AuthError",
                 _ when error.Kind == RouterError.AccessDenied => "PermissionError",
                 404 or 405 when error.LoginStep == LoginStep.Startup => "StartupUnavailable",
                 _ when error.LoginStep == LoginStep.Challenge => "AuthChallenge",

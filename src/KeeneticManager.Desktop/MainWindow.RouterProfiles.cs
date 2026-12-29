@@ -236,7 +236,6 @@ public partial class MainWindow
 
     private void SelectRouter(RouterProfile? profile)
     {
-        alternativeLogin = null;
         deletingProfile = null;
         SelectedRouter = profile;
         Password.Text = "";

@@ -111,10 +111,6 @@ public partial class MainWindow : Window
         var syntax = ConfigColorizer.Install(ConfigurationText, ActualThemeVariant == ThemeVariant.Dark);
         ActualThemeVariantChanged += (_, _) => syntax.Theme(ConfigurationText, ActualThemeVariant == ThemeVariant.Dark);
         ConnectButton.Click += async (_, _) => await ConnectAsync();
-        ConnectWithNdw2.Click += async (_, _) =>
-        {
-            if (AlternativeLogin.IsVisible && CanSelectNdw2) await ConnectAsync(useNdw2: true);
-        };
         RefreshRouter.Click += async (_, _) => await RefreshRouterAsync();
         SnapshotRefresh.Click += async (_, _) => await RefreshRouterAsync();
         SnapshotToggle.Click += (_, _) =>
@@ -591,13 +587,11 @@ public partial class MainWindow : Window
         Password.Watermark = saved ? T("UseSavedPassword") : null;
     }
 
-    private async Task ConnectAsync(bool restore = false, bool useNdw2 = false)
+    private async Task ConnectAsync(bool restore = false)
     {
         if (Observing || connectionCancellation != null || applyCancellation != null || openingFile || (session != null || fileCommentPlan != null) && VisiblePlan?.PlanCount > 0)
             return;
         var pending = PlanAwaitingLogin;
-        if (useNdw2 && !CanSelectNdw2) return;
-        var selectedLogin = useNdw2 ? alternativeLogin : null;
         ndw4Failure = null;
         connectionResponse = null;
         Uri? address = null;
@@ -630,7 +624,7 @@ public partial class MainWindow : Window
             Translate();
             return;
         }
-        bool useSaved = !useNdw2 && (restore || string.IsNullOrEmpty(password) && store?.Exists == true);
+        bool useSaved = restore || string.IsNullOrEmpty(password) && store?.Exists == true;
         if (!restore && (string.IsNullOrWhiteSpace(username) || !useSaved && string.IsNullOrEmpty(password)))
         {
             connectionMessage = "CredentialsRequired";
@@ -638,7 +632,6 @@ public partial class MainWindow : Window
             return;
         }
         using var cancellation = new CancellationTokenSource();
-        alternativeLogin = null;
         connectionCancellation = cancellation;
         SetPasswordVisibility(false);
         PasswordInput.IsEnabled = false;
@@ -689,15 +682,7 @@ public partial class MainWindow : Window
             connected = false;
             deletingProfile = null;
             RenderRouterProfiles();
-            var client = createClient(address!);
-            client.RemoteManagement = remote;
-            client.SelectedNdw2 = selectedLogin;
-            session = client;
-            client.SessionExpired += () => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-            {
-                if (applyCancellation == null && connectionCancellation == null) EndExpiredSession(client);
-            });
-            var configuration = await client.ReadStartupConfigurationAsync(username!, password!, cancellation.Token, ReadProgressFor(cancellation));
+            var (client, configuration) = await OpenSessionAsync(address!, remote, username!, password!, cancellation);
             await RestoreObservationAsync(client, configuration, cancellation.Token);
             ObservationHost.ItemsSource = null;
             ObservationIp.Text = "";
@@ -787,17 +772,15 @@ public partial class MainWindow : Window
                 }
             }
             ndw4Failure = exception.Ndw4Failure;
-            if (remote && exception.Ndw4Failure != null) alternativeLogin = session?.OfferedNdw2;
             connectionMessage = exception.Kind switch
             {
-                RouterError.AuthenticationFailed when exception.LoginStep == LoginStep.Submit => "AuthError",
-                RouterError.AuthenticationFailed when exception.LoginStep == LoginStep.Ndw2Selected => "AuthNdw2Selected",
+                RouterError.AuthenticationFailed when exception.LoginStep is LoginStep.Submit or LoginStep.Ndw2Selected
+                    or LoginStep.Startup => ResponseFailure(exception),
                 RouterError.InvalidResponse or RouterError.AuthenticationFailed when exception.Ndw4Failure?.Phase == 1 => "AuthNdw4Begin",
                 RouterError.AuthenticationFailed when exception.LoginStep == LoginStep.Ndw4Signature => "AuthNdw4Signature",
                 RouterError.AuthenticationFailed when exception.Ndw4Failure?.Phase == 3 => "AuthNdw4Confirm",
                 RouterError.AuthenticationFailed when exception.LoginStep == LoginStep.Ndw4 => "AuthNdw4Rejected",
                 RouterError.InvalidResponse when exception.LoginStep == LoginStep.Ndw4 => "AuthNdw4Invalid",
-                RouterError.AuthenticationFailed when exception.LoginStep == LoginStep.Startup => "AuthStartup",
                 RouterError.AuthenticationFailed => "SessionExpired",
                 RouterError.CertificateError => remote ? "RemoteCertificate" : "CertificateError",
                 RouterError.Timeout => "TimeoutError",

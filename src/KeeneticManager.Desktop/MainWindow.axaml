@@ -182,10 +182,9 @@
             </StackPanel>
             <Button Name="CancelButton" IsVisible="False"/>
             <TextBlock Name="RouterStatus" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}" AutomationProperties.LiveSetting="Polite"/>
-            <StackPanel Name="AlternativeLogin" Spacing="8" IsVisible="False">
-              <TextBlock Name="AlternativeLoginHint" TextWrapping="Wrap"/>
-              <Button Name="ConnectWithNdw2" Padding="12,8"/>
-            </StackPanel>
+            <Expander Name="ConnectionDetails" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsVisible="False">
+              <SelectableTextBlock Name="ConnectionDetailsText" TextWrapping="Wrap" FontSize="13"/>
+            </Expander>
             <StackPanel Name="RouterEditor" Spacing="8" IsVisible="False">
               <CheckBox Name="RememberRouter"/>
               <CheckBox Name="PrimaryRouter"/>

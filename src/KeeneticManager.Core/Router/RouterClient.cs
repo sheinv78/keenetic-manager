@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using KeeneticManager.Core.Discovery;
 
 namespace KeeneticManager.Core.Router;
 
@@ -19,17 +20,17 @@ public sealed partial class RouterClient : IDisposable
     internal Uri Address => baseAddress;
     internal bool RemoteManagement { get; set; }
 
-    // Предложение действует только для отдельного входа с явным выбором пользователя.
-    // В нём нет пароля, cookie или предыдущего challenge.
+    // В новый сеанс переносим только контекст предложения, без пароля, cookie и challenge.
     internal sealed class Ndw2Option(Uri origin, string username, string realm)
     {
-        internal bool Matches(Uri? address, string? login) => address == origin && username == login;
         internal bool Matches(Uri address, string login, string offeredRealm) =>
-            Matches(address, login) && realm == offeredRealm;
+            address == origin && username == login && realm == offeredRealm;
     }
 
     internal Ndw2Option? OfferedNdw2 { get; private set; }
     internal Ndw2Option? SelectedNdw2 { private get; set; }
+    internal Func<IReadOnlyList<GatewayAddress>> LocalGateways { get; init; } =
+        static () => new SystemRouterDiscoveryEnvironment().GetGateways();
 
     private static HttpClientHandler Transport(CookieContainer cookies) => new()
     {
@@ -187,7 +188,7 @@ public sealed partial class RouterClient : IDisposable
         // Сеанс входа короткий. После GET не ждём очереди событий окна перед отправкой POST.
         using var challenge = await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
             .ConfigureAwait(false);
-        if (challenge.StatusCode == HttpStatusCode.OK)
+        if (challenge.StatusCode == HttpStatusCode.OK && SelectedNdw2 == null)
             return;
         if (challenge.StatusCode != HttpStatusCode.Unauthorized)
         {
@@ -209,7 +210,7 @@ public sealed partial class RouterClient : IDisposable
             catch (RouterException ex) when (password != null && ex.Ndw4Failure is
                 { Phase: 1, StatusCode: 401, Issue: Ndw4Issue.OfferWithoutData } && CanSelectNdw2())
             {
-                // Ничего не повторяем. Только сообщаем окну, что доступен второй способ входа.
+                // Отправлены только имя и nonce. Никаких повторов после проверки пароля.
                 OfferedNdw2 = new Ndw2Option(baseAddress, username, realm);
                 throw;
             }
@@ -235,15 +236,30 @@ public sealed partial class RouterClient : IDisposable
         bool CanSelectNdw2()
         {
             const string scheme = "x-ndw2-interactive";
-            return baseAddress.Scheme == Uri.UriSchemeHttps && realm != null && legacy?.Realm == realm &&
+            return realm != null && legacy?.Realm == realm &&
                 challenge.Headers.NonValidated.TryGetValues("WWW-Authenticate", out var offers) &&
                 offers.SelectMany(h => h.Split(',', StringSplitOptions.TrimEntries)).Count(p =>
                     p.StartsWith(scheme, StringComparison.OrdinalIgnoreCase) &&
-                    (p.Length == scheme.Length || char.IsWhiteSpace(p[scheme.Length]))) == 1;
+                    (p.Length == scheme.Length || char.IsWhiteSpace(p[scheme.Length]))) == 1 &&
+                (baseAddress.Scheme == Uri.UriSchemeHttps || IsLocalHttpGateway());
         }
 
         static RouterException MissingChallenge() => new(RouterError.UnsupportedProtocol,
             "The router did not provide the expected authentication challenge.") { LoginStep = LoginStep.Challenge };
+    }
+
+    // Проверяем при получении предложения и заново перед ответом на свежий запрос роутера.
+    // Один лишь флажок локального режима или частный адрес не подтверждает, что это наш шлюз.
+    private bool IsLocalHttpGateway()
+    {
+        if (RemoteManagement || baseAddress.Scheme != Uri.UriSchemeHttp ||
+            baseAddress.HostNameType != UriHostNameType.IPv4 || !IPAddress.TryParse(baseAddress.Host, out var address))
+            return false;
+        var octets = address.GetAddressBytes();
+        if (octets is not ([10, ..] or [172, >= 16 and <= 31, ..] or [192, 168, ..])) return false;
+        try { return LocalGateways().Any(gateway => gateway.Address.Equals(address)); }
+        catch (Exception ex) when (ex is System.Net.NetworkInformation.NetworkInformationException
+            or PlatformNotSupportedException or UnauthorizedAccessException) { return false; }
     }
 
     private static (string Realm, string Token)? Ndw2Challenge(HttpResponseMessage response)

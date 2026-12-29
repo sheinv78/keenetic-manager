@@ -107,9 +107,11 @@ Local connections are the default. For a remote router, open **Router**, select 
 
 For KeenDNS, leave remote access set to **HTTPS only**. The manager does not use Telnet or SSH. Use the router's own account.
 
-The manager automatically selects [NDW4](https://github.com/Eralde/rci-tools/blob/main/docs/AUTH.md) when the router offers it. Older firmware continues to use NDW2. This applies to both local connections and KeenDNS.
+Select **Connect**. The manager chooses how to sign in. If the router offers two methods but omits the parameters for the first, the manager checks the second method in a fresh session. You only enter your password once. This also works for automatic sign-in.
 
-On remote HTTPS connections, some routers offer both methods but return an NDW4 challenge without a `data` parameter or an `X-NDM-Data` header after receiving the username. In this case, the manager offers **Sign in with NDW2** below the error. To use it, enter the password again and select that button. The manager checks that the same router still offers both methods. This choice applies only to the current session. There is no automatic retry.
+The manager can continue signing in this way over HTTPS or at the private IPv4 address of your local gateway. HTTP is unencrypted. Use it only on a trusted network.
+
+If the router rejects sign-in, the manager stops without retrying your credentials. Expand **Details** to see technical information about the error.
 
 - If **DNS could not resolve the router address**, compare the profile's host name with the browser address bar. The manager uses the system DNS resolver. Your browser may have its own DNS settings.
 - A `GET /auth` challenge error means that the manager did not receive the sign-in parameters. Check the web interface address and port.

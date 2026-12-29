@@ -388,10 +388,15 @@ public sealed class RouterFirmwareTests
             while (!connect.IsEnabled || !pending.IsVisible) await Task.Delay(10, limit.Token);
             var error = Find<TextBlock>("RouterStatus");
             Assert.True(error.IsEffectivelyVisible);
-            Assert.Contains(request, error.Text);
-            Assert.Contains($"HTTP {status}", error.Text);
+            Assert.DoesNotContain(request, error.Text);
+            var details = Find<Expander>("ConnectionDetails");
+            Assert.True(details.IsVisible);
+            Assert.False(details.IsExpanded);
+            var diagnostic = Find<SelectableTextBlock>("ConnectionDetailsText").Text;
+            Assert.Equal($"{request} · HTTP {status}", diagnostic);
             if (status == 200) Assert.Contains("HTML", error.Text);
-            Assert.DoesNotContain("private-response", error.Text + pending.Text);
+            Assert.DoesNotContain("private-response", error.Text + pending.Text + diagnostic);
+            details.IsExpanded = true;
             Assert.Contains("KeeneticOS", pending.Text);
             Assert.Equal(ApplyJournal.PendingKind.FirmwareUpdate, ApplyJournal.ReadPendingKind(path));
             Assert.Equal(1, connections);
@@ -401,6 +406,8 @@ public sealed class RouterFirmwareTests
             Find<TextBox>("Password").Text = "example-only";
             connect.Press();
             while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, limit.Token);
+            Assert.False(details.IsVisible);
+            Assert.False(details.IsExpanded);
             Assert.Equal(2, connections);
             Assert.Single(restarted.Calls, call => call == "GET /rci/show/version");
             Assert.Single(restarted.Calls, call => call == "GET /rci/show/running-config");

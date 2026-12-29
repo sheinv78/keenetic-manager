@@ -8,6 +8,7 @@ using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using KeeneticManager.Core.Discovery;
 using KeeneticManager.Core.Router;
 using KeeneticManager.Desktop;
 using Xunit;
@@ -17,6 +18,7 @@ namespace KeeneticManager.Tests;
 public sealed class Ndw4Tests
 {
     private static readonly Uri Origin = new("https://remote.example.org:8443");
+    private static readonly Uri LocalGateway = new("http://192.168.77.1");
     private const string Password = "Тестовый пароль!";
     private const string Startup = "ip route default ISP\n";
 
@@ -187,6 +189,9 @@ public sealed class Ndw4Tests
     [InlineData("www-invalid-primary", 1)]
     [InlineData("www-duplicate-primary", 1)]
     [InlineData("www-error", 1)]
+    [InlineData("www-no-data-error", 1)]
+    [InlineData("www-no-data-bare", 1)]
+    [InlineData("www-no-data-comma", 1)]
     [InlineData("bad-base64", 1)]
     [InlineData("bad-json", 1)]
     [InlineData("duplicate-field", 1)]
@@ -221,6 +226,7 @@ public sealed class Ndw4Tests
         Assert.Equal(1, device.Challenges);
         Assert.Equal(sent, device.Posts);
         Assert.Equal(0, device.Reads);
+        Assert.Null(client.OfferedNdw2);
         Assert.DoesNotContain("private-response", error.ToString());
         Assert.DoesNotContain(Password, error.ToString());
         if (error.Kind == RouterError.InvalidResponse)
@@ -259,73 +265,122 @@ public sealed class Ndw4Tests
     }
 
     [AvaloniaTheory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public Task Https_card_completes_login_with_one_click_if_the_first_exchange_lacks_parameters(bool isRemote, bool accepted) =>
+        CheckAutomaticLoginAsync(Origin, isRemote, accepted);
+
+    [AvaloniaTheory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task Remote_card_can_use_a_fresh_advertised_NDW2_session_only_after_explicit_selection(bool accepted)
+    public Task Local_http_gateway_card_completes_login_without_a_second_password_entry(bool accepted) =>
+        CheckAutomaticLoginAsync(LocalGateway, isRemote: false, accepted);
+
+    private static async Task CheckAutomaticLoginAsync(Uri endpoint, bool isRemote, bool accepted)
     {
         var folder = Directory.CreateTempSubdirectory();
         var path = Path.Combine(folder.FullName, "router.txt");
         File.WriteAllText(path + ".language", "ru");
-        var remote = new RouterProfile(Guid.NewGuid(), "Office", Origin.GetLeftPart(UriPartial.Authority),
-            "Office.User", true, false, true);
-        new RouterProfilesFile(path + ".routers.json").Write([remote]);
-        var first = new Device("www-no-data", remote.Username);
-        var second = new Device(accepted ? "ndw2-selected" : "ndw2-denied", remote.Username);
+        var profile = new RouterProfile(Guid.NewGuid(), "Office", endpoint.GetLeftPart(UriPartial.Authority),
+            "Office.User", isRemote, false, true);
+        new RouterProfilesFile(path + ".routers.json").Write([profile]);
+        var first = new Device("www-no-data", profile.Username, endpoint);
+        var second = new Device(accepted ? "ndw2-selected" : "ndw2-denied", profile.Username, endpoint);
         var clients = 0;
-        var window = new MainWindow(path, uri => new RouterClient(uri, ++clients == 1 ? first : second));
+        var window = new MainWindow(path, uri => new RouterClient(uri, ++clients == 1 ? first : second)
+        {
+            LocalGateways = () => [new(IPAddress.Parse(LocalGateway.Host), "Test adapter")]
+        });
         T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        async Task PressAsync(string name)
-        {
-            Find<Button>(name).Press();
-            while (!Find<Button>("ConnectButton").IsEnabled) await Task.Delay(10, limit.Token);
-        }
         window.Show();
         try
         {
-            var alternative = Find<StackPanel>("AlternativeLogin");
-            Assert.False(alternative.IsVisible);
+            Assert.Equal(isRemote, Find<CheckBox>("RemoteMode").IsChecked);
             Find<TextBox>("Password").Text = Password;
-            await PressAsync("ConnectButton");
-            var status = Find<TextBlock>("RouterStatus").Text;
-            Assert.Contains("Шаг 1 из 3 · WWW-Authenticate · data · HTTP 401", status);
-            Assert.Contains("В ответе нет данных для следующего шага", status);
-            Assert.True(alternative.IsVisible);
-            Assert.Empty(Find<TextBox>("Password").Text!);
+            Find<Button>("ConnectButton").Press();
+            while (!Find<Button>("ConnectButton").IsEnabled) await Task.Delay(10, limit.Token);
+            Assert.Equal(1, first.Challenges);
             Assert.Equal(1, first.Posts);
             Assert.Equal(0, first.Reads);
-            Assert.Equal(1, clients);
-            if (accepted) await DocumentationTests.CaptureAfterLayoutAsync(window, "ndw4-missing-parameters");
-            await PressAsync("ConnectWithNdw2");
-            Assert.Equal(1, clients);
-            Find<TextBox>("Password").Text = Password;
-            await PressAsync("ConnectWithNdw2");
             Assert.Equal(2, clients);
             Assert.Equal(1, second.Challenges);
             Assert.Equal(1, second.Posts);
             Assert.Equal(accepted ? 1 : 0, second.Reads);
             Assert.Equal(accepted, Find<Grid>("RoutesPage").IsVisible);
-            Assert.False(alternative.IsVisible);
             Assert.Empty(Find<TextBox>("Password").Text!);
-            if (accepted) await DocumentationTests.CaptureAfterLayoutAsync(window, "ndw2-opened-routes");
-            if (!accepted) Assert.Contains("отклонил вход через NDW2", Find<TextBlock>("RouterStatus").Text);
+            var status = Find<TextBlock>("RouterStatus");
+            var details = Find<Expander>("ConnectionDetails");
+            Assert.Equal(!accepted, status.IsVisible);
+            Assert.Equal(!accepted, details.IsVisible);
+            Assert.False(details.IsExpanded);
+            Assert.DoesNotContain("NDW", status.Text);
+            Assert.DoesNotContain("HTTP", status.Text);
+            Assert.DoesNotContain(Password, status.Text);
+            if (!accepted)
+            {
+                Assert.Contains("не подтвердил вход", status.Text);
+                Assert.Equal("POST /auth · HTTP 401", Find<SelectableTextBlock>("ConnectionDetailsText").Text);
+            }
+            if (!isRemote && endpoint == LocalGateway)
+                await DocumentationTests.CaptureAfterLayoutAsync(window, accepted ? "gateway-connected" : "gateway-rejected");
         }
         finally { window.Close(); folder.Delete(true); }
     }
 
     [Theory]
-    [InlineData("http://router.example.org", "www-no-data")]
-    [InlineData("https://router.example.org", "www-no-data-modern-only")]
-    [InlineData("https://router.example.org", "www-no-data-no-challenge")]
-    public async Task NDW2_choice_requires_https_an_advertised_scheme_and_a_challenge(string origin, string mode)
+    [InlineData("http://router.example.org", "www-no-data", "192.168.77.1", false)]
+    [InlineData("https://router.example.org", "www-no-data-modern-only", null, false)]
+    [InlineData("https://router.example.org", "www-no-data-no-challenge", null, false)]
+    [InlineData("http://8.8.8.8", "www-no-data", "8.8.8.8", false)]
+    [InlineData("http://192.168.77.1", "www-no-data", "192.168.77.2", false)]
+    [InlineData("http://192.168.77.1", "www-no-data", null, false)]
+    [InlineData("http://192.168.77.1", "www-no-data", "192.168.77.1", true)]
+    [InlineData("http://192.168.77.1", "www-no-data-modern-only", "192.168.77.1", false)]
+    [InlineData("http://192.168.77.1", "www-no-data-no-challenge", "192.168.77.1", false)]
+    public async Task NDW2_continuation_requires_https_or_a_private_local_gateway_and_an_advertised_challenge(
+        string origin, string mode, string? gateway, bool remote)
     {
         var uri = new Uri(origin);
         var device = new Device(mode, address: uri);
-        using var client = new RouterClient(uri, device);
+        using var client = new RouterClient(uri, device)
+        {
+            RemoteManagement = remote,
+            LocalGateways = () => gateway == null ? [] : [new(IPAddress.Parse(gateway), "Test adapter")]
+        };
         var error = await Assert.ThrowsAsync<RouterException>(() => client.ReadStartupConfigurationAsync("admin", Password));
         Assert.Equal(Ndw4Issue.OfferWithoutData, error.Ndw4Failure?.Issue);
+        Assert.Equal(1, device.Challenges);
         Assert.Equal(1, device.Posts);
+        Assert.Equal(0, device.Reads);
         Assert.Null(client.OfferedNdw2);
+    }
+
+    [Fact]
+    public async Task Local_continuation_checks_the_gateway_again_before_sending_credentials()
+    {
+        var gateway = IPAddress.Parse(LocalGateway.Host);
+        IReadOnlyList<GatewayAddress> Gateways() => [new(gateway, "Test adapter")];
+        var first = new Device("www-no-data", address: LocalGateway);
+        using var client = new RouterClient(LocalGateway, first) { LocalGateways = Gateways };
+        await Assert.ThrowsAsync<RouterException>(() => client.ReadStartupConfigurationAsync("admin", Password));
+        Assert.NotNull(client.OfferedNdw2);
+        Assert.Equal(1, first.Posts);
+        Assert.Equal(0, first.Reads);
+
+        gateway = IPAddress.Parse("192.168.77.2");
+        var second = new Device("ndw2-selected", address: LocalGateway);
+        using var selected = new RouterClient(LocalGateway, second)
+        {
+            LocalGateways = Gateways,
+            SelectedNdw2 = client.OfferedNdw2
+        };
+        var error = await Assert.ThrowsAsync<RouterException>(() => selected.ReadStartupConfigurationAsync("admin", Password));
+        Assert.Equal(RouterError.UnsupportedProtocol, error.Kind);
+        Assert.Equal(0, second.Posts);
+        Assert.Equal(0, second.Reads);
     }
 
     [Theory]
@@ -333,7 +388,8 @@ public sealed class Ndw4Tests
     [InlineData("address")]
     [InlineData("realm")]
     [InlineData("scheme")]
-    public async Task Explicit_choice_does_not_send_credentials_when_the_new_challenge_or_account_changes(string change)
+    [InlineData("unexpected-success")]
+    public async Task Continuation_does_not_send_credentials_when_the_new_challenge_or_account_changes(string change)
     {
         using var first = new RouterClient(Origin, new Device("www-no-data"));
         await Assert.ThrowsAsync<RouterException>(() => first.ReadStartupConfigurationAsync("admin", Password));
@@ -343,6 +399,7 @@ public sealed class Ndw4Tests
         {
             "realm" => "different-realm",
             "scheme" => "ndw4-only",
+            "unexpected-success" => "unexpected-get-success",
             _ => "two-headers"
         }, address: address);
         using var second = new RouterClient(address, device) { SelectedNdw2 = first.OfferedNdw2 };
@@ -360,7 +417,7 @@ public sealed class Ndw4Tests
     [InlineData("en", "redirect", "Step 1 of 3 · POST /auth · HTTP 307", 1)]
     [InlineData("ru", "bad-endpoint", "GET /auth · WWW-Authenticate · endpoint", 0)]
     [InlineData("ru", "missing-data", "Шаг 1 из 3 · X-NDM-Data · HTTP 401", 1)]
-    [InlineData("ru", "www-no-data", "В ответе нет данных", 1)]
+    [InlineData("ru", "www-no-data-modern-only", "В ответе нет данных", 1)]
     [InlineData("ru", "www-empty-attribute", "пустое поле данных", 1)]
     [InlineData("en", "www-empty", "empty data field", 1)]
     [InlineData("en", "www-duplicate", "multiple values", 1)]
@@ -390,19 +447,24 @@ public sealed class Ndw4Tests
             Find<Button>("ConnectButton").Press();
             while (!Find<Button>("ConnectButton").IsEnabled) await Task.Delay(10, timeout.Token);
             var status = Find<TextBlock>("RouterStatus").Text;
-            Assert.Contains("NDW4", status);
-            Assert.Contains(note, status);
-            Assert.DoesNotContain(Password, status);
-            Assert.DoesNotContain("other.example.org", status);
-            Assert.DoesNotContain("private-response", status);
-            Assert.Equal(fault == "www-no-data", Find<StackPanel>("AlternativeLogin").IsVisible);
+            var details = Find<Expander>("ConnectionDetails");
+            Assert.True(details.IsVisible);
+            Assert.False(details.IsExpanded);
+            Assert.DoesNotContain("NDW", status);
+            Assert.DoesNotContain("HTTP", status);
+            var diagnostic = Find<SelectableTextBlock>("ConnectionDetailsText").Text;
+            Assert.Contains("NDW4", diagnostic);
+            Assert.Contains(note, status + diagnostic);
+            Assert.DoesNotContain(Password, status + diagnostic);
+            Assert.DoesNotContain("other.example.org", status + diagnostic);
+            Assert.DoesNotContain("private-response", status + diagnostic);
             if (sent == 1 && language == "ru") Assert.Contains("до проверки пароля", status);
             if (fault == "last-rejected")
             {
                 Assert.Contains("проверил подпись", status);
                 Assert.DoesNotContain("пароль", status);
             }
-            if (sent > 0) Assert.DoesNotContain(Assert.Single(device.Nonces), status);
+            if (sent > 0) Assert.DoesNotContain(Assert.Single(device.Nonces), status + diagnostic);
             Assert.Equal(sent, device.Posts);
             Assert.Empty(Find<TextBox>("Password").Text!);
         }
@@ -447,6 +509,7 @@ public sealed class Ndw4Tests
                 if (mode == "saved-card") await Task.Yield();
                 phase = 0;
                 Challenges++;
+                if (mode == "unexpected-get-success") return new(HttpStatusCode.OK);
                 var challenge = new HttpResponseMessage(HttpStatusCode.Unauthorized);
                 var modern = mode == "bad-endpoint" ? "x-ndw4-interactive endpoint=\"https://other.example.org/auth\""
                     : "x-ndw4-interactive endpoint=\"/auth\" data=\"e30=\"";
@@ -567,10 +630,14 @@ public sealed class Ndw4Tests
             var header = $"{scheme} endpoint=\"{endpoint}\" data=\"{value}\"";
             if (mode == "www-data-only") header = $"{scheme} data=\"{value}\"";
             if (mode.StartsWith("www-no-data", StringComparison.Ordinal)) header = $"{scheme} endpoint=\"/auth\"";
+            if (mode == "www-no-data-error") header += " error=\"private-response\"";
+            if (mode == "www-no-data-bare") header = scheme;
+            if (mode == "www-no-data-comma") header += ", data=\"private-response\"";
             if (mode == "www-empty-attribute") header = $"{scheme} endpoint=\"/auth\" data=\"\"";
             if (mode == "www-duplicate") header += $" data=\"{value}\"";
             if (mode == "www-combined") header = "x-ndw2-interactive realm=\"test\", " + header;
             var response = new HttpResponseMessage(HttpStatusCode.Unauthorized);
+            if (mode == "www-no-data") response.Headers.TryAddWithoutValidation("WWW-Authenticate", "x-ndw2-interactive");
             response.Headers.TryAddWithoutValidation("WWW-Authenticate", header);
             if (mode == "www-duplicate-offer") response.Headers.TryAddWithoutValidation("WWW-Authenticate", header);
             if (mode == "both-data") response.Headers.Add("X-NDM-Data", value);

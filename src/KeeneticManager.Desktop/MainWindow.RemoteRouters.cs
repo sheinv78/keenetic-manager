@@ -39,7 +39,6 @@ public partial class MainWindow
         RecentRouters.ItemsSource = remoteAddresses;
         RemoteMode.IsCheckedChanged += (_, _) =>
         {
-            alternativeLogin = null;
             SetPasswordVisibility(false);
             Password.Text = "";
             if (IsRemote)
@@ -68,8 +67,7 @@ public partial class MainWindow
         void OnLoginChanged(object? sender, Avalonia.AvaloniaPropertyChangedEventArgs args)
         {
             if (args.Property != TextBox.TextProperty) return;
-            alternativeLogin = null;
-            AlternativeLogin.IsVisible = false;
+            ConnectionDetails.IsExpanded = false;
             Password.Text = "";
             SetPasswordVisibility(false);
             if (sender == Address) UpdateRemoteSelection();

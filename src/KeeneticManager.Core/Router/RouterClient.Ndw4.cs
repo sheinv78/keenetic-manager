@@ -88,7 +88,16 @@ public sealed partial class RouterClient
             source = "WWW-Authenticate · data";
             const RegexOptions flags = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
             int count = Regex.Count(offer, @"\sdata\s*=", flags);
-            if (count != 1) throw NoData(count == 0 ? Ndw4Issue.OfferWithoutData : Ndw4Issue.Duplicate);
+            if (count == 0)
+            {
+                // Только повторное предложение /auth без данных допускает новый сеанс.
+                // Не путать его с отказом или полем data за запятой в том же заголовке.
+                var repeated = Regex.IsMatch(offer, """\sendpoint\s*=\s*"/auth"(?=\s|$)""", flags) &&
+                    response.Headers.NonValidated.TryGetValues("WWW-Authenticate", out var headers) &&
+                    !headers.Any(h => Regex.IsMatch(h, @"(?:^|[\s,])(?:error|e|data)\s*=", flags));
+                throw NoData(repeated ? Ndw4Issue.OfferWithoutData : Ndw4Issue.Missing);
+            }
+            if (count != 1) throw NoData(Ndw4Issue.Duplicate);
             var data = Regex.Match(offer, """\sdata\s*=\s*"([^"]*)"(?=\s|$)""", flags);
             if (!data.Success) throw InvalidNdw4(phase, source, response.StatusCode);
             encoded = data.Groups[1].Value;
