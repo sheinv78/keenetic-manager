@@ -65,7 +65,9 @@ public sealed partial class RouterClient
         }
     }
 
-    public bool SupportsLocalDnsCheck
+    public bool SupportsLocalDnsCheck => HasPrivateIPv4Address;
+
+    private bool HasPrivateIPv4Address
     {
         get
         {

@@ -1690,11 +1690,19 @@
                      AutomationProperties.LiveSetting="Polite"/>
           <Button Grid.Column="1" Name="KeepWindowOpen"/>
         </Grid>
-        <SelectableTextBlock Name="SnapshotNotice" Foreground="{DynamicResource KmWarning}" TextWrapping="Wrap" IsVisible="False" AutomationProperties.LiveSetting="Polite"/>
+        <SelectableTextBlock Name="SnapshotNotice" TextWrapping="Wrap" IsVisible="False" AutomationProperties.LiveSetting="Polite"/>
         <WrapPanel Name="SnapshotActions" IsVisible="False">
+          <Button Name="SnapshotReview" IsVisible="False" Margin="0,0,8,0"/>
           <Button Name="SnapshotToggle" Margin="0,0,8,0"/>
           <Button Name="SnapshotRefresh"/>
         </WrapPanel>
+        <StackPanel Name="ClientSaveConfirmation" IsVisible="False" Spacing="6">
+          <TextBlock Name="ClientSaveWarning" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+          <WrapPanel>
+            <Button Name="ConfirmClientSave" Classes="accent" Margin="0,0,8,0"/>
+            <Button Name="CancelClientSave"/>
+          </WrapPanel>
+        </StackPanel>
         <ScrollViewer Name="SnapshotDetails" IsVisible="False" MaxHeight="145" HorizontalScrollBarVisibility="Disabled">
           <SelectableTextBlock Name="SnapshotGroups" TextWrapping="Wrap"/>
         </ScrollViewer>

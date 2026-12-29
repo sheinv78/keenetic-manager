@@ -17,13 +17,16 @@ public partial class MainWindow
 
     private bool HasFirmwareRouter => HasRouterSession && !editingConnection && !editingProfile && draft?.Address != null;
 
-    private bool CanManageRouter => HasFirmwareRouter &&
-        draft is { PlanCount: 0, InitialDifference: null } &&
+    private bool CanCheckFirmware => HasFirmwareRouter &&
+        draft is { PlanCount: 0 } && (draft.InitialDifference == null || ClientOnlyChange) &&
         !JournalBlocked && !recoveryPending && !Observing && !openingFile && !profileBusy &&
         applyCancellation == null && connectionCancellation == null && duplicatePreviews.Count == 0;
 
+    private bool CanManageRouter => CanCheckFirmware && draft!.InitialDifference == null;
+
     private void InitializeMaintenance()
     {
+        InitializeClientSave();
         FirmwareConnect.Click += (_, _) => ShowPage("router");
         CheckFirmware.Click += async (_, _) => await LoadFirmwareAsync();
         InstallFirmware.Click += (_, _) =>
@@ -51,6 +54,7 @@ public partial class MainWindow
     private void ResetMaintenance()
     {
         CancelFirmwareCheck();
+        clientSaveReview = null;
         firmwareOffer = null;
         confirmingFirmware = false;
         firmwareStatus = maintenanceStatus = maintenanceBackup = null;
@@ -76,7 +80,7 @@ public partial class MainWindow
         CheckFirmware.IsVisible = hasRouter;
         CheckFirmware.Content = T("CheckNow");
         Avalonia.Automation.AutomationProperties.SetName(CheckFirmware, T("FirmwareCheck"));
-        CheckFirmware.IsEnabled = CanManageRouter && !confirmingFirmware && firmwareRequest == null;
+        CheckFirmware.IsEnabled = CanCheckFirmware && !confirmingFirmware && firmwareRequest == null;
         InstallFirmware.Content = T("FirmwareInstall");
         InstallFirmware.IsVisible = hasRouter && !confirmingFirmware && firmwareOffer?.CanInstall == true;
         InstallFirmware.IsEnabled = ConfirmFirmware.IsEnabled = CanManageRouter;
@@ -98,8 +102,10 @@ public partial class MainWindow
                 status += "\n" + T("FirmwareCurrent");
             else if (offer.OutsideCatalogCount > 0)
                 status += "\n" + string.Format(culture, T("FirmwareOutsideCatalog"), offer.SelectedCount, offer.OutsideCatalogCount);
+            if (offer.CanInstall && ClientOnlyChange)
+                status += "\n" + T(CanSaveClient ? "ClientFirmwareHint" : "ClientConnectionHint");
         }
-        else if (status.Length == 0 && !CanManageRouter && applyCancellation == null)
+        else if (status.Length == 0 && !CanCheckFirmware && applyCancellation == null)
             status = T("FirmwareBlocked");
         if (firmwareStatus == "FirmwareCheckFailed" && maintenanceFailure is { } check)
             status += "\n" + MaintenanceError(check.Reason, check.Step, check.Http);
@@ -108,7 +114,8 @@ public partial class MainWindow
         FirmwareStatus.Classes.Set("warning", firmwareStatus == "FirmwareCheckFailed");
         RenderUpdateIndicators();
         UpdateMaintenanceNoticeVisibility();
-        MaintenanceNotice.Classes.Set("warning", maintenanceStatus is not (null or "VpnFileApplying" or "FirmwareStarting"));
+        MaintenanceNotice.Classes.Set("warning", maintenanceStatus is not (null or "VpnFileApplying" or "FirmwareStarting"
+            or "ClientSaving" or "ClientSaved" or "ClientAlreadySaved" or "ClientSavedBeforePlan"));
         MaintenanceNotice.Text = maintenanceStatus == null ? "" : T(maintenanceStatus) +
             (maintenanceFailure is { } failure ? "\n" + MaintenanceError(failure.Reason, failure.Step, failure.Http) : "") +
             (maintenanceBackup == null ? "" : "\n" + string.Format(culture, T("MaintenanceBackupSaved"), maintenanceBackup));
@@ -147,7 +154,7 @@ public partial class MainWindow
 
     private async Task LoadFirmwareAsync(bool background = false)
     {
-        if (exiting || !CanManageRouter || !background && currentPage != "updates" ||
+        if (exiting || !CanCheckFirmware || !background && currentPage != "updates" ||
             confirmingFirmware || firmwareRequest != null || session is not { } client) return;
         ResetMaintenance();
         using var request = new CancellationTokenSource();
@@ -181,6 +188,19 @@ public partial class MainWindow
         }
     }
 
+    private string BackupStartup(string text)
+    {
+        var backup = Path.Combine(BackupFolder, $"startup-config-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.txt");
+        try
+        {
+            PrivateFile.WriteText(backup, text, overwrite: false);
+            if (LocalTextFile.Read(backup) != text) throw new IOException();
+            return backup;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        { throw new InvalidDataException("Backup failed."); }
+    }
+
     private async Task ApplyMaintenanceAsync(RouterClient client, RouteDraft plan, RouterFirmware? update)
     {
         if (client != session || plan != draft || plan.Address == null || !connected || JournalBlocked ||
@@ -194,19 +214,9 @@ public partial class MainWindow
         maintenanceStatus = update == null ? "VpnFileApplying" : "FirmwareStarting";
         UpdatePlanView();
         var path = ApplyJournal.FileFor(addressFile, plan.Address);
-        var backup = Path.Combine(BackupFolder, $"startup-config-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.txt");
-        bool submitted = false, backedUp = false;
-        void Backup(string text)
-        {
-            try
-            {
-                PrivateFile.WriteText(backup, text, overwrite: false);
-                if (LocalTextFile.Read(backup) != text) throw new IOException();
-                backedUp = true;
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            { throw new InvalidDataException("Backup failed."); }
-        }
+        string? backup = null;
+        bool submitted = false;
+        void Backup(string text) => backup = BackupStartup(text);
         string result;
         (RouterError, PlanRead?, int?)? problem = null;
         try
@@ -239,9 +249,9 @@ public partial class MainWindow
         catch (Exception ex) when (ex is RouterException or OperationCanceledException || ApplyJournal.StorageFailure(ex))
         {
             result = submitted ? (update != null ? "FirmwareUnconfirmed" : "VpnFileUnconfirmed") :
-                ex is InvalidDataException && !backedUp ? "MaintenanceBackupError" :
+                ex is InvalidDataException && backup == null ? "MaintenanceBackupError" :
                 ApplyJournal.StorageFailure(ex) ? "JournalUnavailable" :
-                update == null && backedUp ? "VpnFileNotSent" : "MaintenanceStopped";
+                update == null && backup != null ? "VpnFileNotSent" : "MaintenanceStopped";
             if (ex is RouterException error) problem = (error.Kind, error.ReadStep, error.HttpStatus);
         }
         finally
@@ -261,7 +271,7 @@ public partial class MainWindow
             connectionMessage = null;
             ShowPage("router");
         }
-        maintenanceBackup = backedUp ? backup : null;
+        maintenanceBackup = backup;
         maintenanceFailure = problem;
         maintenanceStatus = result;
         Translate();

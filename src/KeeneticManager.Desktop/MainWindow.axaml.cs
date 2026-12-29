@@ -461,6 +461,7 @@ public partial class MainWindow : Window
             RenderConnection();
         }
         currentPage = page;
+        if (ClientOnlyChange) RenderSnapshotGroups();
         RenderMaintenance();
         UpdateJournalNotice();
         if (page != "router") deletingProfile = null;
@@ -690,19 +691,27 @@ public partial class MainWindow : Window
             connectionMessage = "ReadingRoutes";
             downloadPercent = null;
             UpdateReadProgress();
-            if (pending != null && (draft != pending || !await Task.Run(() =>
+            // Сеанс мог истечь сразу после предварительного сохранения. В таком
+            // случае startup должен совпасть с прежним running целиком.
+            var checkingSavedClient = pending?.CanPrepareClientSave == true && client.SupportsClientSave &&
+                await Task.Run(() => pending.MatchesSnapshot(configuration), cancellation.Token);
+            if (pending != null && (draft != pending || !checkingSavedClient && !await Task.Run(() =>
                     new RouterClient.ConfigurationState(pending.SavedBaseline).Matches(configuration), cancellation.Token)))
             {
                 connectionMessage = "PlanStale";
                 return;
             }
             cancellation.Token.ThrowIfCancellationRequested();
-            var (review, snapshot) = await Task.Run(() => ReadSessionSnapshotAsync(client, address!, configuration, cancellation.Token));
-            if (pending != null && (draft != pending || !await Task.Run(() => pending.MatchesSnapshot(snapshot.Baseline), cancellation.Token)))
+            var (review, snapshot) = await Task.Run(() => ReadSessionSnapshotAsync(client, address!, configuration,
+                cancellation.Token, recheckClients: pending == null, requireRunning: checkingSavedClient));
+            if (pending != null && (draft != pending ||
+                checkingSavedClient && (review?.Blocks == true || snapshot.InitialDifference != null) ||
+                !await Task.Run(() => pending.MatchesSnapshot(snapshot.Baseline), cancellation.Token)))
             {
                 connectionMessage = "PlanStale";
                 return;
             }
+            if (checkingSavedClient && review?.Message == "JournalSaved") pending!.AcceptClientSave(snapshot);
             var newDraft = pending ?? snapshot;
             cancellation.Token.ThrowIfCancellationRequested();
             if (store != null)

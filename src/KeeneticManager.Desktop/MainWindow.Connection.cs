@@ -189,7 +189,8 @@ public partial class MainWindow
     });
 
     private async Task<(ApplyReview? Review, RouteDraft Snapshot)> ReadSessionSnapshotAsync(
-        RouterClient client, Uri address, string saved, CancellationToken token)
+        RouterClient client, Uri address, string saved, CancellationToken token, bool recheckClients = false,
+        bool requireRunning = false)
     {
         // При успешной сверке журнал уже проверил обе конфигурации в этом сеансе.
         // Повторная загрузка большого running-config через KeenDNS может занять десятки секунд.
@@ -197,7 +198,11 @@ public partial class MainWindow
         var review = await InspectJournalAsync(client, address, saved, token, readback: snapshot => verified = snapshot);
         token.ThrowIfCancellationRequested();
         if (review?.Blocks == true) return (review, new RouteDraft(address, saved));
-        return (review, verified ?? await client.ReadLiveDraftAsync(saved, token));
+        if (verified != null) return (review, verified);
+        var snapshot = await client.ReadLiveDraftAsync(saved, token, requireRunning);
+        if (recheckClients && review == null)
+            snapshot = await client.RecheckClientRowsAsync(snapshot, token);
+        return (review, snapshot);
     }
 
     private void SetRouterSnapshot(RouteDraft snapshot)
@@ -232,7 +237,8 @@ public partial class MainWindow
             connectionMessage = "ReadingRoutes";
             downloadPercent = null;
             UpdateReadProgress();
-            var (review, snapshot) = await Task.Run(() => ReadSessionSnapshotAsync(client, endpoint, configuration, cancellation.Token));
+            var (review, snapshot) = await Task.Run(() => ReadSessionSnapshotAsync(client, endpoint, configuration,
+                cancellation.Token, requireRunning: original.InitialDifference != null));
             cancellation.Token.ThrowIfCancellationRequested();
             connectionMessage = null;
             if (client != session || draft != original || original.PlanCount != 0) return;

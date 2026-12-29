@@ -6,17 +6,24 @@ public sealed partial class RouteDraft
 {
     internal string BuildTransferStartup(string startup)
     {
+        if (InitialDifference != null)
+            throw new RouterException(RouterError.StateMismatch, "The original settings have not been saved.");
+        return RewriteTransferStartup(startup, SavedBaseline);
+    }
+
+    private string RewriteTransferStartup(string startup, string savedBaseline)
+    {
         static RouterException Mismatch() => new(RouterError.StateMismatch, "Cannot verify the startup transfer.");
 
-        if (Transfer is not { } transfer || PlanCount == 0 || InitialDifference != null || string.IsNullOrEmpty(startup) ||
+        if (Transfer is not { } transfer || PlanCount == 0 || string.IsNullOrEmpty(startup) ||
             startup.Any(c => c is '\0' or '\v' or '\f' or '\u0085' or '\u2028' or '\u2029'))
             throw Mismatch();
 
         var withDns = transfer.Dns.Count != 0;
         var expected = new RouterClient.ConfigurationState(Baseline, withDns);
         var saved = new RouterClient.ConfigurationState(startup, withDns);
-        if (!expected.Matches(saved) || SavedBaseline != Baseline &&
-            !new RouterClient.ConfigurationState(SavedBaseline, withDns).Matches(saved))
+        if (!expected.Matches(saved) || savedBaseline != Baseline &&
+            !new RouterClient.ConfigurationState(savedBaseline, withDns).Matches(saved))
             throw Mismatch();
 
         // Чётные элементы содержат строки, нечётные — их исходные разделители.

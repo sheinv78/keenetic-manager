@@ -29,6 +29,7 @@ internal sealed class ApplyJournal : IDisposable
     private const string ExistingTimer = "vpn-timer:existing";
     private const string RequestedCommit = "vpn-commit-requested";
     private const string TunnelSwitch = "vpn-switch";
+    private const string ClientSave = "client-save";
     private const string StartupFile = "startup-replacement";
     private const string Firmware = "firmware:";
 
@@ -119,13 +120,27 @@ internal sealed class ApplyJournal : IDisposable
     internal void BeginMaintenance(string original, string? replacement, RouterFirmware? update)
     {
         if ((replacement == null) == (update == null)) throw JournalError();
+        BeginSnapshot(original, replacement, update == null ? StartupFile : Firmware + update.Available, true);
+    }
+
+    internal void BeginClientSave(RouteDraft draft)
+    {
+        if (draft.Address == null || !draft.CanSaveClientRegistration) throw JournalError();
+        BeginSnapshot(draft.SavedBaseline, draft.Baseline, ClientSave, false);
+    }
+
+    internal void FinishClientSave() => Finish(id, ClientSave);
+
+    // Оба отпечатка и тип операции записываются одним запросом до отправки команды.
+    private void BeginSnapshot(string original, string? replacement, string steps, bool separateBindings)
+    {
         using var insert = database.CreateCommand();
         insert.CommandText = "INSERT INTO pending(slot,id,original,steps,saving) VALUES(1,$id,$original,$steps,$target)";
         insert.Parameters.AddWithValue("$id", id);
-        insert.Parameters.AddWithValue("$original", new RouterClient.ConfigurationState(original, true).Fingerprint());
-        insert.Parameters.AddWithValue("$steps", update == null ? StartupFile : Firmware + update.Available);
+        insert.Parameters.AddWithValue("$original", new RouterClient.ConfigurationState(original, separateBindings).Fingerprint());
+        insert.Parameters.AddWithValue("$steps", steps);
         insert.Parameters.AddWithValue("$target", replacement == null ? DBNull.Value :
-            new RouterClient.ConfigurationState(replacement, true).Fingerprint());
+            new RouterClient.ConfigurationState(replacement, separateBindings).Fingerprint());
         insert.ExecuteNonQuery();
     }
 
@@ -172,10 +187,15 @@ internal sealed class ApplyJournal : IDisposable
         saveTarget = fingerprint;
     }
 
-    private void Finish(string operation)
+    private void Finish(string operation, string? expectedSteps = null)
     {
         using var clear = database.CreateCommand();
         clear.CommandText = "DELETE FROM pending WHERE id=$id";
+        if (expectedSteps != null)
+        {
+            clear.CommandText += " AND steps=$steps";
+            clear.Parameters.AddWithValue("$steps", expectedSteps);
+        }
         clear.Parameters.AddWithValue("$id", operation);
         if (clear.ExecuteNonQuery() != 1) throw new InvalidDataException("Pending operation changed.");
     }
@@ -335,6 +355,25 @@ internal sealed class ApplyJournal : IDisposable
             return new(message);
         }
         var same = state.Matches(running);
+        if (steps == ClientSave)
+        {
+            if (saving == null || saving == original) return new("JournalReadFailed");
+            var guard = await client.ReadFailSafeAsync(token);
+            if (guard.CountingDown) return new("FailSafePending");
+            if (guard.Enabled) return new("JournalReadFailed", ReadError: RouterError.FailSafeUnavailable);
+            if (!same)
+            {
+                var live = new RouterClient.ConfigurationState(running);
+                if (fingerprint != original || live.Fingerprint() != saving)
+                    return new("JournalSaveUnconfirmed", Difference: state.DescribeDifference(live));
+                // Сохранилась исходная пара. Возвращаем расхождение в окно для нового
+                // решения пользователя, без повторного save или попытки отката.
+                var snapshot = RouteDraft.FromRouter(client.Address, saved, running);
+                Finish(operation, ClientSave);
+                readback?.Invoke(snapshot);
+                return null;
+            }
+        }
         if (timer.CountingDown && saving != null && (same || fingerprint == original) &&
             new RouterClient.ConfigurationState(running, dns).Fingerprint() == saving)
         {

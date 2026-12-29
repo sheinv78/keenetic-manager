@@ -8,13 +8,13 @@ Keenetic Manager is a Windows and Linux desktop app for managing IPv4 and DNS ro
 
 The app and configuration editor follow the system theme by default. Select the light or dark theme at the bottom of the sidebar or on the editor toolbar. Both windows share this setting and remember it after restart. Select **System theme** to resume automatic switching.
 
-**[Release 0.7.0](https://github.com/sheinv78/keenetic-manager/releases/tag/v0.7.0)**
+**[Release 0.7.1](https://github.com/sheinv78/keenetic-manager/releases/tag/v0.7.1)**
 
-[Windows x64 installer](https://github.com/sheinv78/keenetic-manager/releases/download/v0.7.0/KeeneticManager-0.7.0-win-x64-setup.exe) · [Windows x64 ZIP](https://github.com/sheinv78/keenetic-manager/releases/download/v0.7.0/KeeneticManager-0.7.0-win-x64.zip) · [Debian and Ubuntu x64](https://github.com/sheinv78/keenetic-manager/releases/download/v0.7.0/keenetic-manager_0.7.0_amd64.deb)
+[Windows x64 installer](https://github.com/sheinv78/keenetic-manager/releases/download/v0.7.1/KeeneticManager-0.7.1-win-x64-setup.exe) · [Windows x64 ZIP](https://github.com/sheinv78/keenetic-manager/releases/download/v0.7.1/KeeneticManager-0.7.1-win-x64.zip) · [Debian and Ubuntu x64](https://github.com/sheinv78/keenetic-manager/releases/download/v0.7.1/keenetic-manager_0.7.1_amd64.deb)
 
 All three packages include .NET. Download the matching `.sha256` file from the release page to verify your package.
 
-**Upgrading to 0.7.0.** In version 0.4.1 or later, select **Updates → Check for app updates** and open the release page. Versions 0.3.0 and 0.4.0 only check RockBlack lists, so use the download links above. Quit the app, including the tray icon. On Windows, run the installer over the existing installation or extract the ZIP into a separate folder. On Debian or Ubuntu, install the new DEB using the command below. You can keep the previous installation in place during the upgrade.
+**Upgrading to 0.7.1.** In version 0.4.1 or later, select **Updates → Check for app updates** and open the release page. Versions 0.3.0 and 0.4.0 only check RockBlack lists, so use the download links above. Quit the app, including the tray icon. On Windows, run the installer over the existing installation or extract the ZIP into a separate folder. On Debian or Ubuntu, install the new DEB using the command below. You can keep the previous installation in place during the upgrade.
 
 [Windows setup](#windows-x64-installer) · [ZIP](#windows-x64-zip) · [Linux setup](#linux-x64-deb) · [Run from source](#run-from-source)
 
@@ -50,9 +50,9 @@ Before your first change, back up the settings using **Configuration → Export 
 
 ## Windows x64 installer
 
-In PowerShell, run `Get-FileHash .\KeeneticManager-0.7.0-win-x64-setup.exe -Algorithm SHA256` and compare the result with the checksum in the `.sha256` file. For the ZIP, substitute the archive name.
+In PowerShell, run `Get-FileHash .\KeeneticManager-0.7.1-win-x64-setup.exe -Algorithm SHA256` and compare the result with the checksum in the `.sha256` file. For the ZIP, substitute the archive name.
 
-Run `KeeneticManager-0.7.0-win-x64-setup.exe`. Setup adds a Start menu shortcut for the current user and offers an optional desktop shortcut. It includes .NET and requires no administrator privileges. Start the app manually after installation. Saved credentials may reconnect automatically.
+Run `KeeneticManager-0.7.1-win-x64-setup.exe`. Setup adds a Start menu shortcut for the current user and offers an optional desktop shortcut. It includes .NET and requires no administrator privileges. Start the app manually after installation. Saved credentials may reconnect automatically.
 
 Close the app before updating. If background mode is enabled, choose **Exit** from the tray menu. Run the new installer. If a portable copy starts at login, enable that option again in the installed app.
 
@@ -68,7 +68,7 @@ To create a local build, use Windows x64, PowerShell 7.2 or newer and the .NET 1
 
 ## Linux x64 DEB
 
-Place the package and its `.sha256` file in the same folder. In that folder, run `sha256sum -c keenetic-manager_0.7.0_amd64.deb.sha256`. If verification succeeds, run `sudo apt install ./keenetic-manager_0.7.0_amd64.deb`. Start **Keenetic Manager** from the application menu or run `keenetic-manager`. The .NET runtime is included. Run `keenetic-manager --check-startup` to check both interface languages without connecting to a router.
+Place the package and its `.sha256` file in the same folder. In that folder, run `sha256sum -c keenetic-manager_0.7.1_amd64.deb.sha256`. If verification succeeds, run `sudo apt install ./keenetic-manager_0.7.1_amd64.deb`. Start **Keenetic Manager** from the application menu or run `keenetic-manager`. The .NET runtime is included. Run `keenetic-manager --check-startup` to check both interface languages without connecting to a router.
 
 To build locally, run `bash packaging/build-linux.sh` from the repository root on Debian or Ubuntu amd64 with a graphical session (including WSLg), .NET 11 SDK, Python 3, dpkg and desktop-file-utils. The script validates the desktop entry, compares the extracted files and checks startup before writing the DEB and SHA-256 file to `bin/releases`.
 
@@ -138,13 +138,21 @@ Windows stores the password in the current user's Credential Manager. On Linux, 
 
 Choose **Show differences** below the warning to inspect the last read. The app groups unmatched lines by command and shows the count and first line number in each snapshot. A changed entry counts on both sides. Device names, addresses and values stay hidden. For `known host`, the warning includes the number of known device entries in each snapshot.
 
+If the app finds extra entries in the device list and client settings on a local connection, it reads both configurations again after one second. **Refresh data** also only reads the settings.
+
+If the only difference is one new device and rules for its MAC address, you can start editing routes and checking for updates right away. Connecting, viewing, checking or canceling a plan does not save settings on the router. On the **Configuration** page, you can inspect the differences and save the current settings separately while the plan is empty.
+
+The plan explains that once you confirm, the router will first save **all running settings**, including the new device and its rules. They remain saved even if the next step fails. The app backs up the previous `startup-config` locally, including private keys, and verifies the save before starting the plan. Avoid changing settings elsewhere until the operation finishes.
+
+This preliminary save requires a private IPv4 address or HTTPS for local connections. For remote connections the app also verifies both configurations using a separate HTTPS connection to the same router. Fail-safe must be off for the preliminary save. If the save response is lost, check both configurations from the plan page. The app checks the journal and keeps the plan ready for your confirmation.
+
 For `ip route`, the warning shows the number of static IPv4 routes in each snapshot. When one unmatched pair remains for a network, the app identifies differences in the gateway or interface, options and comments. It counts duplicate entries and ignores route order. For a default route of the form `ip route default <IPv4 gateway> <interface>`, the app accepts an unambiguous `rename` alias and the corresponding system interface name when the gateway matches.
 
-Check those settings in the web interface, then select **Refresh data**. This only reads the settings. Writes stay blocked while the configurations differ.
+Other differences still block writes. Check those settings in the web interface, then select **Refresh data**.
 
 ### Update KeeneticOS
 
-The app checks for KeeneticOS updates in the background when you connect or refresh the router snapshot. Open **Updates → KeeneticOS** to see the result or choose **Check** to check again. The app skips the automatic check during journal recovery, when the configurations differ or when a plan is pending.
+The app checks for KeeneticOS updates in the background when you connect or refresh the router snapshot. Open **Updates → KeeneticOS** to see the result or choose **Check** to check again. The app skips the automatic check during journal recovery, when a plan is pending or when the configurations differ beyond a single new device and its rules. Installation requires matching configurations.
 
 **Install update…** is available for a verified newer release on the current channel when the catalog selection matches the installed components in that catalog. Finish any pending operations and reconcile the configurations first.
 

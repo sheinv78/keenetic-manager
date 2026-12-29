@@ -145,6 +145,7 @@ public partial class MainWindow
             !(journalReview.Tunnel != null && (currentPage == "vpn" || draft?.PendingImport != null));
         JournalRefresh.IsVisible = JournalNotice.IsVisible && currentPage != "router" && draft?.PlanCount == 0 &&
             journalReview?.Message is "JournalReadFailed" or "JournalConflict" or "JournalTunnelSaving" or "JournalSaveUnconfirmed"
+                or "ClientPlanUnconfirmed" or "ClientSaveUnconfirmed"
                 or "JournalFilePending" or "JournalFirmwarePending" or "JournalFirmwareBusy" or "JournalFileUnconfirmed"
                 or "JournalAwaitingCommit" or "JournalCommitWeb" or "JournalCommitChanged" or "JournalCommitUnconfirmed"
                 or "FailSafePending";

@@ -13,19 +13,38 @@ public sealed partial class RouterClient
         }
     }
 
-    internal async Task<RouteDraft> ReadLiveDraftAsync(string saved, CancellationToken token)
+    internal async Task<RouteDraft> ReadLiveDraftAsync(string saved, CancellationToken token, bool requireRunning = false)
     {
         try
         {
             var running = await ReadCurrentConfigurationAsync(token);
             if (!string.IsNullOrWhiteSpace(running) && !running.Contains('\0'))
                 return RouteDraft.FromRouter(baseAddress, saved, running);
+            if (requireRunning) throw new RouterException(RouterError.InvalidResponse, "Missing running configuration.");
         }
-        catch (RouterException ex) when (ex.Kind != RouterError.AuthenticationFailed)
+        catch (RouterException ex) when (!requireRunning && ex.Kind != RouterError.AuthenticationFailed)
         {
             // Сохраняем просмотр на прошивках без show running-config. Перед записью чтение обязательно.
         }
         return new RouteDraft(baseAddress, saved);
+    }
+
+    internal async Task<RouteDraft> RecheckClientRowsAsync(RouteDraft first, CancellationToken token)
+    {
+        if (RemoteManagement || first.Address != baseAddress || !first.HasExtraClientRows) return first;
+        // Запись устройства могла появиться между двумя чтениями. Проверяем ещё одну
+        // пару целиком, не исключая строки клиентов из сравнения и не выполняя save.
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(1), token);
+            var saved = await RefreshStartupConfigurationAsync(token);
+            return await ReadLiveDraftAsync(saved, token, requireRunning: true);
+        }
+        catch (RouterException ex) when (ex.Kind is not (RouterError.AuthenticationFailed or RouterError.AccessDenied))
+        {
+            token.ThrowIfCancellationRequested();
+            return first;
+        }
     }
 
     // Проверка из окна плана не открывает журнал и не выполняет команды, даже для отмены импорта.
@@ -35,8 +54,15 @@ public sealed partial class RouterClient
             throw new RouterException(RouterError.InvalidResponse, "The plan cannot be checked in this session.");
         try
         {
-            var expected = new ConfigurationState(draft.Baseline, draft.Transfer is { Dns.Count: > 0 });
-            await VerifySnapshotAsync(draft, expected, token);
+            // Сверка плана может проверить подготовительный шаг, но не подтверждает
+            // его и не снимает блокировку записи в самом плане.
+            if (draft.CanPrepareClientSave && SupportsClientSave)
+                await ReadClientSaveInputsAsync(draft, token);
+            else
+            {
+                var expected = new ConfigurationState(draft.Baseline, draft.Transfer is { Dns.Count: > 0 });
+                await VerifySnapshotAsync(draft, expected, token);
+            }
             if (RemoteManagement && draft.Transfer is { } transfer)
             {
                 // Только GET. Не запускаем ping, временный маршрут или таймер.

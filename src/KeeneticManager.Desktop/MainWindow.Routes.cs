@@ -503,9 +503,6 @@ public partial class MainWindow
             planMessage = null;
         if (planMessage is not ("PlanSavedChanged" or "PlanUnsavedChanges" or "PlanInitialDifference" or "WgVerificationFailed"))
             snapshotDifference = null;
-        SnapshotNotice.IsVisible = connected && !JournalBlocked && draft?.InitialDifference != null && planMessage == null;
-        SnapshotNotice.Text = SnapshotNotice.IsVisible ? T("PlanInitialDifference") + "\n" +
-            FormatSnapshotDifference(draft!.InitialDifference!) : "";
         RenderSnapshotGroups();
         PlanPageButton.Content = count == 0 ? T("Plan") : $"{T("Plan")} · {count}";
         PlanTarget.IsVisible = plan != null;
@@ -542,6 +539,10 @@ public partial class MainWindow
                 draft.Protection is TransferProtection.Temporary or TransferProtection.Existing)
                 PlanTarget.Text += "\n" + T(draft.Protection == TransferProtection.Temporary
                     ? "VpnTemporaryTimer" : "VpnExistingTimer");
+            if (CanPrepareClient && maintenanceStatus != "ClientSaving")
+                PlanTarget.Text += "\n" + T("ClientPlanNotice");
+            else if (ClientOnlyChange && draft.PlanCount > 0 && !JournalBlocked && session?.SupportsClientSave == false)
+                PlanTarget.Text += "\n" + T("ClientConnectionHint");
         }
         var plannedRows = draft?.Resolver != null ? new[] { new PlanRow(0,
             draft.ReturningDns ? T(draft.AllowingProviderDns ? "DnsAllowProvider" : "DnsRestore") :
@@ -591,6 +592,7 @@ public partial class MainWindow
         var result = planMessage switch
         {
             null => "",
+            "PlanSnapshotMatches" when CanPrepareClient => T("ClientPlanChecked"),
             "Applying" when removalStage != null => T("VpnRemoveStage" + removalStage),
             "PlanInterrupted" when preparing != null => T("VpnGuardInterrupted"),
             "PlanInterrupted" when interruptedTransfer is { Saving: true } => T("VpnTransferSavePending"),
@@ -766,10 +768,10 @@ public partial class MainWindow
         ApplyPlanButton.IsEnabled = CanApplyPlan && connected && duplicatePreviews.Count == 0 && draft != null && count > 0 && session != null && !busy && !recoveryPending;
         RouterCheckPlan.Content = CheckPlanButton.Content = T("CheckPlanSnapshot");
         RouterCheckPlan.IsVisible = CheckPlanButton.IsVisible = connected && draft is { PlanCount: > 0, PendingImport: null }
-            && duplicatePreviews.Count == 0 && CanApplyPlan && !recoveryPending;
+            && duplicatePreviews.Count == 0 && (CanApplyPlan || CheckingClientSave) && !recoveryPending;
         RouterCheckPlan.IsEnabled = CheckPlanButton.IsEnabled = CheckPlanButton.IsVisible &&
-            ApplyPlanButton.IsEnabled && connectionCancellation == null;
-        if (draft?.InitialDifference != null) ApplyPlanButton.IsEnabled = false;
+            (ApplyPlanButton.IsEnabled || CheckingClientSave && !busy) && connectionCancellation == null;
+        if (draft?.InitialDifference != null && !CanPrepareClient) ApplyPlanButton.IsEnabled = false;
         RefreshRouter.IsVisible = !RouterCheckPlan.IsVisible;
         bool replaceable = !busy && !openingFile && (count == 0 || VisiblePlan == null);
         OpenFile.IsEnabled = replaceable && connectionCancellation == null;
@@ -852,17 +854,37 @@ public partial class MainWindow
 
     private void RenderSnapshotGroups()
     {
+        SnapshotNotice.IsVisible = connected && !JournalBlocked && draft?.InitialDifference != null &&
+            planMessage == null && maintenanceStatus != "ClientSaving" &&
+            (!ClientOnlyChange || currentPage == "configuration" && draft.PlanCount == 0);
+        SnapshotNotice.Classes.Set("warning", !ClientOnlyChange);
         SnapshotActions.IsVisible = SnapshotNotice.IsVisible;
-        if (!SnapshotActions.IsVisible || draft == null)
+        RenderClientSave();
+        if (!SnapshotNotice.IsVisible || draft == null)
         {
+            SnapshotNotice.Text = "";
             SnapshotDetails.IsVisible = false;
             SnapshotGroups.Text = "";
             return;
         }
         SnapshotToggle.Content = T(SnapshotDetails.IsVisible ? "SnapshotHide" : "SnapshotShow");
         SnapshotRefresh.Content = T("RefreshRouter");
-        if (draft.InitialGroups.FirstOrDefault(g => g.Command == "known host") is { } hosts)
-            SnapshotNotice.Text += "\n" + string.Format(culture, T("SnapshotHosts"), hosts.SavedTotal, hosts.RunningTotal);
+        var hosts = draft.InitialGroups.FirstOrDefault(g => g.Command == "known host");
+        if (ClientOnlyChange)
+            SnapshotNotice.Text = T(CanSaveClient ? "ClientReviewHint" : "ClientConnectionHint");
+        else if (hosts != null && draft.HasExtraClientRows)
+        {
+            var extra = draft.InitialGroups.Where(g => g != hosts).Sum(g => g.RunningOnly);
+            SnapshotNotice.Text = string.Format(culture, T("SnapshotClientCounts"), hosts.SavedTotal, hosts.RunningTotal);
+            if (extra > 0) SnapshotNotice.Text += " " + string.Format(culture, T("SnapshotClientSettings"), extra);
+            SnapshotNotice.Text += "\n" + T("SnapshotClientHint");
+        }
+        else
+        {
+            SnapshotNotice.Text = T("PlanInitialDifference") + "\n" + FormatSnapshotDifference(draft.InitialDifference!);
+            if (hosts != null)
+                SnapshotNotice.Text += "\n" + string.Format(culture, T("SnapshotHosts"), hosts.SavedTotal, hosts.RunningTotal);
+        }
         if (draft.InitialGroups.FirstOrDefault(g => g.RouteChanges != null) is { RouteChanges: { } changes } routes)
         {
             var reasons = Enum.GetValues<SnapshotRouteChanges>()
@@ -928,11 +950,30 @@ public partial class MainWindow
         if (currentPage != "plan") ShowPage("plan");
         using var cancellation = new CancellationTokenSource();
         applyCancellation = cancellation;
+        if (ClientOnlyChange) ResetMaintenance();
         planMessage = "CheckingSnapshot";
         lastCommand = null;
         UpdatePlanView();
         try
         {
+            if (CheckingClientSave)
+            {
+                var saved = await client.RefreshStartupConfigurationAsync(cancellation.Token);
+                RouteDraft? verified = null;
+                var review = await Task.Run(() => InspectJournalAsync(client, plan.Address!, saved, cancellation.Token,
+                    readback: snapshot => verified = snapshot));
+                if (review?.Blocks == true)
+                {
+                    journalReview = journalReview! with { ReadError = review.ReadError, Difference = review.Difference };
+                    planMessage = null;
+                    return;
+                }
+                journalReview = null;
+                // После потери ответа журнал может подтвердить первое сохранение.
+                // Сохраняем подготовленный план. Для его запуска нужен новый клик.
+                if (verified is { InitialDifference: null } && review?.Message == "JournalSaved")
+                    plan.AcceptClientSave(verified);
+            }
             await Task.Run(() => client.CheckPlanSnapshotAsync(plan, cancellation.Token));
             planMessage = "PlanSnapshotMatches";
         }
@@ -951,12 +992,21 @@ public partial class MainWindow
     private async Task ApplyPlanAsync()
     {
         if (!connected || Observing || recoveryPending || !CanApplyPlan || session == null || draft == null ||
-            draft.InitialDifference != null || draft.PlanCount == 0 || duplicatePreviews.Count > 0 || applyCancellation != null)
+            draft.PlanCount == 0 || duplicatePreviews.Count > 0 || applyCancellation != null)
             return;
+        if (draft.Transfer?.ReplaceStartup == true &&
+            (currentPage != "plan" || !remoteSession || !ApplyPlanButton.IsEnabled || JournalBlocked)) return;
+        string? previousBackup = null;
+        if (draft.InitialDifference != null)
+        {
+            if (!CanPrepareClient || currentPage != "plan" || !ApplyPlanButton.IsEffectivelyVisible ||
+                !ApplyPlanButton.IsEnabled || connectionCancellation != null) return;
+            if (!await PrepareClientForPlanAsync(session, draft)) return;
+            previousBackup = maintenanceBackup;
+        }
         if (draft.Transfer?.ReplaceStartup == true)
         {
-            if (currentPage == "plan" && remoteSession && ApplyPlanButton.IsEnabled && !JournalBlocked)
-                await ApplyMaintenanceAsync(session, draft, null);
+            await ApplyMaintenanceAsync(session, draft, null);
             return;
         }
         using var cancellation = new CancellationTokenSource();
@@ -1192,6 +1242,11 @@ public partial class MainWindow
             removalElapsed.Reset();
             removalStage = null;
             applyCancellation = null;
+            if (previousBackup != null && planMessage != "PlanApplied")
+            {
+                maintenanceStatus = "ClientSavedBeforePlan";
+                maintenanceBackup = previousBackup;
+            }
             if (cancellation.IsCancellationRequested)
             {
                 session?.Dispose();

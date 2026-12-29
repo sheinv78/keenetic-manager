@@ -12,7 +12,8 @@ public sealed partial class RouteDraft
         {
             SavedBaseline = SavedBaseline,
             InitialDifference = InitialDifference,
-            InitialGroups = InitialGroups
+            InitialGroups = InitialGroups,
+            ClientMacSuffix = ClientMacSuffix
         };
         return preview.Optimize(active, token) ? preview : null;
     }

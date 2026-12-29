@@ -93,9 +93,47 @@ public sealed partial class RouteDraft
     public RouteReport Report { get; }
     internal string Baseline { get; }
     // У каждого источника свой исходный снимок. Исходное расхождение блокирует запись.
-    internal string SavedBaseline { get; private init; }
-    internal SnapshotDifference? InitialDifference { get; private init; }
-    internal IReadOnlyList<SnapshotGroup> InitialGroups { get; private init; } = [];
+    internal string SavedBaseline { get; private set; }
+    internal SnapshotDifference? InitialDifference { get; private set; }
+    internal IReadOnlyList<SnapshotGroup> InitialGroups { get; private set; } = [];
+
+    // Подсказка для повторного чтения. Отчёт по группам не доказывает совпадение снимков.
+    internal bool HasExtraClientRows => InitialGroups.Any(g => g.Command == "known host") &&
+        InitialGroups.All(g => g.SavedOnly == 0 && g.RunningOnly > 0 &&
+            (g.Command == "known host" || g.Command.StartsWith("ip hotspot › ", StringComparison.Ordinal)));
+
+    internal string? ClientMacSuffix { get; private set; }
+    internal bool CanSaveClientRegistration => ClientMacSuffix != null && PlanCount == 0;
+    internal bool CanPrepareClientSave => Address is { IsAbsoluteUri: true } && PlanCount > 0 &&
+        InitialDifference != null && ClientMacSuffix != null && PendingImport == null;
+
+    // У предварительного сохранения свой журнал. В этот снимок команды плана не попадают.
+    internal RouteDraft ClientRegistrationSnapshot()
+    {
+        if (!CanPrepareClientSave) throw ClientSaveMismatch();
+        var snapshot = FromRouter(Address!, SavedBaseline, Baseline);
+        if (!snapshot.CanSaveClientRegistration) throw ClientSaveMismatch();
+        return snapshot;
+    }
+
+    internal void AcceptClientSave(RouteDraft confirmed)
+    {
+        if (!CanPrepareClientSave || Address != confirmed.Address || confirmed.PlanCount != 0 ||
+            confirmed.InitialDifference != null) throw ClientSaveMismatch();
+        var expected = new RouterClient.ConfigurationState(Baseline, Transfer is { Dns.Count: > 0 });
+        if (!expected.Matches(confirmed.SavedBaseline) || !expected.Matches(confirmed.Baseline))
+            throw ClientSaveMismatch();
+
+        // Номера строк в плане относятся к Baseline. Оставляем его и сам план без изменений.
+        // Перед первой командой плана VerifySnapshotAsync заново проверит оба источника.
+        SavedBaseline = confirmed.SavedBaseline;
+        InitialDifference = null;
+        InitialGroups = [];
+        ClientMacSuffix = null;
+    }
+
+    private static RouterException ClientSaveMismatch() =>
+        new(RouterError.StateMismatch, "Cannot verify the client settings for this plan.");
 
     internal static RouteDraft FromRouter(Uri address, string saved, string running)
     {
@@ -104,12 +142,15 @@ public sealed partial class RouteDraft
         var current = new RouterClient.ConfigurationState(running, out var runningReport);
         bool matches = stored.Matches(current);
         var groups = matches ? [] : stored.DescribeGroups(current, savedReport, runningReport);
-        return new(address, running, runningReport)
+        var draft = new RouteDraft(address, running, runningReport)
         {
             SavedBaseline = saved,
             InitialDifference = matches ? null : stored.DescribeDifference(current, groups.FirstOrDefault(g => g.RouteChanges != null)),
             InitialGroups = groups
         };
+        if (draft.HasExtraClientRows && stored.OnlyNewClient(saved, running, groups, out var suffix))
+            draft.ClientMacSuffix = suffix;
+        return draft;
     }
 
     public bool MatchesSnapshot(string configuration) => new RouterClient.ConfigurationState(Baseline).Matches(configuration);
@@ -464,7 +505,13 @@ public sealed partial class RouteDraft
             changes.Add(route.Line, new RouteChange(route, target));
         if (replaceStartup)
         {
-            try { BuildTransferStartup(SavedBaseline); }
+            // Сначала проверяем возможность замены на модели будущей конфигурации.
+            // Файл для отправки будет построен заново только из проверенного startup.
+            try
+            {
+                if (CanPrepareClientSave) RewriteTransferStartup(Baseline, Baseline);
+                else BuildTransferStartup(SavedBaseline);
+            }
             catch (RouterException)
             {
                 Undo(0);
