@@ -4,7 +4,8 @@ using System.Text;
 namespace KeeneticManager.Core.Router;
 
 internal sealed record PendingTunnel(string Operation, string Name, string Fingerprint, bool IgnoreDns,
-    bool HasDescription = false, string? Caption = null, string JournalSteps = "", bool NeedsSetup = false)
+    bool HasDescription = false, string? Caption = null, string JournalSteps = "", bool NeedsSetup = false,
+    int PolicyExclusions = 0)
 {
     internal string Label => Caption ?? Name;
     internal string RemoveCommand => $"no interface {Name}";
@@ -54,8 +55,13 @@ internal sealed record PendingTunnel(string Operation, string Name, string Finge
                 hasPeer = true;
             }
         }
-        if (!new RouterClient.ConfigurationState(saved).Matches(rest.ToString())) return null;
+        // Для старого журнала и неполного импорта недостаточно данных, чтобы связать
+        // появившиеся запреты с новым глобальным интерфейсом.
+        var newGlobal = hasAddress && hasPeer && tunnel.InternetAccess ? tunnel.Name : null;
+        if (!new RouterClient.ConfigurationState(saved).MatchesImportRemainder(rest.ToString(), newGlobal,
+                out _, out var exclusions)) return null;
         return new(operation, tunnel.Name, new RouterClient.ConfigurationState(running).Fingerprint(),
-            tunnel.IgnoresDns, tunnel.DescriptionLine > 0, tunnel.Label, steps, onlyDefaults && initial.CanContinue);
+            tunnel.IgnoresDns, tunnel.DescriptionLine > 0, tunnel.Label, steps, onlyDefaults && initial.CanContinue,
+            exclusions);
     }
 }

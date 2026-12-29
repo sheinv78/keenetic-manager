@@ -17,6 +17,8 @@ public class TunnelRemovalTests
     private static readonly Uri Address = new("http://192.0.2.1");
     private const string Save = "system configuration save";
     private const string Remove = "no interface Wireguard1";
+    private const string Policies = "\nip policy Office\n    permit global ISP\n    no permit global Wireguard1\nexit" +
+        "\nip policy Guest\n    no permit global Wireguard1\n    no permit global Wireguard10\nexit";
 
     private static string Configuration(int count, int skip = -1, bool enabled = false)
     {
@@ -55,14 +57,63 @@ public class TunnelRemovalTests
     [InlineData("ip policy Office\n    permit global Wireguard1", "VpnDeleteReferences")]
     [InlineData("ip nat \"Wireguard1\"", "VpnDeleteReferences")]
     [InlineData("ip route 192.0.2.2/32 office-vpn", "VpnDeleteRoutes")]
+    [InlineData("dns-proxy route object-group News Office-VPN auto", "VpnDeleteReferences")]
     [InlineData("interface Bridge0\n    include Office-VPN", "VpnDeleteReferences")]
     public void Dependencies_outside_the_tunnel_block_removal_even_when_the_transfer_list_is_empty(string reference, string issue)
     {
-        var config = Configuration(3).Replace("interface Wireguard1\n", "interface Wireguard1\n    rename Office-VPN\n");
+        var config = Configuration(3).Replace("    ip global 2\n", "    rename Office-VPN\n");
+        var unbound = new RouteDraft(Address, config);
+        Assert.True(TunnelRemoval.IsUnbound(unbound, unbound.Tunnels[1]));
         var draft = new RouteDraft(Address, config + "\n" + reference);
-        Assert.Equal((issue, 1), draft.StageTunnelRemoval("Wireguard1"));
+        Assert.False(TunnelRemoval.IsUnbound(draft, draft.Tunnels[1]));
+        var result = draft.StageTunnelRemoval("Wireguard1");
+        Assert.Equal((issue, 1), (result.Issue, result.Count));
+        Assert.Equal((config + "\n" + reference).Split('\n').Length, result.First?.Line);
         Assert.Null(draft.Removal);
         Assert.Equal(0, draft.PlanCount);
+    }
+
+    [Theory]
+    [InlineData("ip policy private-name\n    no permit global Wireguard1", "ip policy › no permit global")]
+    [InlineData("ip policy private-name\n    permit global Wireguard1", "ip policy › permit global")]
+    [InlineData("ip nat \"Wireguard1\"", "ip nat")]
+    [InlineData("interface Bridge0\n    include Wireguard1", "interface Bridge › include")]
+    [InlineData("private-command private-name\n    unknown Wireguard1", "… › …")]
+    public void Reference_location_keeps_original_line_number_and_hides_arguments(string reference, string label)
+    {
+        const string block = "interface Wireguard1\n    description private-name\n    down\nexit\n";
+        foreach (var prefix in new[] { "", block })
+        {
+            var config = prefix + "!\n\n" + reference + "\nip nat Wireguard1\n" + (prefix == "" ? block : "");
+            var draft = new RouteDraft(Address, config.ReplaceLineEndings("\r\n"));
+            var result = draft.StageTunnelRemoval("Wireguard1");
+            Assert.Equal("VpnDeleteReferences", result.Issue);
+            Assert.Equal(2, result.Count);
+            Assert.Equal(new SnapshotLocation((prefix + "!\n\n" + reference).Split('\n').Length, label), result.First);
+            Assert.DoesNotContain("private", result.ToString());
+            Assert.Null(draft.Removal);
+        }
+    }
+
+    [Fact]
+    public void Empty_route_count_alone_does_not_make_an_internet_exit_or_uncertain_snapshot_unbound()
+    {
+        var config = Configuration(1);
+        var noExit = config.Replace("    ip global 1\n", "");
+        var unused = new RouteDraft(Address, noExit);
+        Assert.True(TunnelRemoval.IsUnbound(unused, unused.Tunnels[0]));
+        Assert.Equal(0, unused.PlanCount);
+        Assert.Null(unused.Removal);
+        foreach (var snapshot in new[]
+        {
+            new RouteDraft(Address, config),
+            new RouteDraft(Address, noExit.Replace("    down", "    !")),
+            RouteDraft.FromRouter(Address, config, noExit)
+        })
+        {
+            Assert.Empty(snapshot.TunnelRoutes("Wireguard0"));
+            Assert.False(TunnelRemoval.IsUnbound(snapshot, snapshot.Tunnels[0]));
+        }
     }
 
     [Fact]
@@ -70,7 +121,9 @@ public class TunnelRemovalTests
     {
         string original = Configuration(3);
         var draft = new RouteDraft(Address, original);
-        Assert.Equal(("VpnDeleteRoutes", 1), draft.StageTunnelRemoval("Wireguard0"));
+        var result = draft.StageTunnelRemoval("Wireguard0");
+        Assert.Equal(("VpnDeleteRoutes", 1), (result.Issue, result.Count));
+        Assert.Equal("ip route", result.First?.Command);
         var active = new RouteDraft(Address, Configuration(3, enabled: true) + "\ndns-proxy route object-group news Wireguard1 auto");
         Assert.Equal("VpnDeleteReferences", active.StageTunnelRemoval("Wireguard1").Issue);
         Assert.Equal(0, active.PlanCount);
@@ -102,6 +155,77 @@ public class TunnelRemovalTests
         Assert.Equal(0, draft.PlanCount);
         Assert.True(draft.StageAddition("203.0.113.4", "ISP"));
         Assert.NotNull(draft.StageTunnelRemoval("Wireguard1").Issue);
+    }
+
+    [Theory]
+    [InlineData("ip policy Office\n    permit global Wireguard1\nexit")]
+    [InlineData("ip policy Office\n    no permit global Wireguard1 order 2\nexit")]
+    [InlineData("ip policy Office\n    no permit global Wireguard1\n    no permit global Wireguard1\nexit")]
+    [InlineData("ip policy Office\n    no permit global Wireguard1\nexit\nip policy OFFICE\n    permit global ISP\nexit")]
+    [InlineData("ip policy Office\n  nested\n    no permit global Wireguard1\n!")]
+    [InlineData("ip policy Office\n    exit\n    no permit global Wireguard1\n!")]
+    [InlineData("ip policy Office\n    no permit global Wireguard1 !comment\n!")]
+    [InlineData("ip policy Office\n        no permit global Wireguard1\nexit")]
+    [InlineData("ip policy Office\n    no permit global Wireguard1")]
+    [InlineData("ip policy Office\nexit\n    no permit global Wireguard1\nexit")]
+    [InlineData("ip policy\n    no permit global Wireguard1\nexit")]
+    [InlineData("interface Bridge0\n    no permit global Wireguard1\nexit")]
+    public void Only_unambiguous_exclusions_in_complete_policies_can_be_removed_with_the_tunnel(string reference)
+    {
+        var draft = new RouteDraft(Address, Configuration(2) + "\n" + reference);
+        Assert.Equal("VpnDeleteReferences", draft.StageTunnelRemoval("Wireguard1").Issue);
+        Assert.Null(draft.Removal);
+        Assert.Equal(0, draft.PlanCount);
+    }
+
+    [Theory]
+    [InlineData("ip policy Private\n    permit global Wireguard1\nexit", "VpnDeleteReferences", "ip policy › permit global")]
+    [InlineData("ip nat Wireguard1", "VpnDeleteReferences", "ip nat")]
+    [InlineData("dns-proxy route object-group News Wireguard1", "VpnDeleteReferences", "dns-proxy")]
+    [InlineData("ip route default Wireguard1", "VpnDeleteRoutes", "ip route")]
+    public void Exclusions_do_not_hide_another_binding_or_shift_its_line(string binding, string issue, string label)
+    {
+        var config = Configuration(2) + Policies + "\n" + binding;
+        var draft = new RouteDraft(Address, config.ReplaceLineEndings("\r\n"));
+        var result = draft.StageTunnelRemoval("Wireguard1");
+        Assert.Equal((issue, 1), (result.Issue, result.Count));
+        var index = Array.FindLastIndex(config.Split('\n'), line => line.EndsWith(" Wireguard1", StringComparison.Ordinal));
+        Assert.Equal(new SnapshotLocation(index + 1, label), result.First);
+        Assert.Null(draft.Removal);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Removing_a_tunnel_leaves_policy_cleanup_to_the_router_and_checks_the_result(bool enabled)
+    {
+        var router = new Device(2, enabled: enabled, extra: Policies);
+        var draft = new RouteDraft(Address, router.Saved);
+        Assert.Null(draft.StageTunnelRemoval("Wireguard1").Issue);
+        var expected = Configuration(2, 1) + "\nip policy Office\n    permit global ISP\nexit" +
+            "\nip policy Guest\n    no permit global Wireguard10\nexit";
+        Assert.Equal(2, draft.Removal!.PolicyExclusions);
+        Assert.True(draft.Removal.Expected.Matches(expected));
+        using var client = new RouterClient(Address, router);
+        var saved = await client.ApplyRoutesAsync(draft, null, default);
+        Assert.Equal(enabled ? new[] { "interface Wireguard1 down", Remove, Save } : [Remove, Save], router.Commands);
+        Assert.Equal(expected, saved);
+    }
+
+    [Theory]
+    [InlineData("early-cleanup", 1)]
+    [InlineData("stale-exclusion", 2)]
+    [InlineData("lost-other-exclusion", 2)]
+    [InlineData("changed-policy-after-save", 3)]
+    public async Task Only_the_selected_exclusions_may_disappear_and_only_on_interface_removal(string failure, int writes)
+    {
+        var router = new Device(2, failure, enabled: true, extra: Policies);
+        var draft = new RouteDraft(Address, router.Saved);
+        Assert.Null(draft.StageTunnelRemoval("Wireguard1").Issue);
+        using var client = new RouterClient(Address, router);
+        var error = await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(draft, null, default));
+        Assert.Equal(RouterError.StateMismatch, error.Kind);
+        Assert.Equal(new[] { "interface Wireguard1 down", Remove, Save }.Take(writes), router.Commands);
     }
 
     [Theory]
@@ -258,11 +382,87 @@ public class TunnelRemovalTests
         finally { window.Close(); folder.Delete(true); }
     }
 
-    private sealed class Device(int count, string failure = "", bool enabled = false) : HttpMessageHandler
+    [AvaloniaTheory]
+    [InlineData("no permit global", "", null)]
+    [InlineData("no permit global", " order 2", "проверить запрет")]
+    [InlineData("permit global", "", "разрешает выход")]
+    public async Task Card_explains_the_policy_when_an_offline_tunnel_has_no_routes(string command, string suffix, string? blocker)
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        var path = Path.Combine(folder.FullName, "router.txt");
+        File.WriteAllText(path + ".language", "ru");
+        var padding = string.Concat(Enumerable.Repeat("\n!", 4096));
+        var router = new Device(2, enabled: true, extra: $"{padding}\nip policy private-name\n    {command} Wireguard1{suffix}\n!");
+        var window = new MainWindow(path, address => new RouterClient(address, router));
+        T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        window.Show();
+        try
+        {
+            Find<TextBox>("Address").Text = Address.ToString();
+            Find<TextBox>("Password").Text = "example";
+            Find<Button>("ConnectButton").Press();
+            while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, timeout.Token);
+            Find<Button>("VpnPageButton").Press();
+            var cards = window.TunnelCards();
+            var card = cards[1];
+            var referenceLine = router.Saved.Split('\n').Length - 1;
+            while (card.State.Text != "Нет связи") await Task.Delay(10, timeout.Token);
+            Assert.Equal(0, card.RouteCount);
+            card.Delete.Press();
+            if (blocker == null)
+            {
+                var summary = Find<TextBlock>("PlanSummary");
+                Assert.True(summary.IsEffectivelyVisible);
+                Assert.Contains("политиках подключения — 1", summary.Text);
+                Assert.DoesNotContain("private-name", summary.Text);
+                var plan = Find<ListBox>("PlanList");
+                var row = Assert.Single(plan.Items.Cast<PlanRow>());
+                Assert.StartsWith($"interface Wireguard1 down\n{Remove}", row.Commands);
+                Assert.DoesNotContain("permit global", row.Commands);
+                Assert.Empty(router.Commands);
+                await DocumentationTests.CaptureAfterLayoutAsync(window, "vpn-delete-exclusion-ru");
+                Find<Button>("ApplyPlanButton").Press();
+                while (!Find<ScrollViewer>("VpnPage").IsVisible) await Task.Delay(10, timeout.Token);
+                Assert.Equal(["interface Wireguard1 down", Remove, Save], router.Commands);
+                Assert.EndsWith("ip policy private-name\n!", router.Saved);
+                Assert.Single(window.TunnelCards());
+                return;
+            }
+            Assert.True(card.Notice.IsVisible);
+            Assert.Contains(blocker, card.Notice.Text);
+            Assert.Contains($"строка {referenceLine} · ip policy › {command}", card.Notice.Text);
+            Assert.DoesNotContain("private-name", card.Notice.Text);
+            Assert.False(cards[0].Notice.IsVisible);
+            Assert.False(cards[0].ShowReference.IsVisible);
+            Assert.True(card.ShowReference.IsEffectivelyVisible);
+            Assert.Empty(router.Commands);
+            if (command == "no permit global")
+                await DocumentationTests.CaptureAfterLayoutAsync(window, "vpn-reference-ru");
+            card.ShowReference.Press();
+            var viewer = Find<AvaloniaEdit.TextEditor>("ConfigurationText");
+            Assert.True(viewer.IsReadOnly);
+            Assert.True(viewer.IsEffectivelyVisible);
+            Assert.Equal($"    {command} Wireguard1{suffix}", viewer.SelectedText);
+            Assert.DoesNotContain("hidden-test-value", viewer.Text);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            if (command == "no permit global")
+                await DocumentationTests.CaptureAfterLayoutAsync(window, "vpn-reference-line-ru");
+            Assert.Contains(referenceLine, viewer.TextArea.TextView.VisualLines.Select(line => line.FirstDocumentLine.LineNumber));
+            Assert.Empty(router.Commands);
+        }
+        finally { window.Close(); folder.Delete(true); }
+    }
+
+    private sealed class Device(int count, string failure = "", bool enabled = false, string extra = "") : HttpMessageHandler
     {
         internal List<string> Commands { get; } = [];
-        internal string Saved { get; private set; } = Configuration(count, enabled: enabled);
-        private string running = Configuration(count, enabled: enabled);
+        internal string Saved { get; private set; } = Configuration(count, enabled: enabled) + extra;
+        private string running = Configuration(count, enabled: enabled) + extra;
+
+        private string WithoutExclusions(int selected) => string.Join('\n',
+            extra.Split('\n').Where(line => line != $"    no permit global Wireguard{selected}"));
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
@@ -293,25 +493,29 @@ public class TunnelRemovalTests
             {
                 Saved = failure == "bad-save" ? running + "\nhostname extra" : running;
                 if (failure == "changed-after-save") running += "\nhostname extra";
+                if (failure == "changed-policy-after-save") Saved = Saved.Replace("    permit global ISP\n", "");
             }
             else if (command == $"interface Wireguard{selected} down")
             {
                 Assert.True(enabled);
-                if (failure is not ("reject-disable" or "ignore-disable")) running = Configuration(count);
+                if (failure is not ("reject-disable" or "ignore-disable"))
+                    running = Configuration(count) + (failure == "early-cleanup" ? WithoutExclusions(selected) : extra);
                 if (failure == "binding-added") running += "\nip route default Wireguard1";
                 if (failure == "saved-during-disable") Saved = running;
                 if (failure == "disable-other") running = running.Replace("    up", "    down");
             }
             else if (command == $"interface Wireguard{selected} up")
             {
-                Assert.Equal(Configuration(count), running);
-                running = Configuration(count, enabled: true);
+                Assert.Equal(Configuration(count) + extra, running);
+                running = Configuration(count, enabled: true) + extra;
             }
             else
             {
                 Assert.Equal($"no interface Wireguard{selected}", command);
                 if (failure is not ("rejected" or "ignored" or "reject-remove"))
-                    running = Configuration(count, failure == "wrong-tunnel" ? 2 : selected);
+                    running = Configuration(count, failure == "wrong-tunnel" ? 2 : selected) +
+                        (failure == "stale-exclusion" ? extra : WithoutExclusions(selected));
+                if (failure == "lost-other-exclusion") running = running.Replace("    no permit global Wireguard10\n", "");
                 if (failure == "extra-change") running += "\nhostname extra";
                 if (failure == "changed-startup") Saved += "\nhostname extra";
             }

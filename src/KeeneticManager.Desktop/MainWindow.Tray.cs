@@ -117,7 +117,7 @@ public partial class MainWindow
             if (IsVisible && !Observing) exiting = false;
         });
         tray = new TrayIcon { Icon = Icon, Menu = menu, IsVisible = true };
-        tray.Clicked += (_, _) => RestoreMainWindow(UpdatesCount > 0 || availableRelease != null ? "updates" : null);
+        tray.Clicked += (_, _) => RestoreMainWindow(AvailableUpdatesCount > 0 ? "updates" : null);
         RenderTray();
     }
 
@@ -142,14 +142,16 @@ public partial class MainWindow
         if (tray == null) return;
         trayOpen!.Header = T("TrayOpen");
         trayPlan!.Header = T("Plan");
+        trayPlan.IsEnabled = PlanPageButton.IsEnabled;
         trayUpdates!.Header = $"{T("ListUpdates")} · {UpdateResult} · {LocalTime(preferences.Last)}";
         trayCheck!.Header = T("CheckUpdates");
         trayCheck.IsEnabled = updateRequest == null;
         trayExit!.Header = T("TrayExit");
         trayRelease!.IsVisible = availableRelease != null;
         trayRelease.Header = AppReleaseMessage.Text;
-        var release = availableRelease == null ? "" : "\n" + AppReleaseMessage.Text;
-        tray.ToolTipText = $"Keenetic Manager{release}\n{UpdateResult}\n{LocalTime(preferences.Last)}";
+        tray.ToolTipText = AvailableUpdatesCount > 0
+            ? $"Keenetic Manager · {T("Updates")} · {AvailableUpdatesCount}\n{UpdateDetails}"
+            : $"Keenetic Manager\n{UpdateResult}\n{LocalTime(preferences.Last)}";
     }
 
     private void DisposeTray()

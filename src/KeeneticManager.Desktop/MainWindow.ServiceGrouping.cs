@@ -17,8 +17,7 @@ public partial class MainWindow
         ServiceGroupingHint.IsVisible = visible;
         if (!visible || catalog == null || report == null)
         {
-            ServiceGroupingHint.Text = T("GroupCatalogHint");
-            ServiceGroupingHint.IsVisible = visible && !CatalogNotice.IsVisible;
+            ServiceGroupingHint.Text = T(updateRequest != null ? "CatalogLoading" : "GroupCatalogHint");
             return;
         }
         if (groupedReport == report && groupedCatalog == catalog)

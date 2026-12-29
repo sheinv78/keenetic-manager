@@ -57,6 +57,9 @@ public sealed partial class RouterClient
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
             $"{(step.Adding ? '+' : '-')}{step.Id}\n{step.Binding}")));
 
+    private static string RouteStepHash(RouteStep step) =>
+        step is DnsTransferStep dns ? DnsHash(dns) : StepHash((TransferStep)step);
+
     internal static IEnumerable<string> RouteStepHashes(RouteDraft draft)
     {
         // До первой правки DNS возможен обычный откат добавленных IPv4-маршрутов.
@@ -70,18 +73,9 @@ public sealed partial class RouterClient
         {
             if (transfer.TemporaryRoute is { } temporary) yield return ProbePrefix + StepHash(new(temporary, true));
             // Одна строка на запрос. Старые журналы и одиночные команды сохраняют прежний формат.
-            string Tag(TransferStep[] steps) => transfer.Batched
-                ? BatchPrefix + string.Join(',', steps.Select(StepHash)) : StepHash(steps[0]);
-            foreach (var batch in TransferBatches(draft.Changes, transfer.BatchSize))
-            {
-                yield return Tag(batch.Add);
-                yield return Tag(batch.Remove);
-            }
-            foreach (var change in transfer.Dns)
-            {
-                yield return DnsHash(change.Remove);
-                yield return DnsHash(change.Add);
-            }
+            foreach (var request in PlannedRequests(draft))
+                yield return transfer.Batched && request[0] is TransferStep
+                    ? BatchPrefix + string.Join(',', request.Select(RouteStepHash)) : RouteStepHash(request[0]);
             yield break;
         }
         if (draft.BatchRoutes && draft.CanBatchRoutes)
@@ -106,7 +100,10 @@ public sealed partial class RouterClient
         static (string, string) Key(StaticRoute r) => (r.Network, r.Parameters);
         var removed = before.ExceptBy(after.Select(Key), Key).Select(route => new TransferStep(route, false));
         var added = after.ExceptBy(before.Select(Key), Key).Select(route => new TransferStep(route, true));
-        var differences = removed.Concat(added).ToDictionary(StepHash, step => (RouteStep)step);
+        // Маршрут по умолчанию не бывает шагом плана. Его сверяет итоговый Matches,
+        // в том числе когда за одним шлюзом в файле указан rename, а в RCI — имя.
+        var differences = removed.Concat(added).Where(step => step.Route.Network != "0.0.0.0/0")
+            .ToDictionary(StepHash, step => (RouteStep)step);
         var expected = new ConfigurationState(saved, IsDnsTransferJournal(hashes));
         if (expected.Bindings is { } bindings)
         {
@@ -191,7 +188,7 @@ public sealed partial class RouterClient
     internal async Task<string> ReadCurrentConfigurationAsync(CancellationToken token)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
-        limit.CancelAfter(timeout);
+        limit.CancelAfter(RunningTimeout);
         try { return await ReadRunningAsync(limit.Token); }
         catch (JsonException) { throw new RouterException(RouterError.UnsupportedProtocol, "Invalid configuration."); }
         catch (Exception ex) when (IsRouteFailure(ex) && ex is not RouterException && !token.IsCancellationRequested)
@@ -199,7 +196,8 @@ public sealed partial class RouterClient
     }
 
     internal async Task RestoreInterruptedRoutesAsync(string saved, string running, string[] hashes,
-        IReadOnlyList<string> approved, bool batched, CancellationToken token, Action<int>? verified = null)
+        IReadOnlyList<string> approved, bool batched, CancellationToken token, Action<int>? verified = null,
+        TransferProtection protection = TransferProtection.None)
     {
         if (!await applyLock.WaitAsync(0, token)) throw Changed();
         try
@@ -209,7 +207,12 @@ public sealed partial class RouterClient
             token.ThrowIfCancellationRequested();
             int size = batched && IsBatchJournal(hashes) ? TunnelTransfer.DefaultBatchSize : 1;
             bool dns = IsDnsTransferJournal(hashes);
-            await RestoreRoutesAsync(steps, false, new(saved, dns), new(running, dns), null, null, verified, size);
+            var original = new ConfigurationState(saved, dns);
+            var guard = protection == TransferProtection.None ? null : new TransferGuard(this, protection, original, null);
+            if (guard != null)
+                await guard.VerifyAccessAsync(new ConfigurationState(running, dns).Matches, token);
+            await RestoreRoutesAsync(steps, false, original, new(running, dns), null, null, verified, size, guard);
+            if (guard != null) await guard.RestoredAsync(resumed: true);
         }
         catch (JsonException) { throw new RouterException(RouterError.UnsupportedProtocol, "Invalid configuration."); }
         catch (Exception ex) when (IsRouteFailure(ex) && ex is not RouterException && !token.IsCancellationRequested)

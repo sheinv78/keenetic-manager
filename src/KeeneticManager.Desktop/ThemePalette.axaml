@@ -105,7 +105,7 @@
   <Style Selector="TextBlock.negative">
     <Setter Property="Foreground" Value="{DynamicResource KmError}"/>
   </Style>
-  <Style Selector="TextBlock.warning">
+  <Style Selector="TextBlock.warning, SelectableTextBlock.warning">
     <Setter Property="Foreground" Value="{DynamicResource KmWarning}"/>
   </Style>
   <Style Selector="TextBlock.neutral">

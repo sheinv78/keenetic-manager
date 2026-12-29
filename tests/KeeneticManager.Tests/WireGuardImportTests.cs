@@ -166,6 +166,78 @@ public class WireGuardImportTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Import_preserves_per_policy_exclusions_for_only_the_new_global_tunnel(bool enable)
+    {
+        const string baseline = Original + "\nip policy Office\n    permit global Home\nexit\nip policy Guest\n    no permit global Wireguard10\nexit";
+        var draft = new RouteDraft(Router, baseline);
+        Assert.Null(draft.StageWireGuardFile(Amnezia, enable));
+        var router = new ImportRouter(baseline: baseline)
+        {
+            AfterSetup = text => text.Replace("\nexit", "\n    no permit global Wireguard1\nexit")
+        };
+        using var client = new RouterClient(Router, router);
+        var saved = await client.ApplyRoutesAsync(draft, null, default);
+        Assert.Equal(2, saved.Split('\n').Count(l => l == "    no permit global Wireguard1"));
+        Assert.Contains("    no permit global Wireguard10", saved);
+        Assert.DoesNotContain(router.Commands, c => c.Contains("permit") || c.Contains("ip policy"));
+        Assert.Equal("system configuration save", router.Commands.Last());
+        Assert.False(new RouterClient.ConfigurationState(saved).Matches(saved.Replace("    no permit global Wireguard1\n", "")));
+    }
+
+    [Theory]
+    [InlineData("    permit global Wireguard1")]
+    [InlineData("    no permit global Wireguard1 order 2")]
+    [InlineData("    no permit global Wireguard10")]
+    [InlineData("    no permit global Wireguard1\n    no permit global Wireguard1")]
+    [InlineData("        no permit global Wireguard1")]
+    [InlineData("exit\n    no permit global Wireguard1")]
+    [InlineData("    no permit global Wireguard1\n    permit global Other")]
+    [InlineData("    no permit global Wireguard1\nip route 198.51.100.0/24 Home")]
+    public async Task Unexpected_policy_changes_stop_before_enable_and_save(string addition)
+    {
+        const string baseline = Original + "\nip policy Office\n    permit global Home\nexit";
+        var draft = new RouteDraft(Router, baseline);
+        Assert.Null(draft.StageWireGuardFile(Amnezia, true));
+        var router = new ImportRouter(baseline: baseline)
+        {
+            AfterSetup = text => text.Replace("\nexit", $"\n{addition}\nexit")
+        };
+        using var client = new RouterClient(Router, router);
+        var error = await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(draft, null, default));
+        Assert.Equal(RouterError.StateMismatch, error.Kind);
+        Assert.NotNull(error.Difference);
+        Assert.DoesNotContain("Office", error.Difference.ToString());
+        Assert.DoesNotContain("interface Wireguard1 up", router.Commands);
+        Assert.DoesNotContain("system configuration save", router.Commands);
+    }
+
+    [Theory]
+    [InlineData("enable")]
+    [InlineData("save")]
+    [InlineData("readback")]
+    public async Task Import_does_not_accept_a_disappearing_exclusion_after_verification(string stage)
+    {
+        const string baseline = Original + "\nip policy Office\n    permit global Home\nexit";
+        var draft = new RouteDraft(Router, baseline);
+        Assert.Null(draft.StageWireGuardFile(Amnezia, true));
+        var router = new ImportRouter(baseline: baseline);
+        int afterSave = 0;
+        router.AfterSetup = text =>
+        {
+            bool drop = stage == "enable" ? router.Commands.Contains("interface Wireguard1 up") :
+                router.Commands.Contains("system configuration save") && (stage == "save" || ++afterSave == 2);
+            return drop ? text : text.Replace("\nexit", "\n    no permit global Wireguard1\nexit");
+        };
+        using var client = new RouterClient(Router, router);
+        var error = await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(draft, null, default));
+        Assert.Equal(RouterError.StateMismatch, error.Kind);
+        Assert.Equal("ip policy › no permit global", error.Difference?.Before?.Command);
+        Assert.Equal(stage != "enable", router.Commands.Contains("system configuration save"));
+    }
+
+    [Theory]
     [InlineData("stale")]
     [InlineData("ignored")]
     [InlineData("foreign")]
@@ -573,6 +645,7 @@ public class WireGuardImportTests
     [AvaloniaTheory]
     [InlineData("reject-allowed", "не подтвердил команду", "allow-ips")]
     [InlineData("missing-peer-field", "при сверке", "Endpoint")]
+    [InlineData("foreign-change", "за пределами туннеля", "ip route")]
     public async Task Import_error_distinguishes_command_rejection_from_configuration_mismatch(string failure, string reason, string field)
     {
         var path = Path.Combine(Path.GetTempPath(), $"keenetic-{Guid.NewGuid():N}.txt");
@@ -604,6 +677,14 @@ public class WireGuardImportTests
             Assert.DoesNotContain("0xaaaa", message);
             if (failure == "missing-peer-field") Assert.DoesNotContain("allow-ips", message);
             Assert.Contains("allow-ips", router.Commands.Last());
+            Assert.False(Find<Button>("PlanReconnect").IsVisible);
+            Assert.True(Find<TextBlock>("JournalNotice").IsVisible);
+            Assert.False(Find<Button>("ApplyPlanButton").IsEnabled);
+            Click("VpnPageButton");
+            Assert.Equal(failure != "foreign-change", Find<Button>("VpnCancelImport").IsVisible);
+            Assert.Equal(failure != "foreign-change", Find<Button>("ImportWireGuard").IsEnabled);
+            Assert.Equal(1, router.Logins);
+            Assert.DoesNotContain("system configuration save", router.Commands);
         }
         finally { window.Close(); File.Delete(path); File.Delete(path + ".language"); }
     }
@@ -876,6 +957,209 @@ public class WireGuardImportTests
             Assert.False(Find<TextBlock>("JournalNotice").IsVisible);
         }
         finally { window.Close(); folder.Delete(true); }
+    }
+
+    private const string BeforePolicyImport =
+        "interface GigabitEthernet1\n    rename Uplink\n    ip global 2\n    up\n!\nip policy Guest\n    permit global Uplink\nexit";
+    private static string InterruptedPolicyImport => Interrupted.ReplaceLineEndings("\n")
+        .Replace("    ip no name-servers\n", "")
+        .Replace("    security-level public", "    description Office\n    security-level public")
+        .Replace(SavedBeforeImport.ReplaceLineEndings("\n"), BeforePolicyImport.Replace("permit global Uplink",
+            "permit global GigabitEthernet1\n    no permit global Wireguard0"));
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Remote_recovery_with_a_policy_exclusion_previews_only_save_or_cancel(bool cancel)
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        var path = Path.Combine(folder.FullName, "address.txt");
+        File.WriteAllText(path + ".language", "ru");
+        var address = new Uri("https://office.example.org");
+        var journal = ApplyJournal.FileFor(path, address);
+        var before = new RouteDraft(address, BeforePolicyImport);
+        Assert.Null(before.StageWireGuardFile(Amnezia, true, fileName: "Office.conf"));
+        using (var writing = new ApplyJournal(journal)) writing.Begin(before);
+        var router = new ImportRouter(baseline: BeforePolicyImport) { PendingConfig = InterruptedPolicyImport };
+        var window = new MainWindow(path, origin => new RouterClient(origin, router));
+        T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        window.Show();
+        try
+        {
+            Find<CheckBox>("RemoteMode").IsChecked = true;
+            Find<TextBox>("Address").Text = address.ToString();
+            Find<TextBox>("Password").Text = "example";
+            Find<Button>("ConnectButton").Press();
+            while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, timeout.Token);
+            Find<Button>("VpnPageButton").Press();
+            Assert.True(Find<StackPanel>("VpnPendingDetails").IsVisible);
+            Assert.Contains("— 1", Find<TextBlock>("VpnPendingHint").Text);
+            Assert.False(Find<CheckBox>("EnableImported").IsVisible);
+            if (cancel) Find<Button>("VpnCancelImport").Press();
+            else
+            {
+                using var stream = new MemoryStream(Encoding.UTF8.GetBytes(Amnezia));
+                await window.StageWireGuardStreamAsync(stream, true, "Office.conf");
+            }
+            Assert.True(Find<Grid>("PlanPage").IsVisible);
+            var row = Assert.Single(Find<ListBox>("PlanList").Items.Cast<PlanRow>());
+            Assert.Equal(cancel ? "no interface Wireguard0" : "system configuration save", row.Commands);
+            if (!cancel) Assert.Contains("— 1", row.Description);
+            Assert.DoesNotContain("Guest", row.Description);
+            Assert.Empty(router.Commands);
+            Assert.True(Find<Button>("ApplyPlanButton").IsEnabled);
+            Find<Button>("ApplyPlanButton").Press();
+            while (!Find<Button>("VpnPageButton").IsEnabled) await Task.Delay(10, timeout.Token);
+            Assert.False(Find<Grid>("PlanPage").IsVisible, Find<TextBlock>("PlanSummary").Text);
+            Assert.Equal(row.Commands, Assert.Single(router.Commands));
+            Assert.False(ApplyJournal.HasPending(journal));
+            if (!cancel) Assert.False(window.TunnelCard("Wireguard0").Tunnel.Enabled);
+        }
+        finally { window.Close(); folder.Delete(true); }
+    }
+
+    [Theory]
+    [InlineData("legacy")]
+    [InlineData("no-peer")]
+    [InlineData("no-address")]
+    [InlineData("no-global")]
+    [InlineData("other-policy")]
+    [InlineData("existing-alias")]
+    [InlineData("preexisting-rule")]
+    [InlineData("foreign-route")]
+    [InlineData("foreign-permit")]
+    public void Journal_does_not_attribute_ambiguous_policy_changes_to_the_import(string reason)
+    {
+        var before = BeforePolicyImport;
+        var draft = new RouteDraft(Router, before);
+        Assert.Null(draft.StageWireGuardFile(Amnezia, true));
+        var tag = reason == "legacy" ? "" : PendingTunnel.ImportTag(draft.Import!);
+        var current = InterruptedPolicyImport;
+        switch (reason)
+        {
+            case "no-peer": current = current.Replace($"wireguard peer {Key(2)}", ""); break;
+            case "no-address": current = current.Replace("ip address 10.77.0.9 255.255.255.255", ""); break;
+            case "no-global": current = current.Replace("ip global 1", ""); break;
+            case "other-policy": current = current.Replace("ip policy Guest", "ip policy Other"); break;
+            case "existing-alias":
+                before += "\ninterface Bridge1\n    rename Wireguard0";
+                current += "\ninterface Bridge1\n    rename Wireguard0";
+                break;
+            case "preexisting-rule":
+                before = before.Replace("\nexit", "\n    no permit global Wireguard0\nexit");
+                current = current.Replace("\nexit", "\n    no permit global Wireguard0\nexit");
+                break;
+            case "foreign-route": current += "\nip route 198.51.100.0/24 Uplink"; break;
+            case "foreign-permit": current = current.Replace("no permit global", "permit global"); break;
+        }
+        Assert.Null(PendingTunnel.Detect("id", tag, before, current));
+    }
+
+    [AvaloniaTheory]
+    [InlineData("save-no-ack")]
+    [InlineData("save-delayed")]
+    [InlineData("save-read-failed")]
+    [InlineData("rejected")]
+    public async Task Interrupted_tunnel_rechecks_the_save_or_cancel_without_resending_a_command(string outcome)
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        var path = Path.Combine(folder.FullName, "address.txt");
+        File.WriteAllText(path + ".language", "ru");
+        var address = new Uri("https://office.example.org");
+        var journal = ApplyJournal.FileFor(path, address);
+        var before = new RouteDraft(address, BeforePolicyImport);
+        Assert.Null(before.StageWireGuardFile(Amnezia, true, fileName: "Office.conf"));
+        using (var writing = new ApplyJournal(journal)) writing.Begin(before);
+        var router = new ImportRouter(outcome, baseline: BeforePolicyImport) { PendingConfig = InterruptedPolicyImport };
+        var window = new MainWindow(path, origin => new RouterClient(origin, router));
+        T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        window.Show();
+        try
+        {
+            Find<CheckBox>("RemoteMode").IsChecked = true;
+            Find<TextBox>("Address").Text = address.ToString();
+            Find<TextBox>("Password").Text = "example";
+            Find<Button>("ConnectButton").Press();
+            while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, timeout.Token);
+            Find<Button>("VpnPageButton").Press();
+            if (outcome == "rejected") Find<Button>("VpnCancelImport").Press();
+            else
+            {
+                using var stream = new MemoryStream(Encoding.UTF8.GetBytes(Amnezia));
+                await window.StageWireGuardStreamAsync(stream, true, "Office.conf");
+            }
+            Assert.Empty(router.Commands);
+            Assert.True(Find<Button>("ApplyPlanButton").IsEnabled);
+            Find<Button>("ApplyPlanButton").Press();
+            while (!Find<Button>("VpnPageButton").IsEnabled) await Task.Delay(10, timeout.Token);
+            var notice = Find<TextBlock>("JournalNotice");
+            if (outcome == "rejected")
+            {
+                Assert.Contains("подтвердить удаление", Find<TextBlock>("PlanSummary").Text);
+                Assert.Contains("Импорт туннеля не завершён", notice.Text);
+                Find<Button>("VpnPageButton").Press();
+                Assert.True(Find<Button>("VpnCancelImport").IsVisible);
+                Assert.True(ApplyJournal.HasPending(journal));
+                Assert.Equal("no interface Wireguard0", Assert.Single(router.Commands));
+                return;
+            }
+            if (outcome is "save-delayed" or "save-read-failed")
+            {
+                if (outcome == "save-delayed")
+                {
+                    Assert.Contains("Отмена и повторное сохранение заблокированы", notice.Text);
+                    Assert.Contains("interface Wireguard", notice.Text);
+                }
+                else Assert.Contains("Не удалось связаться с роутером", notice.Text);
+                Assert.DoesNotContain("Guest", notice.Text);
+                Assert.DoesNotContain(Key(2), notice.Text);
+                Assert.True(ApplyJournal.HasPending(journal));
+                Find<Button>("VpnPageButton").Press();
+                Assert.False(Find<Button>("VpnCancelImport").IsVisible);
+                Assert.False(Find<Button>("ImportWireGuard").IsEnabled);
+                router.SavedOverride = InterruptedPolicyImport;
+                var refresh = Find<Button>("JournalRefresh");
+                Assert.True(refresh.IsEffectivelyVisible);
+                refresh.Press();
+                while (!Find<Button>("RefreshRouter").IsEnabled) await Task.Delay(10, timeout.Token);
+            }
+            Assert.False(Find<Button>("JournalRefresh").IsVisible);
+            Assert.Contains("сохранение подтверждено", notice.Text);
+            Assert.False(ApplyJournal.HasPending(journal));
+            Find<Button>("VpnPageButton").Press();
+            Assert.False(window.TunnelCard("Wireguard0").Tunnel.Enabled);
+            Assert.False(Find<Button>("VpnCancelImport").IsVisible);
+            Assert.Equal(1, router.Logins);
+            Assert.Equal("system configuration save", Assert.Single(router.Commands));
+        }
+        finally { window.Close(); folder.Delete(true); }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Recovery_rechecks_the_exact_exclusions_before_save_or_removal(bool cancel)
+    {
+        var draft = new RouteDraft(Router, BeforePolicyImport);
+        Assert.Null(draft.StageWireGuardFile(Amnezia, false, fileName: "Office.conf"));
+        var pending = PendingTunnel.Detect("id", PendingTunnel.ImportTag(draft.Import!), BeforePolicyImport, InterruptedPolicyImport);
+        Assert.Equal(1, pending?.PolicyExclusions);
+        if (cancel)
+        {
+            draft.Undo(0);
+            Assert.True(draft.StageImportCancellation(pending!));
+        }
+        else Assert.True(draft.Import!.Resume(pending!, InterruptedPolicyImport, new(BeforePolicyImport)));
+        var router = new ImportRouter(baseline: BeforePolicyImport)
+        {
+            PendingConfig = InterruptedPolicyImport.Replace("    no permit global Wireguard0\n", "")
+        };
+        using var client = new RouterClient(Router, router);
+        var error = await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(draft, null, default));
+        Assert.Equal(RouterError.StateMismatch, error.Kind);
+        Assert.Empty(router.Commands);
     }
 
     [Fact]
@@ -1284,6 +1568,8 @@ public class WireGuardImportTests
         public List<string> Commands { get; } = [];
         public string? PendingConfig { get; set; }
         public string? SavedOverride { get; set; }
+        public Func<string, string>? AfterSetup { get; set; }
+        public int Logins { get; private set; }
 
         private string Running()
         {
@@ -1301,12 +1587,17 @@ public class WireGuardImportTests
                 "\n    wireguard peer " + Key(2) + "\n" + string.Join('\n', peerSettings.Select(s => "        " + s)) +
                 (peerConnection == null ? "" : "\n        " + peerConnection) +
                 "\n    !\n    " + (Commands.LastOrDefault(c => c is "interface Wireguard1 up" or "interface Wireguard1 down") == "interface Wireguard1 up" ? "up" : "down");
-            return baseline + "\n" + block + (failure == "foreign-change" ? "\nip route 192.0.2.0/24 ISP" : "");
+            var result = baseline + "\n" + block + (failure == "foreign-change" ? "\nip route 192.0.2.0/24 ISP" : "");
+            return AfterSetup?.Invoke(result) ?? result;
         }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
-            if (request.RequestUri!.AbsolutePath == "/auth") return new(HttpStatusCode.OK);
+            if (request.RequestUri!.AbsolutePath == "/auth")
+            {
+                Logins++;
+                return new(HttpStatusCode.OK);
+            }
             if (request.RequestUri.AbsolutePath == "/rci/show/interface") return new(HttpStatusCode.NotFound);
             if (request.RequestUri.AbsolutePath == "/rci/show/version")
                 return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { release }) };
@@ -1316,7 +1607,12 @@ public class WireGuardImportTests
                     ["server-tls"] = new { address = "192.0.2.10", port = 853, sni = "dns.example" },
                     ["proxy-stat"] = "Total incoming requests: 1\nProxy requests sent: 1\nR.Sent A.Rcvd NX.Rcvd\n127.0.0.1 1053 1 1 0"
                 }) };
-            if (request.RequestUri.AbsolutePath == "/ci/startup-config.txt") return new(HttpStatusCode.OK) { Content = new StringContent(SavedOverride ?? saved ?? baseline) };
+            if (request.RequestUri.AbsolutePath == "/ci/startup-config.txt")
+            {
+                if (failure == "save-read-failed" && saved != null && SavedOverride == null)
+                    throw new HttpRequestException("Temporary failure");
+                return new(HttpStatusCode.OK) { Content = new StringContent(SavedOverride ?? saved ?? baseline) };
+            }
             if (request.RequestUri.AbsolutePath == "/rci/show/running-config")
                 return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { message = Running().Split('\n') }) };
             Assert.Equal("/rci/", request.RequestUri.AbsolutePath);
@@ -1324,7 +1620,11 @@ public class WireGuardImportTests
             var cmd = body!.RootElement.GetProperty("parse").GetString()!;
             Commands.Add(cmd);
             string status = "message";
-            if (cmd == "system configuration save") saved = Running();
+            if (cmd == "system configuration save")
+            {
+                if (failure != "save-delayed") saved = Running();
+                if (failure is "save-no-ack" or "save-delayed" or "save-read-failed") status = "error";
+            }
             else if (cmd == "no interface Wireguard0")
             {
                 if (failure == "rejected") status = "error";

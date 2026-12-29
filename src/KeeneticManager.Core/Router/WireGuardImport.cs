@@ -81,7 +81,9 @@ public sealed class WireGuardImport
         if (pending.Fingerprint != new RouterClient.ConfigurationState(running).Fingerprint()) return false;
         var initial = pending.NeedsSetup ? new CreationDefaults() : null;
         var rest = VerifyAndRemoveInterface(running, out _, initial);
-        return rest != null && baseline.Matches(rest) &&
+        var newGlobal = pending.RecordedImport && initial == null ? Name : null;
+        return rest != null && baseline.MatchesImportRemainder(rest, newGlobal, out _, out var exclusions) &&
+            exclusions == pending.PolicyExclusions &&
             (initial == null || initial.CanContinue && initial.IgnoresDns == pending.IgnoreDns);
     }
 
@@ -330,10 +332,13 @@ public sealed class WireGuardImport
                 {
                     if (found) { mismatch = "[Interface]"; return null; }
                     found = true;
+                    other.AppendLine();
                     continue;
                 }
             }
             if (!inside) { other.AppendLine(line); continue; }
+            // Сохраняем исходные номера строк для диагностики изменений за пределами туннеля.
+            other.AppendLine();
             var command = line.Trim();
             if (command.Length == 0) continue;
             if (command is "!" or "exit") { peer = false; continue; }

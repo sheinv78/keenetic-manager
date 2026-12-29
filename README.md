@@ -8,13 +8,13 @@ Keenetic Manager is a Windows and Linux desktop app for managing IPv4 and DNS ro
 
 The app and configuration editor follow the system theme by default. Select the light or dark theme at the bottom of the sidebar or on the editor toolbar. Both windows share this setting and remember it after restart. Select **System theme** to resume automatic switching.
 
-**[Release 0.6.2](https://github.com/sheinv78/keenetic-manager/releases/tag/v0.6.2)**
+**[Release 0.7.0](https://github.com/sheinv78/keenetic-manager/releases/tag/v0.7.0)**
 
-[Windows x64 installer](https://github.com/sheinv78/keenetic-manager/releases/download/v0.6.2/KeeneticManager-0.6.2-win-x64-setup.exe) · [Windows x64 ZIP](https://github.com/sheinv78/keenetic-manager/releases/download/v0.6.2/KeeneticManager-0.6.2-win-x64.zip) · [Debian and Ubuntu x64](https://github.com/sheinv78/keenetic-manager/releases/download/v0.6.2/keenetic-manager_0.6.2_amd64.deb)
+[Windows x64 installer](https://github.com/sheinv78/keenetic-manager/releases/download/v0.7.0/KeeneticManager-0.7.0-win-x64-setup.exe) · [Windows x64 ZIP](https://github.com/sheinv78/keenetic-manager/releases/download/v0.7.0/KeeneticManager-0.7.0-win-x64.zip) · [Debian and Ubuntu x64](https://github.com/sheinv78/keenetic-manager/releases/download/v0.7.0/keenetic-manager_0.7.0_amd64.deb)
 
 All three packages include .NET. Download the matching `.sha256` file from the release page to verify your package.
 
-**Upgrading to 0.6.2.** In version 0.4.1 or later, select **Updates → Check for app updates** and open the release page. Versions 0.3.0 and 0.4.0 only check RockBlack lists, so use the download links above. Quit the app, including the tray icon. On Windows, run the installer over the existing installation or extract the ZIP into a separate folder. On Debian or Ubuntu, install the new DEB using the command below. You can keep the previous installation in place during the upgrade.
+**Upgrading to 0.7.0.** In version 0.4.1 or later, select **Updates → Check for app updates** and open the release page. Versions 0.3.0 and 0.4.0 only check RockBlack lists, so use the download links above. Quit the app, including the tray icon. On Windows, run the installer over the existing installation or extract the ZIP into a separate folder. On Debian or Ubuntu, install the new DEB using the command below. You can keep the previous installation in place during the upgrade.
 
 [Windows setup](#windows-x64-installer) · [ZIP](#windows-x64-zip) · [Linux setup](#linux-x64-deb) · [Run from source](#run-from-source)
 
@@ -22,7 +22,7 @@ All three packages include .NET. Download the matching `.sha256` file from the r
 
 ## Check a service’s routes and choose a VPN
 
-The screenshots show Keenetic Manager 0.6.2 with a simulated router and a sample catalog. In version 0.3.0, the **IPv4 rules** tab was called **Configured**.
+The screenshots show Keenetic Manager 0.7.0 with a simulated router and a sample catalog. In version 0.3.0, the **IPv4 rules** tab was called **Configured**.
 
 Open **Router**, enter the address, username and password, then click **Connect** or press Enter in the password field.
 
@@ -50,9 +50,9 @@ Before your first change, back up the settings using **Configuration → Export 
 
 ## Windows x64 installer
 
-In PowerShell, run `Get-FileHash .\KeeneticManager-0.6.2-win-x64-setup.exe -Algorithm SHA256` and compare the result with the checksum in the `.sha256` file. For the ZIP, substitute the archive name.
+In PowerShell, run `Get-FileHash .\KeeneticManager-0.7.0-win-x64-setup.exe -Algorithm SHA256` and compare the result with the checksum in the `.sha256` file. For the ZIP, substitute the archive name.
 
-Run `KeeneticManager-0.6.2-win-x64-setup.exe`. Setup adds a Start menu shortcut for the current user and offers an optional desktop shortcut. It includes .NET and requires no administrator privileges. Start the app manually after installation. Saved credentials may reconnect automatically.
+Run `KeeneticManager-0.7.0-win-x64-setup.exe`. Setup adds a Start menu shortcut for the current user and offers an optional desktop shortcut. It includes .NET and requires no administrator privileges. Start the app manually after installation. Saved credentials may reconnect automatically.
 
 Close the app before updating. If background mode is enabled, choose **Exit** from the tray menu. Run the new installer. If a portable copy starts at login, enable that option again in the installed app.
 
@@ -68,7 +68,7 @@ To create a local build, use Windows x64, PowerShell 7.2 or newer and the .NET 1
 
 ## Linux x64 DEB
 
-Place the package and its `.sha256` file in the same folder. In that folder, run `sha256sum -c keenetic-manager_0.6.2_amd64.deb.sha256`. If verification succeeds, run `sudo apt install ./keenetic-manager_0.6.2_amd64.deb`. Start **Keenetic Manager** from the application menu or run `keenetic-manager`. The .NET runtime is included. Run `keenetic-manager --check-startup` to check both interface languages without connecting to a router.
+Place the package and its `.sha256` file in the same folder. In that folder, run `sha256sum -c keenetic-manager_0.7.0_amd64.deb.sha256`. If verification succeeds, run `sudo apt install ./keenetic-manager_0.7.0_amd64.deb`. Start **Keenetic Manager** from the application menu or run `keenetic-manager`. The .NET runtime is included. Run `keenetic-manager --check-startup` to check both interface languages without connecting to a router.
 
 To build locally, run `bash packaging/build-linux.sh` from the repository root on Debian or Ubuntu amd64 with a graphical session (including WSLg), .NET 11 SDK, Python 3, dpkg and desktop-file-utils. The script validates the desktop entry, compares the extracted files and checks startup before writing the DEB and SHA-256 file to `bin/releases`.
 
@@ -93,7 +93,9 @@ For Visual Studio Code, install Microsoft's C# extension, open the `keenetic-man
 1. Open **Router** and choose **+ Add router**. Enter a unique name, address and username. For a remote device, enable **Connect over the internet**.
 2. Choose **Save profile**. The router appears under **My routers**. Each tile has **Edit** and **Delete** buttons. To sign in without a profile when a saved router is selected, choose **Manual entry**.
 3. Enter the password and connect. If you enabled **Save password in the system credential store**, the app saves it after a successful login. Each profile has a separate credential. Changing the address, mode or username, opting out or deleting the profile clears its stored password.
-4. To open this profile on launch, select **Default router at startup** in the profile editor and save the change. A star identifies it in the list. Save its password to sign in automatically. **Disconnect** pauses automatic login until the next connection. With no default profile, the app checks for a saved manual local login.
+4. To return to the last router, select **Connect to the last router on startup** under **My routers**. The app remembers the router after reading its settings successfully, including a connection made earlier in this session. On the next launch, it tries to sign in once with the saved password. Without a saved password, it opens the sign-in form. **Disconnect** pauses automatic sign-in until the next connection.
+
+This option is off by default. When off, the app opens the starred profile selected using **Default router at startup** in the profile editor. With no starred profile, it checks for a saved manual local login. Choosing the last router keeps your star in place. If sign-in fails or you delete the last profile, the app will not switch to a different router.
 
 Only one router can be connected at a time. A green tile marks the active router. Apply or undo any pending changes, then select another tile or choose **Switch router** for manual entry. The current session stays open until you choose **Connect**. If sign-in fails, you’ll need to reconnect to the previous router.
 
@@ -102,6 +104,17 @@ Service assignments come from the router. Each profile has its own custom networ
 ### Remote connections
 
 Local connections are the default. For a remote router, open **Router**, select **Connect over the internet** and enter the hostname or IP address with an optional port, for example `router.example.org:8443`. Use an existing Keenetic management endpoint that provides access to the router API. The app uses HTTPS with system certificate validation and no HTTP fallback. Paths, query parameters and credentials in the address are rejected.
+
+For KeenDNS, leave remote access set to **HTTPS only**. The manager does not use Telnet or SSH. Use the router's own account.
+
+The manager automatically selects [NDW4](https://github.com/Eralde/rci-tools/blob/main/docs/AUTH.md) when the router offers it. Older firmware continues to use NDW2. This applies to both local connections and KeenDNS.
+
+On remote HTTPS connections, some routers offer both methods but return an NDW4 challenge without a `data` parameter or an `X-NDM-Data` header after receiving the username. In this case, the manager offers **Sign in with NDW2** below the error. To use it, enter the password again and select that button. The manager checks that the same router still offers both methods. This choice applies only to the current session. There is no automatic retry.
+
+- If **DNS could not resolve the router address**, compare the profile's host name with the browser address bar. The manager uses the system DNS resolver. Your browser may have its own DNS settings.
+- A `GET /auth` challenge error means that the manager did not receive the sign-in parameters. Check the web interface address and port.
+- With NDW2, an `HTTP 401` response to `POST /auth` means that sign-in failed. With NDW4, the first two `401` responses carry the sign-in parameters and the router's signature. If verification fails, the manager stops without retrying with NDW2.
+- If the router returns `HTTP 401` while reading `startup-config`, check permission to read system files. In that case the manager keeps the saved password and pauses automatic sign-in.
 
 **Recent addresses** lists up to ten successful manual remote connections without usernames or passwords. Select an address to sign in again or choose **Remove from list**. Manual remote connections require a password each time. To sign in to a remote router automatically at startup, save its password in a named profile and make it the default.
 
@@ -115,11 +128,33 @@ After signing in, open **Router** to see the address, username, last read time a
 
 If a read returns HTTP 401, the app tries to renew the session once and repeat the read. Concurrent requests share the same sign-in attempt. If it fails, open **Router** and sign in again. You can resume an unsubmitted plan after the app verifies the configuration. Use the same address, connection mode, profile and username. Configuration commands are never replayed automatically.
 
-Manual local sign-in stores the password in the system credential store. If no default profile is set, the app tries once on the next launch to reconnect and read a fresh snapshot. Pending commands require explicit approval. **Disconnect** or successfully opening a configuration file removes the saved manual local login. If the router is temporarily unreachable, choose **Connect** to retry. The saved password is scoped to the scheme, host, port and username. If the router rejects it, enter the new password.
+Manual local sign-in stores the password in the system credential store. When this login is selected for startup, the app tries once to reconnect and read a fresh snapshot. Pending commands require explicit approval. **Disconnect** or successfully opening a configuration file removes the saved manual local login. If the router is temporarily unreachable, choose **Connect** to retry. The saved password is scoped to the scheme, host, port and username. If the router rejects it, enter the new password.
 
 Windows stores the password in the current user's Credential Manager. On Linux, automatic reconnection requires a Secret Service provider and the `secret-tool` utility (the `libsecret-tools` package on Debian and Ubuntu). Manual sign-in is available when the credential store is unavailable.
 
+### If settings differ when you connect
+
+Choose **Show differences** below the warning to inspect the last read. The app groups unmatched lines by command and shows the count and first line number in each snapshot. A changed entry counts on both sides. Device names, addresses and values stay hidden. For `known host`, the warning includes the number of known device entries in each snapshot.
+
+For `ip route`, the warning shows the number of static IPv4 routes in each snapshot. When one unmatched pair remains for a network, the app identifies differences in the gateway or interface, options and comments. It counts duplicate entries and ignores route order. For a default route of the form `ip route default <IPv4 gateway> <interface>`, the app accepts an unambiguous `rename` alias and the corresponding system interface name when the gateway matches.
+
+Check those settings in the web interface, then select **Refresh data**. This only reads the settings. Writes stay blocked while the configurations differ.
+
+### Update KeeneticOS
+
+The app checks for KeeneticOS updates in the background when you connect or refresh the router snapshot. Open **Updates → KeeneticOS** to see the result or choose **Check** to check again. The app skips the automatic check during journal recovery, when the configurations differ or when a plan is pending.
+
+**Install update…** is available for a verified newer release on the current channel when the catalog selection matches the installed components in that catalog. Finish any pending operations and reconcile the configurations first.
+
+The current firmware can report components absent from the update catalog. If the app can verify the entire catalog selection, it shows the number of components outside the catalog and lets you continue. It cannot verify whether those components will be retained. If the catalog selection would add or remove a component, review the selection in the web interface.
+
+Check the address and version. Once you choose **Install and reboot**, the app saves a local configuration backup and requests a [KeeneticOS online update](https://support.keenetic.com/hero/kn-1012/en/16054-updating-os-online.html). Keep the router powered and connected to the internet during the update.
+
+The app closes the old session after sending the request. The sign-in reminder means the result still needs verification. When the router is back online, select the same profile and choose **Connect**. The app checks the version and both configurations without repeating the installation.
+
 ### Work offline
+
+You can use **Service catalog**, run a **DNS test** from your computer, open **Configuration** and check **Updates** while disconnected. VPN and domain zones become available after sign-in. Open a cached snapshot or file to view routes. You can also review a pending plan before reconnecting.
 
 - **Saved routes.** In **Router**, select the same profile or enter the same address, mode and username you used for a manual connection. If a snapshot is available, choose **Open saved routes**. No password is required. This read-only copy contains route data only. To include the active table, open **Active** while connected and wait for it to load.
 - **Configuration file.** Choose **Configuration → Open configuration…**, then open **Routes**. Successfully opening a file ends the current router session. You can analyze routes and preview changes. To apply changes, connect and rebuild the plan from the router snapshot. Opening a file leaves the router settings untouched.
@@ -141,10 +176,19 @@ When connected with an empty plan, **Review route plan** lets you review additio
 
 ### Recover an interrupted plan
 
-Reconnect to the same address or choose **Refresh data**. The app checks the running and saved configurations against its local journal. New writes are blocked until the review is complete.
+On the same computer, reopen the manager and select the same router address. A reminder on the sign-in screen indicates an unfinished operation in the local journal. Connect or choose **Refresh data** if already connected. The app checks the running and saved configurations against the journal. New writes are blocked until the review is complete.
+
+For interrupted tunnel transfers (IPv4 and DNS lists) and changes to route exclusivity, the app opens the recovery plan when it can reconstruct the exact operation. It shows how many commands took effect and how many remain before saving. Choose an action and review the commands. Switching between previews sends nothing to the router.
+
+- **Restore original rules** → **Confirm route rollback** undoes the verified changes without saving or rebooting.
+- **Continue interrupted plan** → **Continue and save** rechecks both configurations, runs only the remaining commands and verifies the save. For transfers, the app also checks the destination tunnel and active IPv4 paths. If every change has already taken effect, only the save command remains.
+
+![Interrupted plan with five commands applied and three DNS commands remaining before saving](assets/vpn-recovery-en.png)
+
+Continuation is unavailable if the plan included a temporary probe route or the app cannot verify every remaining command. The app never repeats a save after a lost response.
 
 - If both match the original or the verified target, the app reports the result without resending commands.
-- If the unsaved route changes match the opening steps of the plan exactly, choose **Review interrupted operation**. Check the reverse commands and choose **Confirm route rollback**. The app rechecks both configurations and undoes these changes without saving or rebooting.
+- If only rollback is available, choose **Review interrupted operation**, check the reverse commands and choose **Confirm route rollback**.
 - If the configurations agree with each other but differ from the expected result, inspect the settings on the router. To keep them, choose **Close journal entry** in the recovery plan. This sends no configuration commands.
 - If the configurations differ and the app cannot verify a safe rollback, inspect the router settings. If a save may still be in progress, wait for it to finish and refresh again.
 
@@ -157,6 +201,10 @@ Open **Routes → IPv4 rules** and search by group name, network or interface. C
 A group contains only the networks already assigned to a service or routes with the same comment. Switching YouTube leaves the separate Facebook+YouTube group on its current connection. If a shared network cannot be split safely, the app stops before staging any changes.
 
 **All routes** opens the complete table, including unnamed routes. Files and offline snapshots open directly in this view. The table shows the outgoing interface, options and comment separately. In a narrow window, scroll horizontally to see all columns. **Repeats line** shows the line number of the first identical route. The tables default to **By service**. You can search configured routes, group by outgoing interface or comment, and sort by network, prefix length, outgoing interface or source line.
+
+To change **exclusive routing** for multiple rules, choose **Select routes** and mark individual networks, a group or all visible rows. Group by next hop to select a single tunnel. Choose **Exclusive route…** (**Exclusive…** in compact view), then **Enable** or **Disable**. Each action shows how many rules will change. Review and confirm the plan.
+
+Exclusive routing blocks traffic to the network when its interface is unavailable. Enabling sets `auto reject`. Disabling keeps `auto`. Interfaces and comments stay unchanged. Choose one rule per network through a configured interface with no gateway, metric or options other than `auto` or `auto reject`. Exclude the default route. The app removes and immediately re-adds each rule. Traffic may briefly stop or use another interface during replacement. Plans containing only these replacements default to batches of up to 16 command pairs per request.
 
 **Active** shows the last IPv4 table read from the router, including the interface, gateway and metric. If no table has been loaded yet, opening the tab while connected retrieves it. The group heading shows the route count next to each service name. Routes with multiple services from the same source appear together under **Shared networks**. Select the **Services** button with the match count to see the list for that network. You can also group by interface or turn grouping off. Search by service, comment, network, interface or gateway. Switching tabs preserves your results, grouping and filter. Choose **Read again** to refresh the table.
 
@@ -286,15 +334,17 @@ Domains missing from the idle log for that IP appear first. Counts show queries.
 
 ## Updates and background mode
 
-**App updates.** Keenetic Manager checks GitHub for the latest stable release at startup and every six hours while running, including in the Windows system tray. When a new version is available, choose **Get the update on GitHub** at the bottom of the window. On the release page, download the package for your system and install it manually. If a check fails, the app retries in 30 minutes. Choose **Updates → Check for app updates** to check at any time. These checks run independently of the list schedule and work without a router connection.
+When updates are available, the **Updates** menu item and the relevant cards are highlighted. Below the total count, the menu shows the available KeeneticOS and Keenetic Manager versions and the number of services with changes. The system tray tooltip shows the same summary. Each highlight clears independently.
 
-**Service lists.** By default the app checks the RockBlack catalog at startup. Choose **Updates → Check lists** to check manually. Fetching the catalog from GitHub works without a router connection. The first valid snapshot becomes the baseline. Identical networks and domains advance the revision silently. Open the in-app notification or the Windows tray menu to review changed services. Brackets show intersecting routes, interfaces and owners from the current snapshot.
+**App updates.** Keenetic Manager checks GitHub for the latest stable release at startup and every six hours while running, including in the Windows system tray. When a new version is available, open **Updates** and choose **Get the update on GitHub** in the Keenetic Manager card. On the release page, download the package for your system and install it manually. If a check fails, the app retries in 30 minutes. Choose **Updates → Keenetic Manager → Check** to check at any time. These checks run independently of the list schedule and work without a router connection.
+
+**Service lists.** By default the app checks the RockBlack catalog at startup. Choose **Updates → Service lists → Check** to check manually. Fetching the catalog from GitHub works without a router connection. The first valid snapshot becomes the baseline. Identical networks and domains advance the revision silently. Open **Updates** from the app or the Windows tray menu to review changed services. Brackets show intersecting routes, interfaces and owners from the current snapshot.
 
 **Accept entire RockBlack revision locally** replaces the whole catalog after you complete or undo any open plan. Separate ZIP files retain the accepted and pending versions across restarts. Missing lists and incomplete downloads prevent replacement. To update the routes, choose **Via tunnel** or **Direct** again in **Services**. Router changes require separate approval.
 
 Custom service checks are opt-in per router profile. They send saved names to the computer’s DNS server and respect excluded addresses. **Review service changes** reuses those answers. Until you save a snapshot, DNS results stay in memory.
 
-Closing the window exits the app by default. To schedule checks, enable **Keep running in the system tray when closed or minimized**.
+Closing the window exits the app by default. To schedule checks, open **List settings and schedule** in the Service lists card and enable **Keep running in the system tray when closed or minimized**.
 
 - **Windows.** Closing or minimizing hides the window in the tray. Use the tray menu to open the window, plan or updates, check lists or exit. Launching again restores the current window. **Start at Windows sign-in** is available when running the app executable. Disabling background mode also turns off login startup.
 - **Linux.** Scheduled checks run while the app is open. Minimizing keeps the app on the taskbar and closing exits.
@@ -387,6 +437,8 @@ In **VPN connections**, each tunnel has its own card with its name, interface ID
 
 Opening this page reads the current interface states. **Disabled** means the interface is off. **Offline** indicates a connectivity problem. If the router cannot report a state, the label identifies the saved snapshot as the source. When the current state differs from the saved one, check pending changes and refresh the snapshot before switching.
 
+The count includes IPv4 routes and DNS lists considered for transfer. When the count is zero, the **No bindings** badge appears only if the snapshot has no other references to the tunnel and Internet access through it is not configured. A default route or a policy can still use a tunnel with a zero count.
+
 In this example, London has three routes to move to Amsterdam. If both tunnels are already set up, [skip to choosing the direction](#choose-the-direction-and-review-the-plan).
 
 ![London and Amsterdam tunnel cards with Transfer routes next to Add tunnel](assets/vpn-cards-en.png)
@@ -407,7 +459,11 @@ AmneziaWG profiles can include Jc, Jmin, Jmax, S1–S4, H1–H4 numbers or range
 
 ### Resume or cancel an interrupted import
 
-You can cancel before applying the plan without changing the router. If import stopped before saving, reconnect to the same router from the same computer and user account. Open **VPN connections** and check the new disabled tunnel on the separate **Finish tunnel import** card.
+You can cancel before applying the plan without changing the router. If the router rejects a command or verification finds a mismatch, the app checks the journal in the same session. If the session has ended, reconnect to the same router from the same computer and user account. Open **VPN connections** and check the new disabled tunnel on the **Finish tunnel import** card.
+
+The router may exclude the new tunnel from some Internet access policies. In that case, the recovery card and the save plan show how many policies exclude the tunnel. Saving preserves these exclusions.
+
+If the import reached the save step and the result is still unknown, click **Refresh data**. The check never resends changes. Canceling and saving again stay blocked while the running and saved configurations differ. Once the save is confirmed, the tunnel appears on a regular VPN card.
 
 - **Verify against file…** — select the original `.conf`. If the router only created an empty disabled interface, the app checks the address and peer public key against the import journal. Review the endpoint and other settings in the **Continue tunnel setup** plan. Once you confirm, the app configures the existing interface and saves it disabled. If the tunnel is already configured and all visible settings match the file, the only command in the plan is `system configuration save`. The router may hide secret keys. Only approve a tunnel you recognize.
 - **Cancel import** — check the interface ID in the plan. **Remove unsaved tunnel** removes that interface from the running configuration without saving or restarting. **Keep tunnel** returns to the card without making changes. Imports from older versions require the original file because their journal does not identify the operation type.
@@ -422,6 +478,18 @@ Choose **Set name** on an unnamed tunnel’s card or **Rename** to change an exi
 
 On a WireGuard or AmneziaWG card, **Enable tunnel** and **Disable tunnel** open a separate plan. Check the interface name and confirm. Disabling a tunnel may interrupt router access or redirect traffic. Static routes keep their assigned interfaces. The enabled state reflects the router configuration. Test peer connectivity separately. Switching is unavailable if the configured state is ambiguous.
 
+If the save reply is lost, the app checks the running and saved configurations against the journal. Keep the tunnel switch as it is. If disconnected, reconnect to the same router. Click **Refresh data** if the result is still unconfirmed. Switching a tunnel does not start the Fail-safe timer.
+
+### Transfer using startup-config
+
+In **Connect over the internet** mode, open **Transfer routes…** and select **Replace startup-config and reboot the router** to reduce the number of requests for a large transfer. Leave this option unchecked to use commands. Local connections always use commands.
+
+Review the direction and plan. After you select **Replace file and reboot**, the app checks the running and saved configurations, backs up the original file and changes only the interface references in the planned IPv4 routes and DNS list bindings. It reads back the uploaded file and checks it against the plan before requesting a reboot. If the new settings are already active, the app skips the reboot.
+
+**The connection will drop during the reboot.** [Fail-safe mode](https://support.keenetic.com/hero/kn-1012/en/26242-fail-safe-configuration-mode.html) cannot recover the overwritten file. Arrange on-site access in case you need to [restore the backup](https://support.keenetic.com/hero/kn-1011/en/22355-restoring-router-settings-from-a-backup-configuration-file.html). If you lose the reply, avoid saving settings or repeating the transfer. Reconnect to the same router for a journal check. The app never falls back to commands automatically.
+
+Before a file replacement or a KeeneticOS update, the app shows the backup folder. On Windows this is `%LOCALAPPDATA%\KeeneticManager\router-address.txt.backups`. **Backups can contain private keys and passwords in plain text.** Keep these files private and restrict access to the folder.
+
 ### Choose the direction and review the plan
 
 The wizard includes manual and service IPv4 static routes and global DNS list routes still assigned to the source tunnel. The default route and DNS resolver settings stay unchanged. For individual networks use **Routes**. The wizard shows the same states as the tunnel cards.
@@ -432,7 +500,9 @@ With at least two tunnels, choose **Transfer routes…** next to **+ Add tunnel*
 
 ![Step 1. Two service routes and one manual route will move from London to Amsterdam](assets/vpn-transfer-en.png)
 
-For multiple IPv4 routes, the default batch size is **32**. Under **Routes per batch**, choose 16, 32, 64, 128 or **All at once**. Larger batches require fewer requests. The wizard shows how many networks can have both rules simultaneously. With 1,499 routes and a batch size of 32, at most 32 networks will have both rules at once. Disconnecting a VPN does not reduce the request size. The wizard leaves both tunnels in their current states. With **All at once** the router temporarily holds both old and new rules for every selected network. If the request is too large or times out, verify the current state before trying a smaller batch. Clear **Transfer IPv4 in batches** to send individual commands.
+The wizard defaults to batches of up to **32** IPv4 routes on the local network and **128** over the internet. Under **Advanced settings** → **Routes per batch**, choose 16, 32, 64, 128 or **All at once**. Larger batches require fewer requests. The wizard shows how many networks can have both rules simultaneously. With 1,499 routes and a batch size of 32, at most 32 networks will have both rules at once. Disconnecting a VPN does not reduce the request size. The wizard leaves both tunnels in their current states. With **All at once** the router temporarily holds both old and new rules for every selected network. If the request is too large or times out, verify the current state before trying a smaller batch. Clear **Transfer IPv4 in batches** to send individual commands.
+
+Use **Compare configurations** to check the plan before applying it. For remote transfers the app also checks active IPv4 routes, the destination tunnel status and fail-safe mode. This does not start the countdown. Each remote read of the running configuration can take up to 60 seconds. If a check fails, the app identifies the step and the reason. You can check the same plan again after resolving the issue.
 
 Use **Back** at the top of the window or press **Esc** to return from the plan to the selected tunnels, then to the cards. Going back clears the preview and keeps the selected direction and batch size for editing. Choose **Prepare transfer plan** to check the selection again. Routes only change after confirmation.
 
@@ -444,17 +514,43 @@ Only when firmware does not report the connection status does the app offer a pi
 
 ![Step 2. Three pairs of route commands, a back button and a separate option to cancel the entire transfer](assets/vpn-plan-en.png)
 
+If a command goes unconfirmed, the plan shows which step stopped and why. For an individual command, the wizard identifies the network or DNS list and, when available, the command’s position in the batch and the router’s numeric code. If the response count differs from the command count, the wizard shows both counts. In that case the order of responses cannot reliably identify the affected network.
+
+If adding or removing an IPv4 batch fails, the app shows the batch number and the number of routes verified before the failure. This count excludes any partial changes in the last request and any subsequent rollback. If verification or recovery also fails, both errors and available HTTP status codes remain visible. Reconnect to the same router profile to check the journal. Wait for this check before retrying, saving settings manually or replacing `startup-config`.
+
 The second step shows the direction, route count and command pair for each network and DNS list. If a list has multiple bindings or unsupported options, the wizard identifies the list and stops the entire transfer before any writes. **Cancel transfer** cancels the entire plan. After confirmation the app reads the connection status again. For each IPv4 batch it sends one request to add the new rules, verifies the running and saved configurations and checks the destination tunnel again using peer status or an approved ping. If the check fails, the original rules for that batch stay in place. If it succeeds, the app sends a second request to remove the old rules, checks both configurations again and verifies the active paths of all networks moved so far. The progress bar tracks these checks.
 
-After the IPv4 routes, the app switches one DNS list at a time. It checks connectivity to the destination, removes the old binding and adds the new one. It verifies both configurations after each command. The rule may briefly stop taking effect between the two commands. Domains, addresses, exclusions and the `auto` and `reject` options stay intact. The app rechecks connectivity and paths before saving once, then verifies both the configuration and active paths after saving. No reboot is requested.
+After the IPv4 routes, the app switches one DNS list at a time. It checks connectivity to the destination, removes the old binding and adds the new one. It verifies both configurations after each command. The rule may briefly stop taking effect between the two commands. Domains, addresses, exclusions and the `auto` and `reject` options stay intact. The app rechecks connectivity and paths before saving the result, then verifies both the configuration and active paths after saving. No reboot is requested.
 
-If the router applies only part of a batch or the response is lost before saving, the app reads the configuration again and attempts to undo only the confirmed changes. Recovery is not guaranteed after concurrent edits, lost connectivity or a missing save response. After an interruption, reconnect and review the proposed rollback. Clear **Restore in batches** to restore one command at a time. Wait for verification to finish even if the app offers to close afterwards. Moving IPv4 routes in batches and then switching the remaining DNS lists was tested on a router. Recovery after an interrupted transfer was tested on a simulator. Traffic may be interrupted briefly.
+If the router applies only part of a batch or the response is lost before saving, the app reads the configuration again and attempts to undo only the confirmed changes. Recovery is not guaranteed after concurrent edits, lost connectivity or a missing save response. After an interruption, reconnect and [review the recovery options](#recover-an-interrupted-plan). Clear **Restore in batches** to restore one command at a time. Wait for verification to finish even if the app offers to close afterwards. Moving IPv4 routes in batches and then switching the remaining DNS lists was tested on a router. Recovery after an interrupted transfer was tested on a simulator. Traffic may be interrupted briefly.
 
 When connecting by hostname, check the path to the server's IP separately. The old tunnel remains available if you need to move the routes back. [Keenetic CLI reference for interface-bound ping](https://storage.googleapis.com/docs.help.keenetic.com/cli/4.1/en/cli_manual_kn-2410.pdf#page=663) · [WireGuard configuration example](https://support.keenetic.com/explorer-4g/kn-4910/en/43358-connecting-three-local-networks-via-wireguard-vpn.html)
 
+### Command-based transfers and tunnel removal over KeenDNS
+
+If the `running-config` read times out after the final save request, the app checks the remaining fail-safe time. When enough time remains, it reads both configurations once more over a new HTTPS connection. It does not replay the transfer or save commands. A mismatch or a second timeout leaves the transfer in the journal.
+
+If you see **“The plan is active”** after reconnecting, do not repeat the transfer. If connectivity works and no one else changed settings, choose **Confirm save…**, check the router address and select **Save on router**. The first button only opens a preview. The second rechecks both configurations and the timer. The app then sends a single fail-safe confirmation and verifies the result. Reconnecting on its own never confirms a save.
+
+If you have already saved the settings in the [fail-safe prompt](https://support.keenetic.com/hero/kn-1012/en/26242-fail-safe-configuration-mode.html) or the confirmation reply was lost, refresh router data in the app. If too little time remains for the check, use the web prompt while it is still visible. Review any unrelated changes first.
+
+In **Connect over the internet** mode the manager checks [Keenetic fail-safe mode](https://support.keenetic.com/hero/kn-1012/en/26242-fail-safe-configuration-mode.html) for route transfers and tunnel removal. Transfers leave the WAN and both tunnels online. If the router cannot report the protection state or a countdown is already running, the app stops before starting a new plan.
+
+Once you confirm, the manager checks both configurations, enables a five-minute timer if needed and requests a save of the unchanged settings. It waits for a verified countdown before changing rules and extends the timer between verified steps when necessary. Before committing the changes it checks access to the same address over a new HTTPS connection and verifies the settings again. After successful verification it turns off the timer only if it enabled it. A pre-existing timer keeps its original interval.
+
+If the reply to the command enabling fail-safe mode is lost, the app does not repeat the command. If the router responds again, the app can check both configurations and the timer in the same session. Once it confirms the original settings and no active countdown, it returns to the VPN list. Choose **Transfer routes…** and review the new plan. If the check could not finish, reconnect to the same router and wait for the journal review.
+
+If **all management sessions** lose connectivity, the router may reboot with the last saved configuration when the timer expires. Other open sessions can prevent rollback. After an interruption reconnect to the same address, check fail-safe mode and review the journal. The mode may remain enabled after a crash. Have backup access for the first trial. Enabling the timer, starting the countdown without changes, confirming and restoring the original mode were tested locally on KeeneticOS 5.02.C.3.0-0. Remote transfers and connection failures were tested on a simulator.
+
 ### Remove the old tunnel
 
-Move or remove the tunnel’s routes and check other references. Choose **Delete…** on its card and verify the name and interface ID in the plan. **Keep tunnel** discards the plan without changing the router. Once you confirm **Delete tunnel**, the app automatically disables the interface if enabled, checks that it is down, removes that tunnel’s settings and keys, and saves the configuration once. Restoring them requires the original file or a backup.
+After a successful transfer the plan offers **Delete previous tunnel…** when there are no remaining references and the old tunnel is not configured for Internet access. The button opens a separate plan. Make sure remote access does not depend on the tunnel before confirming.
+
+If the only references are exclusions such as `no permit global Wireguard1`, you can delete the tunnel from its card. The plan shows the number of exclusions. The app sends no separate commands to edit policies. Before saving, it checks that the router removed the tunnel and its exclusions and left all other rules intact. A rule such as `permit global Wireguard1`, a route or any other binding still blocks deletion.
+
+During deletion the plan shows the current step and elapsed time. On a remote connection the first save starts the Fail-safe timer with the original settings. The second saves the result of the deletion. Wait for the final checks and the return to **VPN connections**.
+
+Move or remove the tunnel’s routes and check other references. Choose **Delete…** on its card and verify the name and interface ID in the plan. **Keep tunnel** discards the plan without changing the router. Once you confirm **Delete tunnel**, the app automatically disables the interface if enabled, checks that it is down, removes that tunnel’s settings and keys, and saves the result. Restoring them requires the original file or a backup.
 
 ## Optimize routes
 

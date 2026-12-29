@@ -157,6 +157,7 @@ public partial class MainWindow
     private static string ActiveReadIssue(RouterException ex) => ex.Kind switch
     {
         RouterError.Timeout => "TimeoutError",
+        RouterError.NameResolutionFailed => "RouterDnsError",
         RouterError.Unreachable => "NetworkError",
         RouterError.CertificateError => "CertificateError",
         RouterError.AuthenticationFailed => "ActiveLoginRequired",
@@ -212,7 +213,7 @@ public partial class MainWindow
         ActiveSource.Text = available || ViewingCache ? $"{T(ViewingCache ? "FromRouteCache" : "Router")} · {fileName}" +
             (activeReadAt.HasValue ? " · " + activeReadAt.Value.ToString("g", culture) : "") : "";
         ActiveReadProgress.IsVisible = activeRead != null || labelRead != null;
-        LoadActiveCatalog.IsVisible = (available || ViewingCache) && catalog == null && !CatalogNotice.IsVisible;
+        LoadActiveCatalog.IsVisible = (available || ViewingCache) && catalog == null;
         LoadActiveCatalog.IsEnabled = CanCheck;
         LoadActiveCatalog.Content = T(updateRequest == null ? "ActiveLoadCatalog" : "ServiceLoading");
         RefreshActive.IsEnabled = available && activeRead == null;

@@ -121,6 +121,12 @@ public class SessionRenewalTests
             {
                 await Wait(() => state.Text == "Отключено");
                 Assert.False(Find<Button>("ApplyPlanButton").IsEnabled);
+                Assert.True(Find<ScrollViewer>("RouterPage").IsVisible);
+                Assert.False(Find<Button>("ZonesPageButton").IsEnabled);
+                Assert.False(Find<Button>("VpnPageButton").IsEnabled);
+                Assert.True(Find<Button>("PlanPageButton").IsEnabled);
+                Find<Button>("PlanPageButton").Press();
+                Assert.True(Find<Grid>("PlanPage").IsVisible);
                 Click("RouterPageButton");
                 Assert.True(Find<StackPanel>("RouterLoginForm").IsVisible);
                 Assert.True(Find<Button>("ConnectButton").IsEnabled);

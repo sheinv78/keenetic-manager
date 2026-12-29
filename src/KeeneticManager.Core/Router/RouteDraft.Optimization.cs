@@ -11,7 +11,8 @@ public sealed partial class RouteDraft
         var preview = new RouteDraft(Address, Baseline)
         {
             SavedBaseline = SavedBaseline,
-            InitialDifference = InitialDifference
+            InitialDifference = InitialDifference,
+            InitialGroups = InitialGroups
         };
         return preview.Optimize(active, token) ? preview : null;
     }

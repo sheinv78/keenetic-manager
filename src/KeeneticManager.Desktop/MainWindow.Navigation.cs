@@ -26,6 +26,31 @@ public partial class MainWindow
 
     private bool CanReturnToSession => !profileBusy && connectionCancellation == null && discoveryCancellation == null;
 
+    private bool HasRouterSession => connected && session != null && draft != null;
+
+    // Снимок из файла или кэша доступен для просмотра без сеанса. Старый отчёт,
+    // сохранившийся в памяти после отключения, сам по себе не открывает маршруты.
+    private bool CanOpenPage(string page) => HasRouterSession || page switch
+    {
+        "vpn" or "zones" => false,
+        "routes" => fileCommentPlan != null || PlanAwaitingLogin != null ||
+            offlineCachePath != null && offlineCachePath == SelectedCachePath(),
+        "plan" => VisiblePlan?.PlanCount > 0 || duplicatePreviews.Count > 0 || planMessage != null,
+        _ => true
+    };
+
+    private void RenderNavigation()
+    {
+        bool busy = applyCancellation != null || Observing;
+        RouterPageButton.IsEnabled = ServicesPageButton.IsEnabled = ResolverPageButton.IsEnabled =
+            ConfigurationPageButton.IsEnabled = UpdatesPageButton.IsEnabled = !busy;
+        VpnPageButton.IsEnabled = !busy && CanOpenPage("vpn");
+        ZonesPageButton.IsEnabled = !busy && CanOpenPage("zones");
+        RoutesPageButton.IsEnabled = !busy && CanOpenPage("routes");
+        PlanPageButton.IsEnabled = !Observing && CanOpenPage("plan");
+        if (trayPlan != null) trayPlan.IsEnabled = PlanPageButton.IsEnabled;
+    }
+
     // Derive the destination from the current screen. Returning must not replay commands or reopen old sessions.
     private BackStep? CurrentBackStep()
     {
@@ -41,7 +66,7 @@ public partial class MainWindow
                 return new(T("VpnBackToDirection"), ReturnToVpnDirection,
                     connected && session != null && !JournalBlocked && !openingFile && connectionCancellation == null &&
                     !Observing && !recoveryPending && duplicatePreviews.Count == 0);
-            case "plan" when planOrigin is { } page:
+            case "plan" when planOrigin is { } page && CanOpenPage(page):
                 var title = page == "routes" && RouteTabs.SelectedItem is TabItem tab
                     ? ReturnToTabLabel(tab) : string.Format(culture, T("BackToPage"), PageTitle(page));
                 return new(title, () => ShowPage(page), !Observing);

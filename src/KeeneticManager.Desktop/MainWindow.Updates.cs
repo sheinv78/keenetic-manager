@@ -67,7 +67,6 @@ public partial class MainWindow
         { updateStorageError = true; }
         BackgroundMode.IsChecked = preferences.Background;
         CheckDomains.IsChecked = File.Exists(DomainOptIn);
-        UpdateNotice.Click += (_, _) => ShowPage("updates");
         UpdatesPageButton.Click += (_, _) => ShowPage("updates");
         CheckUpdates.Click += async (_, _) => await CheckUpdatesAsync();
         RetryCatalog.Click += async (_, _) => await CheckUpdatesAsync(catalogOnly: true);

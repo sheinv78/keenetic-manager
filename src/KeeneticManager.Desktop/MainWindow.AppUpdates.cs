@@ -53,18 +53,22 @@ public partial class MainWindow
 
     private void RenderAppRelease()
     {
-        AppVersion.Text = Title;
-        CheckAppRelease.Content = T("CheckAppRelease");
+        AppVersion.Text = AppRelease.DisplayVersion;
+        CheckAppRelease.Content = T("CheckNow");
+        Avalonia.Automation.AutomationProperties.SetName(CheckAppRelease, T("CheckAppRelease"));
         CheckAppRelease.IsEnabled = getLatestRelease != null && releaseRequest == null;
         AppReleaseStatus.Text = releaseRequest != null ? T("CheckingAppRelease")
             : string.Format(culture, T(releaseStatus), availableRelease);
         AppReleaseNotice.IsVisible = availableRelease != null;
+        AppReleaseStatus.IsVisible = releaseRequest != null || releaseStatus != "AppReleaseAvailable";
+        AppReleaseStatus.Classes.Set("warning", releaseRequest == null && releaseStatus == "AppReleaseFailed");
         if (availableRelease != null)
         {
             AppReleaseMessage.Text = string.Format(culture, T("AppReleaseAvailable"), availableRelease);
             AppReleaseLink.Content = T("AppReleaseLink");
             AppReleaseLink.NavigateUri = AppRelease.Page(availableRelease);
         }
+        RenderUpdateIndicators();
         RenderTray();
     }
 }

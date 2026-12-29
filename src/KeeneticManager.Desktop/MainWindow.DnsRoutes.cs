@@ -223,6 +223,7 @@ public partial class MainWindow
                     RouterError.AuthenticationFailed => "ActiveLoginRequired",
                     RouterError.AccessDenied => "DnsAccessDenied",
                     RouterError.Timeout => "TimeoutError",
+                    RouterError.NameResolutionFailed => "RouterDnsError",
                     RouterError.Unreachable => "NetworkError",
                     RouterError.CertificateError => "CertificateError",
                     RouterError.UnsupportedProtocol => "DnsAddressUnavailable",

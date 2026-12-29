@@ -10,10 +10,12 @@ public sealed record ServicePlanResult(int Added, string? Conflict)
 
 // null — все выбранные маршруты за один проход, 1 — одиночные команды.
 internal sealed record TunnelTransfer(string Source, string Target, bool RequiresIndependentPath,
-    IPAddress? ProbeHost, StaticRoute? TemporaryRoute, int? BatchSize, IReadOnlyList<TunnelDnsChange> Dns)
+    IPAddress? ProbeHost, StaticRoute? TemporaryRoute, int? BatchSize, IReadOnlyList<TunnelDnsChange> Dns,
+    TransferProtection Protection = TransferProtection.None, bool ReplaceStartup = false)
 {
     internal const int DefaultBatchSize = 32;
-    internal static IReadOnlyList<int> BatchSizes { get; } = [16, DefaultBatchSize, 64, 128];
+    internal const int RemoteBatchSize = 128;
+    internal static IReadOnlyList<int> BatchSizes { get; } = [16, DefaultBatchSize, 64, RemoteBatchSize];
     internal bool Batched => BatchSize != 1;
 }
 
@@ -40,6 +42,7 @@ public sealed class RouteChange
 
     public IReadOnlyList<RouteChange> SplitAdditions { get; }
     internal IPAddress? ExcludedHost { get; init; }
+    internal bool? SetExclusive { get; init; }
     public IEnumerable<RouteChange> Steps() => SplitAdditions.Append(this);
     public StaticRoute Route { get; }
     public string? Target { get; }
@@ -48,7 +51,7 @@ public sealed class RouteChange
     internal string? ServiceParameters { get; }
     public IReadOnlyDictionary<string, string>? Sources { get; }
     public string? CatalogFingerprint => Sources?.Values.LastOrDefault();
-    public bool IsCommentOnly => Target == Route.Fields.Exit && ServiceParameters != null && Sources == null && !IsAddition;
+    public bool IsCommentOnly => SetExclusive == null && Target == Route.Fields.Exit && ServiceParameters != null && Sources == null && !IsAddition;
     public string? RemoveCommand => IsAddition ? null : $"no ip route {Route.Network} {Route.Fields.Exit}";
     public StaticRoute? Result => Replacement is { } value ? new StaticRoute(Route.Line, Route.Network, value, null) : null;
     internal string? Replacement => Target == null ? null : ServiceParameters ?? Target + Route.Parameters[Route.Fields.Exit.Length..];
@@ -65,13 +68,15 @@ public sealed partial class RouteDraft
     private readonly Dictionary<int, RouteChange> changes = [];
     private readonly HashSet<int> internetPriorities;
 
-    public RouteDraft(Uri? address, string baseline)
+    public RouteDraft(Uri? address, string baseline) : this(address, baseline, RouteReport.Read(new StringReader(baseline))) { }
+
+    private RouteDraft(Uri? address, string baseline, RouteReport report)
     {
         Address = address;
         SavedBaseline = baseline;
         Tunnels = WireGuardTunnel.Read(baseline);
         Baseline = baseline;
-        Report = RouteReport.Read(new StringReader(baseline));
+        Report = report;
         rows = Report.Routes.ToDictionary(r => r.Line);
         existingNetworks = Report.Routes.Select(r => r.Network).ToHashSet();
         ambiguous = Report.Routes.GroupBy(r => r.Network).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
@@ -90,16 +95,20 @@ public sealed partial class RouteDraft
     // У каждого источника свой исходный снимок. Исходное расхождение блокирует запись.
     internal string SavedBaseline { get; private init; }
     internal SnapshotDifference? InitialDifference { get; private init; }
+    internal IReadOnlyList<SnapshotGroup> InitialGroups { get; private init; } = [];
 
     internal static RouteDraft FromRouter(Uri address, string saved, string running)
     {
         if (saved == running) return new(address, saved);
-        var stored = new RouterClient.ConfigurationState(saved);
-        var current = new RouterClient.ConfigurationState(running);
-        return new(address, running)
+        var stored = new RouterClient.ConfigurationState(saved, out var savedReport);
+        var current = new RouterClient.ConfigurationState(running, out var runningReport);
+        bool matches = stored.Matches(current);
+        var groups = matches ? [] : stored.DescribeGroups(current, savedReport, runningReport);
+        return new(address, running, runningReport)
         {
             SavedBaseline = saved,
-            InitialDifference = stored.Matches(current) ? null : stored.DescribeDifference(current)
+            InitialDifference = matches ? null : stored.DescribeDifference(current, groups.FirstOrDefault(g => g.RouteChanges != null)),
+            InitialGroups = groups
         };
     }
 
@@ -126,6 +135,7 @@ public sealed partial class RouteDraft
     public TunnelStateChange? TunnelState { get; private set; }
     public TunnelRename? Rename { get; private set; }
     internal TunnelRemoval? Removal { get; private set; }
+    internal TransferProtection? Protection => Transfer?.Protection ?? Removal?.Protection;
     public RouteMerge? Merge { get; private set; }
     public RouteCleanup? Cleanup { get; private set; }
     public bool IsTunnelTransfer => Transfer != null;
@@ -135,11 +145,14 @@ public sealed partial class RouteDraft
     public bool HasExclusivePlan => HasDnsChange || IsTunnelTransfer || Rebuild != null || Import != null || HasTunnelEdit ||
         Merge != null || Cleanup != null || changes.Count == 1 && changes.Values.First().ExcludedHost != null;
     internal bool BatchRoutes { get; set; }
+    internal bool OnlyExclusivityChanges => Changes.Count > 0 && Changes.All(c => c.SetExclusive.HasValue);
+    internal int RoutesPerRequest => OnlyExclusivityChanges ? TunnelTransfer.DefaultBatchSize / 2 : TunnelTransfer.DefaultBatchSize;
     internal bool CanBatchRoutes
     {
         get
         {
             if (Changes.Count < 2 || HasExclusivePlan && Rebuild == null) return false;
+            if (OnlyExclusivityChanges) return Changes.All(CanBatchRoute);
             int additions = 0;
             foreach (var change in Changes)
             {
@@ -163,6 +176,14 @@ public sealed partial class RouteDraft
     internal IEnumerable<RouterClient.TransferStep[]> RouteBatches()
     {
         if (!BatchRoutes || !CanBatchRoutes) yield break;
+        if (OnlyExclusivityChanges)
+        {
+            // Сразу после снятия каждого правила возвращаем его с новыми флагами.
+            foreach (var group in Changes.Chunk(RoutesPerRequest))
+                yield return group.SelectMany(c => new RouterClient.TransferStep[]
+                    { new(c.Route, false), new(c.Result!, true) }).ToArray();
+            yield break;
+        }
         // Роутер должен подтвердить новые маршруты до удаления исходных.
         foreach (var adding in new[] { true, false })
         foreach (var group in Changes.Where(c => c.IsAddition == adding).Chunk(TunnelTransfer.DefaultBatchSize))
@@ -293,10 +314,11 @@ public sealed partial class RouteDraft
         return true;
     }
 
-    internal (string? Issue, int Count) StageTunnelRemoval(string name)
+    internal TunnelRemovalCheck StageTunnelRemoval(string name, TransferProtection protection = TransferProtection.None)
     {
-        if (PlanCount != 0 || Address == null) return ("ServicePendingPlan", 0);
+        if (PlanCount != 0 || Address == null) return new("ServicePendingPlan");
         var result = TunnelRemoval.Inspect(Baseline, name, out var removal);
+        if (removal != null) removal.Protection = protection;
         Removal = removal;
         return result;
     }
@@ -373,8 +395,11 @@ public sealed partial class RouteDraft
         host.GetAddressBytes()[0] is > 0 and < 224 && !IsLocalAddress(host) && tunnel.Covers(new IPNetwork(host, 32));
 
     internal (int Count, string? Issue, string? Network) StageTunnelTransfer(string source, string target,
-        TunnelStatus status, IPAddress? probeHost = null, bool temporaryProbe = false, int? batchSize = TunnelTransfer.DefaultBatchSize)
+        TunnelStatus status, IPAddress? probeHost = null, bool temporaryProbe = false, int? batchSize = TunnelTransfer.DefaultBatchSize,
+        TransferProtection protection = TransferProtection.None, bool replaceStartup = false)
     {
+        if (replaceStartup && (Address?.Scheme != Uri.UriSchemeHttps || protection == TransferProtection.None || temporaryProbe))
+            return (0, "VpnFileUnavailable", null);
         if (batchSize is int size && size != 1 && !TunnelTransfer.BatchSizes.Contains(size))
             throw new ArgumentOutOfRangeException(nameof(batchSize));
         if (Cleanup != null || Rebuild != null || Merge != null) return (0, "VpnSeparate", null);
@@ -434,9 +459,18 @@ public sealed partial class RouteDraft
         if (PlanCount != 0) return (0, "VpnSeparate", null);
         if (Report.Skipped != 0) return (0, "VpnIncomplete", null);
         Transfer = new(source, target, requiresIndependentPath, probeHost, temporary,
-            selected.Count > 1 ? batchSize : 1, dns.AsReadOnly());
+            selected.Count > 1 ? batchSize : 1, dns.AsReadOnly(), protection, replaceStartup);
         foreach (var route in selected)
             changes.Add(route.Line, new RouteChange(route, target));
+        if (replaceStartup)
+        {
+            try { BuildTransferStartup(SavedBaseline); }
+            catch (RouterException)
+            {
+                Undo(0);
+                return (0, "VpnFileUnavailable", null);
+            }
+        }
         return (selected.Count + dns.Count, null, null);
     }
 
@@ -515,11 +549,34 @@ public sealed partial class RouteDraft
     public static bool IsInterface(string value) => value.Length > 0 && char.IsAsciiLetter(value[0]) &&
         value.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.');
 
+    internal (int Count, string? Conflict) StageRouteExclusivity(IReadOnlyCollection<StaticRoute> selected, bool enable)
+    {
+        if (HasExclusivePlan || selected.Count == 0) return (0, null);
+        var pending = new Dictionary<int, RouteChange>();
+        foreach (var route in selected)
+        {
+            if (route.Network == "0.0.0.0/0" || !CanStage(route, null) || RewriteIssue(route) != null ||
+                changes.ContainsKey(route.Line) || pending.ContainsKey(route.Line))
+                return (0, route.Network);
+            if ((route.Fields.Options == "auto reject") == enable) continue;
+
+            // Для reject нужен auto. При выключении сохраняем auto, выход и исходный текст комментария.
+            int marker = route.Parameters.IndexOf(" !", StringComparison.Ordinal);
+            var parameters = route.Fields.Exit + (enable ? " auto reject" : " auto") +
+                (marker < 0 ? "" : route.Parameters[marker..]);
+            pending.Add(route.Line, new RouteChange(route, route.Fields.Exit, serviceParameters: parameters)
+                { SetExclusive = enable });
+        }
+        foreach (var (line, change) in pending) changes.Add(line, change);
+        return (pending.Count, null);
+    }
+
     public bool Stage(IReadOnlyCollection<StaticRoute> selected, string? target)
     {
         if (HasExclusivePlan || selected.Count == 0 || target != null && !Interfaces.Contains(target))
             return false;
-        if (!selected.All(route => CanStage(route, target) && changes.GetValueOrDefault(route.Line)?.IsCommentOnly != true)) return false;
+        if (!selected.All(route => CanStage(route, target) &&
+            changes.GetValueOrDefault(route.Line) is not ({ IsCommentOnly: true } or { SetExclusive: not null }))) return false;
         foreach (var route in selected)
             changes[route.Line] = new RouteChange(route, target);
         return true;
@@ -533,8 +590,11 @@ public sealed partial class RouteDraft
         if (OverlapsSplit(route.Network)) return "VpnSeparate";
         if (ambiguous.Contains(route.Network)) return "VpnRouteAmbiguous";
         if (!Interfaces.Contains(route.Fields.Exit) || target == route.Fields.Exit) return "UnsupportedSelection";
-        if (target == null) return null;
+        return target == null ? null : RewriteIssue(route);
+    }
 
+    private static string? RewriteIssue(StaticRoute route)
+    {
         // Проверяем исходный текст, так как Fields при разборе сворачивает пробелы и табуляцию.
         var marker = route.Parameters.IndexOf(" !", StringComparison.Ordinal);
         var options = marker < 0 ? route.Parameters : route.Parameters[..marker];

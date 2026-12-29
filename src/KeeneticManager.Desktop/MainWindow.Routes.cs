@@ -27,8 +27,15 @@ public partial class MainWindow
     private RouteDraft? VisiblePlan => draft ?? fileCommentPlan;
     private CancellationTokenSource? applyCancellation;
     private TransferProgress? transferProgress;
+    private TunnelStage? removalStage;
+    private readonly System.Diagnostics.Stopwatch removalElapsed = new();
+    private (RouterError Reason, PlanRead? Step, int? HttpStatus, bool Saving)? interruptedTransfer;
     private string? planMessage;
+    private bool interruptedWithTimer;
+    private RouterError? switchFailure;
+    private string? switchFailureCode;
     private SnapshotDifference? snapshotDifference;
+    private (PlanRead? Step, RouterError Reason, int? HttpStatus, bool Fresh)? preflightFailure;
     private string? lastCommand;
     private bool openingFile;
     private bool selectingRoutes;
@@ -131,6 +138,16 @@ public partial class MainWindow
         CheckPlanButton.Click += async (_, _) => await CheckPlanAsync();
         RouterCheckPlan.Click += async (_, _) => await CheckPlanAsync();
         JournalOpen.Click += (_, _) => ShowPage("plan");
+        JournalRefresh.Click += async (_, _) =>
+        {
+            if (!JournalRefresh.IsEffectivelyVisible || !JournalRefresh.IsEnabled || !RefreshRouter.IsEnabled) return;
+            ShowPage("router");
+            await RefreshRouterAsync();
+        };
+        JournalResumeChoice.IsCheckedChanged += (_, _) =>
+        {
+            if (journalReview?.Resume != null && displayedReview == journalReview) UpdatePlanView();
+        };
         PlanReconnect.Click += (_, _) => ShowPage("router");
         JournalConfirm.Click += async (_, _) => await ConfirmJournalAsync();
         CancelTransferButton.Click += (_, _) =>
@@ -151,8 +168,12 @@ public partial class MainWindow
 
     private string PageTitle(string page) => T(page switch
     {
-        "router" => "Router", "configuration" => "Configuration", "plan" => "Plan", "services" => "Services",
-        "vpn" => "VpnTitle", "zones" => "Zones", "resolver" => "ResolverTitle", "updates" => "Updates", _ => "Heading"
+        "plan" when connected && journalReview?.Confirmation != null => "JournalCommitTitle",
+        "plan" when connected && journalReview?.Commands != null => "JournalTitle",
+        "services" => HasRouterSession ? "Services" : "OfflineServices",
+        "resolver" => HasRouterSession ? "ResolverTitle" : "OfflineResolver",
+        "router" => "Router", "configuration" => "Configuration", "plan" => "Plan",
+        "vpn" => "VpnTitle", "zones" => "Zones", "updates" => "Updates", _ => "Heading"
     });
 
     private static void SetRouteOptions(ComboBox picker, string[] options, int defaultIndex = 0)
@@ -178,6 +199,7 @@ public partial class MainWindow
         ToolTip.SetTip(StageRemoval, T("StageRemoval"));
         ToolTip.SetTip(StageMove, T("StageMove"));
         ToolTip.SetTip(SelectVisible, T("SelectVisible"));
+        ToolTip.SetTip(RouteExclusivity, T("ExclusiveHint"));
         SelectedToDns.Content = T("RoutesToDns");
         NewNetwork.Watermark = T("NewNetwork");
         StageAddition.Content = T("StageAddition");
@@ -270,6 +292,8 @@ public partial class MainWindow
 
     private void ResetRouteSession()
     {
+        ResetMaintenance();
+        previousTunnel = null;
         planOrigin = null;
         analysisOrigin = null;
         CancelGroupDestination();
@@ -362,6 +386,7 @@ public partial class MainWindow
         MarkedCount.Text = shortLabels ? $"{T("ServiceRule")} · {markedRoutes.Count}" :
             string.Format(culture, T("MarkedCount"), markedRoutes.Count);
         SelectVisible.Content = T(shortLabels ? "SelectionVisible" : "SelectVisible");
+        RouteExclusivity.Content = T(shortLabels ? "ExclusiveShort" : "ExclusiveRoutes");
         StageRemoval.Content = T(shortLabels ? "SelectionDelete" : "StageRemoval");
         StageMove.Content = T(shortLabels ? "SelectionMove" : "StageMove");
         ShowAllRouteExits.Content = T(shortLabels ? "SelectionAllExits" : "ShowAllInterfaces");
@@ -369,7 +394,8 @@ public partial class MainWindow
 
     private void UpdateRouteButtons()
     {
-        var editable = draft is { HasExclusivePlan: false } && session != null && connected && !openingFile && connectionCancellation == null;
+        var editable = draft is { HasExclusivePlan: false } && session != null && connected && !JournalBlocked &&
+            !openingFile && connectionCancellation == null;
         UpdateGroupActions();
         EditActions.IsVisible = editable && !GroupView.IsVisible;
         ArrangeRouteSelection();
@@ -377,6 +403,8 @@ public partial class MainWindow
         SelectVisible.IsVisible = MarkedCount.IsVisible = StageRemoval.IsVisible = StageMove.IsVisible = selectingRoutes;
         SelectVisible.IsEnabled = Routes.ItemCount > 0;
         StageRemoval.IsEnabled = editable && selectingRoutes && markedRoutes.Count > 0;
+        RouteExclusivity.IsVisible = selectingRoutes;
+        RouteExclusivity.IsEnabled = CanChangeExclusivity;
         SelectedToDns.IsVisible = selectingRoutes;
         SelectedToDns.IsEnabled = StageRemoval.IsEnabled && CanChangeDnsList;
         StageMove.IsEnabled = StageRemoval.IsEnabled && TargetExit.SelectedItem is string;
@@ -473,10 +501,12 @@ public partial class MainWindow
         if (count == 0 && planMessage is "PlanSavedChanged" or "PlanUnsavedChanges" or "PlanInitialDifference" or "PlanPreflightFailed" or
             "WgDuplicateAtApply" or "PlanStale" or "CleanupStale" or "PlanSnapshotMatches")
             planMessage = null;
-        if (planMessage is not ("PlanSavedChanged" or "PlanUnsavedChanges" or "PlanInitialDifference")) snapshotDifference = null;
+        if (planMessage is not ("PlanSavedChanged" or "PlanUnsavedChanges" or "PlanInitialDifference" or "WgVerificationFailed"))
+            snapshotDifference = null;
         SnapshotNotice.IsVisible = connected && !JournalBlocked && draft?.InitialDifference != null && planMessage == null;
         SnapshotNotice.Text = SnapshotNotice.IsVisible ? T("PlanInitialDifference") + "\n" +
             FormatSnapshotDifference(draft!.InitialDifference!) : "";
+        RenderSnapshotGroups();
         PlanPageButton.Content = count == 0 ? T("Plan") : $"{T("Plan")} · {count}";
         PlanTarget.IsVisible = plan != null;
         PlanTarget.Text = draft?.Address is { } address ? $"{activeRouter?.Name ?? T("Router")} · {address.GetLeftPart(UriPartial.Authority)}" :
@@ -490,12 +520,17 @@ public partial class MainWindow
             {
                 PlanTarget.Text += "\n" + string.Format(culture, T("VpnTransferPlan"), ExitLabel(transfer.Source),
                     ExitLabel(transfer.Target), draft.PlanCount);
-                if (transfer.Dns.Count != 0)
+                if (transfer.ReplaceStartup)
+                    PlanTarget.Text += "\n" + T("VpnFileStage") + " · " +
+                        string.Format(culture, T("VpnRouteTypes"), draft.Changes.Count, transfer.Dns.Count);
+                else if (transfer.Dns.Count != 0)
                     PlanTarget.Text += "\n" + string.Format(culture, T("VpnRouteTypes"), draft.Changes.Count, transfer.Dns.Count)
                         + ". " + T(draft.Changes.Count == 0 ? "VpnDnsOnlyNotice" : "VpnDnsNotice");
-                if (transfer.BatchSize is null)
+                if (!transfer.ReplaceStartup && transfer.BatchSize is null)
                     PlanTarget.Text += "\n" + T("VpnBatchAllPlan");
-                else if (transfer.BatchSize is int size && size > 1)
+                else if (!transfer.ReplaceStartup && transfer.BatchSize == TunnelTransfer.DefaultBatchSize)
+                    PlanTarget.Text += "\n" + T("VpnTransferChecks");
+                else if (!transfer.ReplaceStartup && transfer.BatchSize is int size && size > 1)
                     PlanTarget.Text += "\n" + string.Format(culture, T("VpnBatchPlan"),
                         (draft.Changes.Count + size - 1) / size, size);
                 if (transfer.ProbeHost is { } host)
@@ -503,6 +538,10 @@ public partial class MainWindow
                 if (transfer.TemporaryRoute is { } route)
                     PlanTarget.Text += "\n" + string.Format(culture, T("VpnTemporaryPlan"), route.Network, route.Fields.Exit);
             }
+            if (removalStage == null && draft.Transfer?.ReplaceStartup != true &&
+                draft.Protection is TransferProtection.Temporary or TransferProtection.Existing)
+                PlanTarget.Text += "\n" + T(draft.Protection == TransferProtection.Temporary
+                    ? "VpnTemporaryTimer" : "VpnExistingTimer");
         }
         var plannedRows = draft?.Resolver != null ? new[] { new PlanRow(0,
             draft.ReturningDns ? T(draft.AllowingProviderDns ? "DnsAllowProvider" : "DnsRestore") :
@@ -526,10 +565,13 @@ public partial class MainWindow
             $"{T(change.SplitAdditions.Count > 0 ? "PlanSplit" : "Planned")} · {change.Route.Network} · {change.Route.Fields.DisplayExit}" +
             (change.ExcludedHost == null ? "" : $" · {T("HostExcluded")} {change.ExcludedHost}") +
             (change.Target == null || change.Target == change.Route.Fields.Exit ? "" : $" → {change.Target}") +
+            (change.SetExclusive is bool enable ? " · " + T(enable ? "ExclusiveOn" : "ExclusiveOff") : "") +
             (change.Route.Fields.Comment.Length == 0 ? "" : $" · {change.Route.Fields.DisplayComment}") +
             (change.IsCommentOnly ? $" · {T("Comment")} → {change.AddCommand!.Split('!')[^1]}" : "") +
             (change.Sources != null && !change.IsAddition && change.AddCommand != null ? $" → {change.AddCommand.Split('!')[^1]}" : ""),
+            plan.Transfer?.ReplaceStartup == true ? change.AddCommand! :
             plan.IsTunnelTransfer ? string.Join('\n', change.AddCommand, change.RemoveCommand) :
+            change.SetExclusive.HasValue ? string.Join('\n', change.RemoveCommand, change.AddCommand) :
             string.Join('\n', change.Steps().SelectMany(step => new[] {
                 step.RemoveCommand is { } remove ? $"{T("RemoveRoute")}\n{remove}" : null,
                 step.AddCommand is { } add ? $"{T("AddRoute")}\n{add}" : null
@@ -537,7 +579,7 @@ public partial class MainWindow
         if (draft?.Transfer is { Dns.Count: > 0 } migration)
             plannedRows = [.. plannedRows ?? [], .. migration.Dns.Select(change => new PlanRow(0,
                 $"DNS · {change.Name} · {change.Before.Interface} → {change.After.Interface}",
-                $"{change.Remove.Command}\n{change.Add.Command}", ""))];
+                migration.ReplaceStartup ? change.Add.Command : $"{change.Remove.Command}\n{change.Add.Command}", ""))];
         PlanList.ItemsSource = (plannedRows ?? []).Concat(duplicatePreviews.Values.Select(pair =>
             new PlanRow(pair.Duplicate.Line,
                 $"{T("DuplicatePreviewTitle")} · {pair.Duplicate.Network} · " +
@@ -545,35 +587,110 @@ public partial class MainWindow
                 string.Format(culture, T("DuplicateKeepLine"), pair.Keep.Line, pair.Keep.Command) + "\n" +
                 string.Format(culture, T("DuplicateRemoveLine"), pair.Duplicate.Line, pair.Duplicate.Command),
                 T("Undo"), IsDuplicatePreview: true))).ToArray();
+        var preparing = transferProgress?.Preparing;
         var result = planMessage switch
         {
             null => "",
+            "Applying" when removalStage != null => T("VpnRemoveStage" + removalStage),
+            "PlanInterrupted" when preparing != null => T("VpnGuardInterrupted"),
+            "PlanInterrupted" when interruptedTransfer is { Saving: true } => T("VpnTransferSavePending"),
+            "VpnRestored" when preparing is ProtectionStep.CheckTimer or ProtectionStep.CheckOriginal => T("VpnGuardCountdownStopped"),
+            "VpnRestored" when preparing != null => T("VpnGuardRestored"),
+            "VpnRestored" when draft?.Transfer is { Protection: not TransferProtection.None } => T("RemoteRestored"),
             "ResolverRestored" => DnsRollbackMessage(),
             _ => T(planMessage)
         };
-        if (planMessage is "VpnRestored" or "PlanInterrupted" && transferProgress?.Failure is { } failure)
-            result += "\n" + T(failure switch
+        if (planMessage == "PlanPreflightFailed" && preflightFailure is { } problem)
+        {
+            var detail = new List<string>();
+            if (problem.Fresh) detail.Add(T("PlanNewConnection"));
+            if (problem.Step is { } step) detail.Add(PlanReadTitle(step));
+            if (problem.HttpStatus is int code) detail.Add($"HTTP {code}");
+            detail.Add(T(problem.Reason switch
             {
                 RouterError.Timeout => "TimeoutError",
+                RouterError.NameResolutionFailed => "RouterDnsError",
                 RouterError.Unreachable => "NetworkError",
+                RouterError.CertificateError => remoteSession ? "RemoteCertificate" : "CertificateError",
                 RouterError.AuthenticationFailed => "SessionExpired",
-                RouterError.AccessDenied => "PermissionError",
-                RouterError.StateMismatch => "VpnTransferMismatch",
-                RouterError.CommandFailed => "VpnTransferRejected",
+                RouterError.AccessDenied when problem.Step == PlanRead.Routes => "ActiveAccessDenied",
+                RouterError.AccessDenied => "PlanReadDenied",
+                RouterError.FailSafeUnavailable => "FailSafeUnavailable",
+                RouterError.FailSafePending => "FailSafePending",
                 RouterError.TunnelUnavailable => "VpnTransferUnavailable",
-                _ => "VpnTransferResponse"
+                RouterError.RemoteCheckFailed => "RemoteCheckFailed",
+                _ => "PlanReadInvalid"
+            }));
+            result += "\n" + string.Join(" · ", detail);
+        }
+        if (planMessage == "PlanSnapshotMatches" && remoteSession && draft?.Transfer != null && draft.Changes.Count > 0)
+            result += "\n" + T("PlanTransferChecked");
+        if (planMessage is "VpnRestored" or "PlanInterrupted" && preparing is { } stage)
+            result += "\n" + T(stage switch
+            {
+                ProtectionStep.Access => "VpnGuardAccess",
+                ProtectionStep.Enable => "VpnGuardEnable",
+                ProtectionStep.CheckMode => "VpnGuardCheckMode",
+                ProtectionStep.Start => "VpnGuardStart",
+                ProtectionStep.CheckOriginal => "VpnGuardCheckOriginal",
+                _ => transferProgress?.TimerIssue switch
+                {
+                    FailSafeIssue.Blocked => "VpnGuardBlocked",
+                    FailSafeIssue.Rollback => "VpnGuardRollback",
+                    FailSafeIssue.Disabled => "VpnGuardDisabled",
+                    FailSafeIssue.UnexpectedInterval => "VpnGuardInterval",
+                    _ when transferProgress?.Failure == RouterError.Timeout => "VpnGuardWaitTimeout",
+                    _ => "VpnGuardCheckTimer"
+                }
             });
+        if (planMessage is "VpnRestored" or "PlanInterrupted" && transferProgress?.FailedBatch is { } batch)
+            result += "\n" + string.Format(culture, T(batch.Adding ? "VpnAddBatchFailure" : "VpnRemoveBatchFailure"),
+                batch.Number, batch.Count, batch.Verified);
+        if (planMessage is "VpnRestored" or "PlanInterrupted" && transferProgress is { Failure: { } failure } stopped &&
+            !(preparing == ProtectionStep.CheckTimer && failure is RouterError.FailSafeUnavailable or RouterError.Timeout))
+            result += "\n" + (stopped.FailedCommand is { } failed ? FormatTransferFailure(failed) :
+                TransferErrorText(failure, stopped.FailedRead, stopped.HttpStatus, preparing != null));
+        if (planMessage == "PlanInterrupted" && interruptedTransfer is { } interruption)
+        {
+            var detail = TransferErrorText(interruption.Reason, interruption.Step, interruption.HttpStatus);
+            result += "\n" + (transferProgress?.Failure != null ? T("VpnRecoveryUnconfirmed") + " · " : "") + detail;
+        }
         if (planMessage is "VpnRestored" or "PlanInterrupted" && transferProgress?.FailedDnsList is { } failedList)
             result += "\n" + string.Format(culture, T("VpnDnsFailed"), failedList);
-        else if (planMessage == "VpnRestored" && draft?.Transfer?.Batched == true &&
+        else if (planMessage == "VpnRestored" && preparing == null && draft?.Transfer?.Batched == true &&
+            transferProgress?.FailedCommand is not { Count: 1 } &&
             transferProgress?.Failure is RouterError.CommandFailed or RouterError.UnsupportedProtocol or RouterError.InvalidResponse or RouterError.Timeout)
             result += "\n" + T("VpnBatchRetry");
-        if (lastCommand != null)
+        if (planMessage == "WgVerificationFailed" && snapshotDifference != null)
+            result += $"\n{T("WgOutsideTunnel")} · {lastCommand}";
+        else if (lastCommand != null)
             result += $"\n{T(planMessage == "WgVerificationFailed" ? "WgCheckSetting" : "LastCommand")} · {lastCommand}";
         if (snapshotDifference != null) result += "\n" + FormatSnapshotDifference(snapshotDifference);
         bool showSummary = planMessage is null or "PlanSnapshotMatches";
+        if (planMessage == "PlanInterrupted" && interruptedWithTimer)
+            result += "\n" + T(preparing is ProtectionStep.Enable or ProtectionStep.CheckMode
+                ? "VpnGuardBeforeStart" : "RemoteInterrupted");
+        if (planMessage is "VpnSwitchUnconfirmed" or "PlanInterrupted" && switchFailure is { } reason)
+        {
+            result += "\n" + T(reason switch
+            {
+                RouterError.Timeout => "TimeoutError",
+                RouterError.Unreachable => "NetworkError",
+                RouterError.NameResolutionFailed => "RouterDnsError",
+                RouterError.CertificateError => remoteSession ? "RemoteCertificate" : "CertificateError",
+                RouterError.AuthenticationFailed => "SessionExpired",
+                RouterError.AccessDenied => "PermissionError",
+                RouterError.StateMismatch => "VpnSwitchMismatch",
+                RouterError.CommandFailed => "VpnCommandError",
+                _ => "RouterError"
+            });
+            if (switchFailureCode != null)
+                result += " · " + string.Format(culture, T("VpnRouterCode"), switchFailureCode);
+        }
         PlanSummary.Text = duplicatePreviews.Count > 0 ? T("DuplicatePreviewHint") : count > 0 && showSummary ? T(fileCommentPlan == null ? "SaveSummary" : "FileCommentPreview") : result.Length > 0 ? result : T("NoPlan");
         if (draft?.ReturningDns == true && showSummary) PlanSummary.Text = T("DnsReturnWarning");
+        if (draft?.Transfer is { Protection: not TransferProtection.None } remoteTransfer && showSummary)
+            PlanSummary.Text = remoteTransfer.ReplaceStartup ? T("VpnFileRisk") + "\n" + BackupExplanation() : T("VpnRemoteConfirm");
         if (draft?.DnsRoutes is { } dns && showSummary)
         {
             PlanSummary.Text = T(dns.Move == null ? "DnsListPlan" : "DnsMoveSummary");
@@ -583,8 +700,13 @@ public partial class MainWindow
         if (draft?.DiscardImport is { } discard && showSummary)
             PlanSummary.Text = string.Format(culture, T("WgCancelSummary"), discard.Label);
         if (draft?.Removal is { } deletion && showSummary)
+        {
             PlanSummary.Text = string.Format(culture, T(deletion.Disable == null ? "VpnDeleteWarning" : "VpnDeleteEnabled"),
                 deletion.Tunnel.Label);
+            if (deletion.PolicyExclusions > 0)
+                PlanSummary.Text += "\n" + string.Format(culture, T("VpnDeleteExclusions"), deletion.PolicyExclusions);
+            if (remoteSession) PlanSummary.Text += "\n" + T("VpnRemoveRemote");
+        }
         if (draft?.Rebuild != null && showSummary && duplicatePreviews.Count == 0)
             PlanSummary.Text = (draft.DnsRoutes == null ? "" : PlanSummary.Text + "\n") +
                 (draft.Rebuild.VerifiedIntervals > 0 ? OptimizationHintFor(draft.Rebuild) : T("ServiceRebuildHint"));
@@ -593,6 +715,9 @@ public partial class MainWindow
                 draft.Report.Routes.Count - simulation.Items.Count, simulation.Intervals);
         if (draft?.Changes.Any(change => change.IsCommentOnly) == true)
             PlanSummary.Text += "\n" + T("CommentReplaceWarning");
+        var exclusiveCount = draft?.Changes.Count(change => change.SetExclusive.HasValue) ?? 0;
+        if (exclusiveCount > 0 && showSummary)
+            PlanSummary.Text += "\n" + string.Format(culture, T("ExclusivePlan"), exclusiveCount);
         if (planMessage == "PlanSnapshotMatches" && duplicatePreviews.Count == 0)
             PlanSummary.Text = result + "\n" + PlanSummary.Text;
         bool busy = applyCancellation != null || Observing;
@@ -605,12 +730,19 @@ public partial class MainWindow
         CancelTransferButton.IsVisible = draft?.Transfer != null;
         CancelTransferButton.Content = T("VpnCancelTransfer");
         CancelTransferButton.IsEnabled = !busy;
+        CancelExclusivity.IsVisible = exclusiveCount > 1;
+        CancelExclusivity.Content = T("CancelExclusivity");
+        CancelExclusivity.IsEnabled = !busy;
         RenderBackButton();
         PlanList.IsEnabled = !busy;
-        PlanPageButton.IsEnabled = !Observing;
+        RenderNavigation();
         RenderJournal(busy, count);
         PlanReconnect.IsVisible = !connected && planMessage == "PlanInterrupted";
-        ApplyPlanButton.IsVisible = !JournalConfirm.IsVisible && !PlanReconnect.IsVisible;
+        DeletePreviousTunnel.IsVisible = connected && !JournalBlocked && count == 0 && previousTunnel != null &&
+            draft?.Tunnels.Contains(previousTunnel) == true;
+        DeletePreviousTunnel.IsEnabled = CanStartVpnPlan;
+        DeletePreviousTunnel.Content = string.Format(culture, T("VpnDeletePrevious"), previousTunnel?.ChoiceLabel);
+        ApplyPlanButton.IsVisible = !JournalConfirm.IsVisible && !PlanReconnect.IsVisible && !DeletePreviousTunnel.IsVisible;
         if (connected && draft is { CanBatchRoutes: true } candidate && duplicatePreviews.Count == 0)
         {
             // Обновление представления сохраняет ручной выбор до изменения состава плана.
@@ -627,8 +759,9 @@ public partial class MainWindow
         }
         RouteBatch.IsVisible = batchPlan != null;
         RouteBatch.IsEnabled = !busy;
-        RouteBatch.Content = string.Format(culture, T("RouteBatch"), TunnelTransfer.DefaultBatchSize);
-        ApplyPlanButton.Content = T(draft?.DiscardImport != null ? "WgConfirmCancel" :
+        RouteBatch.Content = string.Format(culture, T("RouteBatch"), draft?.RoutesPerRequest ?? TunnelTransfer.DefaultBatchSize);
+        ApplyPlanButton.Content = T(draft?.Transfer?.ReplaceStartup == true ? "VpnFileConfirm" :
+            draft?.DiscardImport != null ? "WgConfirmCancel" :
             draft?.Removal != null ? "VpnConfirmDelete" : "ApplyPlan");
         ApplyPlanButton.IsEnabled = CanApplyPlan && connected && duplicatePreviews.Count == 0 && draft != null && count > 0 && session != null && !busy && !recoveryPending;
         RouterCheckPlan.Content = CheckPlanButton.Content = T("CheckPlanSnapshot");
@@ -638,7 +771,6 @@ public partial class MainWindow
             ApplyPlanButton.IsEnabled && connectionCancellation == null;
         if (draft?.InitialDifference != null) ApplyPlanButton.IsEnabled = false;
         RefreshRouter.IsVisible = !RouterCheckPlan.IsVisible;
-        UpdateNotice.IsEnabled = UpdatesPageButton.IsEnabled = ResolverPageButton.IsEnabled = ZonesPageButton.IsEnabled = VpnPageButton.IsEnabled = ServicesPageButton.IsEnabled = RoutesPageButton.IsEnabled = RouterPageButton.IsEnabled = ConfigurationPageButton.IsEnabled = !busy;
         bool replaceable = !busy && !openingFile && (count == 0 || VisiblePlan == null);
         OpenFile.IsEnabled = replaceable && connectionCancellation == null;
         bool canConnect = replaceable && !profileBusy && connectionCancellation == null && discoveryCancellation == null;
@@ -650,19 +782,106 @@ public partial class MainWindow
         ConnectButton.IsEnabled = canConnect || PlanAwaitingLogin != null && !busy && connectionCancellation == null;
         FindButton.IsEnabled = canConnect && !IsRemote;
         SwitchRouter.IsEnabled = RefreshRouter.IsEnabled = canConnect;
+        SnapshotRefresh.IsEnabled = RefreshRouter.IsEnabled && count == 0 && !editingConnection && !editingProfile;
         DisconnectButton.IsEnabled = canConnect;
         SessionPlanHint.IsVisible = connected && count > 0;
         SessionPlanHint.Text = T(RouterCheckPlan.IsVisible ? "CheckPlanHint" : "ServicePendingPlan");
+        RenderMaintenance();
         RenderCacheButton();
         UpdateRouteButtons();
         if (OnDnsTab) RenderDnsRows();
     }
 
-    private string FormatSnapshotDifference(SnapshotDifference difference)
+    private string PlanReadTitle(PlanRead step) => step switch
+    {
+        PlanRead.Startup => "startup-config",
+        PlanRead.Running => "running-config",
+        PlanRead.Routes => T("PlanActiveTable"),
+        PlanRead.Interfaces => T("PlanTunnelStatus"),
+        PlanRead.FirmwareVersion => T("FirmwareVersionRead"),
+        PlanRead.ComponentStatus => T("FirmwareComponentStatus"),
+        PlanRead.ComponentList => T("FirmwareComponentList"),
+        _ => "Fail-safe"
+    };
+
+    private string TransferErrorText(RouterError reason, PlanRead? step, int? status, bool preparing = false)
+    {
+        var stage = step.HasValue ? PlanReadTitle(step.Value) + " · " : "";
+        if (status.HasValue) stage += $"HTTP {status} · ";
+        return stage + T(reason switch
+        {
+            RouterError.Timeout => "TimeoutError",
+            RouterError.NameResolutionFailed => "RouterDnsError",
+            RouterError.Unreachable => "NetworkError",
+            RouterError.CertificateError => remoteSession ? "RemoteCertificate" : "CertificateError",
+            RouterError.AuthenticationFailed => "SessionExpired",
+            RouterError.AccessDenied => "PermissionError",
+            RouterError.StateMismatch => "VpnTransferMismatch",
+            RouterError.FailSafeUnavailable => "FailSafeUnavailable",
+            RouterError.FailSafePending => "FailSafePending",
+            RouterError.RemoteCheckFailed => "RemoteCheckFailed",
+            RouterError.CommandFailed when preparing => "FailSafeUnavailable",
+            RouterError.CommandFailed => "VpnTransferRejected",
+            RouterError.TunnelUnavailable => "VpnTransferUnavailable",
+            RouterError.JournalUnavailable => "JournalUnavailable",
+            _ => "VpnTransferResponse"
+        });
+    }
+
+    private string FormatTransferFailure(TransferCommandFailure failed)
+    {
+        var context = T(failed.Adding ? "VpnAddingRule" : "VpnRemovingRule");
+        if (failed.Network != null) context += " · " + failed.Network;
+        if (failed.Count > 1 && failed.Response.Index is int index)
+            context += " · " + string.Format(culture, T("VpnBatchPosition"), index + 1, failed.Count);
+        if (failed.Response.Code is { } code)
+            context += " · " + string.Format(culture, T("VpnRouterCode"), code);
+        var detail = failed.Response.Issue switch
+        {
+            CommandIssue.Rejected => T("VpnCommandError"),
+            CommandIssue.Warning => T("VpnCommandWarning"),
+            CommandIssue.BatchCount => string.Format(culture, T("VpnBatchCountMismatch"), failed.Response.Received, failed.Count),
+            CommandIssue.BatchFormat => T("VpnBatchFormat"),
+            _ => T("VpnCommandStatus")
+        };
+        return $"{context}\n{detail}";
+    }
+
+    private string SnapshotCommandLabel(string label) => label.Contains('…')
+        ? label.Replace("…", T("SnapshotUnknown"), StringComparison.Ordinal) : label;
+
+    private void RenderSnapshotGroups()
+    {
+        SnapshotActions.IsVisible = SnapshotNotice.IsVisible;
+        if (!SnapshotActions.IsVisible || draft == null)
+        {
+            SnapshotDetails.IsVisible = false;
+            SnapshotGroups.Text = "";
+            return;
+        }
+        SnapshotToggle.Content = T(SnapshotDetails.IsVisible ? "SnapshotHide" : "SnapshotShow");
+        SnapshotRefresh.Content = T("RefreshRouter");
+        if (draft.InitialGroups.FirstOrDefault(g => g.Command == "known host") is { } hosts)
+            SnapshotNotice.Text += "\n" + string.Format(culture, T("SnapshotHosts"), hosts.SavedTotal, hosts.RunningTotal);
+        if (draft.InitialGroups.FirstOrDefault(g => g.RouteChanges != null) is { RouteChanges: { } changes } routes)
+        {
+            var reasons = Enum.GetValues<SnapshotRouteChanges>()
+                .Where(reason => (changes & reason) != 0).Select(reason => T("SnapshotRoute" + reason));
+            SnapshotNotice.Text += "\n" + string.Format(culture, T("SnapshotRouteTotals"),
+                routes.SavedTotal, routes.RunningTotal, string.Join(" · ", reasons));
+        }
+        string Position(int? line) => line.HasValue ? string.Format(culture, T("SnapshotFirstLine"), line) : "";
+        SnapshotGroups.Text = draft.InitialGroups.Count == 0 ? T("SnapshotOrder") :
+            T("SnapshotHint") + "\n" + string.Join('\n', draft.InitialGroups.Select(g =>
+                string.Format(culture, T("SnapshotGroup"), SnapshotCommandLabel(g.Command), g.SavedOnly,
+                    Position(g.SavedLine), g.RunningOnly, Position(g.RunningLine))));
+    }
+
+    private string FormatSnapshotDifference(SnapshotDifference difference, bool journal = false)
     {
         string Describe(SnapshotLocation? point) => point?.Line is int line
-            ? string.Format(culture, T("SnapshotLine"), line, point.Command)
-            : point?.Command ?? T("SnapshotAbsent");
+            ? string.Format(culture, T("SnapshotLine"), line, SnapshotCommandLabel(point.Command))
+            : point == null ? T("SnapshotAbsent") : SnapshotCommandLabel(point.Command);
         var detail = difference.Detail switch
         {
             SnapshotDetail.Indentation => T("SnapshotIndentation"),
@@ -675,10 +894,10 @@ public partial class MainWindow
         var suffix = detail.Length == 0 ? "" : " " + detail;
         if (difference.Before == difference.After)
             return string.Format(culture, T("SnapshotDifference"), Describe(difference.Before)) + suffix;
-        var template = planMessage switch
+        var template = journal ? "SnapshotInitialDifference" : planMessage switch
         {
             "PlanSavedChanged" => "SnapshotSavedDifference",
-            "PlanUnsavedChanges" => "SnapshotRunningDifference",
+            "PlanUnsavedChanges" or "WgVerificationFailed" => "SnapshotRunningDifference",
             _ => "SnapshotInitialDifference"
         };
         return string.Format(culture, T(template),
@@ -687,6 +906,8 @@ public partial class MainWindow
 
     private void ShowPreflightError(RouterException error)
     {
+        preflightFailure = (error.ReadStep, error.RemoteFailure ?? error.Kind, error.HttpStatus,
+            error.Kind == RouterError.RemoteCheckFailed);
         snapshotDifference = error.Difference;
         planMessage = error.Kind != RouterError.StateMismatch ? "PlanPreflightFailed" :
             error.Conflict switch
@@ -732,38 +953,72 @@ public partial class MainWindow
         if (!connected || Observing || recoveryPending || !CanApplyPlan || session == null || draft == null ||
             draft.InitialDifference != null || draft.PlanCount == 0 || duplicatePreviews.Count > 0 || applyCancellation != null)
             return;
+        if (draft.Transfer?.ReplaceStartup == true)
+        {
+            if (currentPage == "plan" && remoteSession && ApplyPlanButton.IsEnabled && !JournalBlocked)
+                await ApplyMaintenanceAsync(session, draft, null);
+            return;
+        }
         using var cancellation = new CancellationTokenSource();
         updateRequest?.Cancel();
         applyCancellation = cancellation;
+        // Первая отрисовка должна уже относиться к новому плану. Пока идут команды,
+        // обновляются только строка команды и индикатор прогресса.
+        var previousReview = JournalBlocked ? journalReview : null;
+        journalReview = null;
+        ResetMaintenance();
         transferProgress = draft.IsTunnelTransfer ? new(0, draft.PlanCount) : null;
+        interruptedTransfer = null;
         planMessage = "Applying";
         lastCommand = null;
+        DispatcherTimer? elapsedTimer = null;
+        if (draft.Removal != null)
+        {
+            removalStage = TunnelStage.CheckSettings;
+            removalElapsed.Restart();
+            elapsedTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            elapsedTimer.Tick += (_, _) => UpdateReadProgress();
+            elapsedTimer.Start();
+        }
         UpdatePlanView();
+        if (remoteSession && draft.Transfer != null) PlanSummary.Text = T("VpnRemotePreparing");
         UpdateReadProgress();
         string? command = null;
-        var previousReview = journalReview;
+        TransferProgress? finalProgress = null;
         try
         {
             var device = session;
             var approved = draft;
             approved.BatchRoutes = RouteBatch.IsVisible && RouteBatch.IsChecked == true;
-            journalReview = null;
             var path = ApplyJournal.FileFor(addressFile, approved.Address!);
             string? verifiedRunning = null;
+            void ShowRemovalStage(TunnelStage stage) => Dispatcher.UIThread.Post(() =>
+            {
+                if (applyCancellation != cancellation || planMessage != "Applying") return;
+                removalStage = stage;
+                PlanSummary.Text = T("VpnRemoveStage" + stage);
+            });
             var saved = await Task.Run(() => ApplyJournal.ApplyAsync(path, device, approved, step =>
             {
                 command = step;
+                // При удалении две одинаковые команды save выполняют разные задачи.
+                // Сохраняем команду для диагностики, а в окне показываем этап операции.
+                if (approved.Removal != null) return;
                 Dispatcher.UIThread.Post(() =>
                 {
                     if (applyCancellation == cancellation)
                         PlanSummary.Text = $"{T(transferProgress?.Failure == null ? "Applying" : "JournalRestoring")}\n{step}";
                 });
-            }, cancellation.Token, progress => Dispatcher.UIThread.Post(() =>
+            }, cancellation.Token, progress =>
             {
-                if (applyCancellation != cancellation) return;
-                transferProgress = progress;
-                UpdateReadProgress();
-            }), text => verifiedRunning = text));
+                finalProgress = progress;
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (applyCancellation != cancellation) return;
+                    transferProgress = progress;
+                    UpdateReadProgress();
+                });
+            }, text => verifiedRunning = text, approved.Removal != null ? ShowRemovalStage : null));
             var newDraft = await Task.Run(() => RouteDraft.FromRouter(approved.Address!, saved, verifiedRunning ?? saved));
             var loaded = newDraft.Report;
             ExitRouteSelection();
@@ -778,6 +1033,7 @@ public partial class MainWindow
             RenderAnalysis();
             repeatCount = loaded.Routes.Count(r => r.FirstOccurrence.HasValue);
             draft = newDraft;
+            OfferPreviousTunnelRemoval(newDraft, approved.Transfer);
             RefreshExitPickers();
             planMessage = UpdateDnsReturn(approved, newDraft) ? "PlanApplied" : "DnsStorageError";
             lastCommand = null;
@@ -873,6 +1129,16 @@ public partial class MainWindow
         {
             var importedName = draft.Import?.Name;
             var approvedCancellation = draft.DiscardImport;
+            var switching = draft.TunnelState != null;
+            interruptedWithTimer = draft.Protection is TransferProtection.Temporary or TransferProtection.Existing;
+            if (draft.IsTunnelTransfer)
+            {
+                var savingTransfer = interruptedWithTimer && command == RouterClient.SaveCommand &&
+                    finalProgress is { Failure: null, Preparing: null, Total: > 0 } progress && progress.Verified == progress.Total;
+                interruptedTransfer = (ex.Kind, ex.ReadStep, ex.HttpStatus, savingTransfer);
+            }
+            switchFailure = switching ? ex.Kind : null;
+            switchFailureCode = switching ? ex.CommandFailure?.Code : null;
             lastCommand = command;
             planMessage = "PlanInterrupted";
             if (importedName != null)
@@ -881,8 +1147,28 @@ public partial class MainWindow
                 if (ex.Kind == RouterError.StateMismatch)
                 {
                     planMessage = "WgVerificationFailed";
+                    snapshotDifference = ex.Difference;
                     lastCommand = ex.WireGuardSetting == null ? importedName : $"{importedName} · {ex.WireGuardSetting}";
                 }
+            }
+            var saving = command == RouterClient.SaveCommand;
+            // Если после потери подтверждения включения роутер снова отвечает,
+            // можно сверить журнал в текущем сеансе. Не присваиваем себе его таймер.
+            if (command == RouterClient.EnableTimer && finalProgress?.Preparing == ProtectionStep.Enable &&
+                ex.Kind == RouterError.FailSafeUnavailable &&
+                await ReviewUnconfirmedEnableAsync(session, draft, cancellation.Token)) return;
+            // При потере ответа на save не повторяем запись. Сверяем только снимки
+            // и журнал. Защищённые переносы и удаления идут своим путём восстановления.
+            if ((switching || importedName != null || approvedCancellation != null) &&
+                (ex.Kind is RouterError.StateMismatch or RouterError.CommandFailed ||
+                 saving && ex.Kind is RouterError.Timeout or RouterError.Unreachable or
+                     RouterError.InvalidResponse or RouterError.UnsupportedProtocol))
+            {
+                if (switching) planMessage = "VpnSwitchUnconfirmed";
+                else if (planMessage == "PlanInterrupted") planMessage = "WgSaveUnconfirmed";
+                if (approvedCancellation != null) planMessage = "WgCancelUnconfirmed";
+                await ReviewInterruptedTunnelAsync(session, draft, saving, cancellation.Token);
+                return;
             }
             session.Dispose();
             session = null;
@@ -892,7 +1178,7 @@ public partial class MainWindow
             ResetActiveRoutes();
             if (activeRouter == null && !remoteSession && (importedName == null && approvedCancellation == null ||
                 ex.Kind == RouterError.AuthenticationFailed)) await ForgetConnectionAsync();
-            connectionMessage = planMessage;
+            connectionMessage = interruptedTransfer is { Saving: true } ? "VpnTransferSavePending" : planMessage;
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
@@ -900,6 +1186,11 @@ public partial class MainWindow
         }
         finally
         {
+            // При быстром возврате продолжение Task.Run может обогнать последнюю публикацию в UI.
+            if (finalProgress is { Failure: not null }) transferProgress = finalProgress;
+            elapsedTimer?.Stop();
+            removalElapsed.Reset();
+            removalStage = null;
             applyCancellation = null;
             if (cancellation.IsCancellationRequested)
             {

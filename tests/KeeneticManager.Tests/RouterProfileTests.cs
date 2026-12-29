@@ -29,10 +29,30 @@ public sealed class RouterProfileTests : IDisposable
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     }
 
-    private void Open()
+    private void Open(bool rejectStartup = false)
     {
-        window = new MainWindow(path, uri => new RouterClient(uri, new Device(requests)));
+        window = new MainWindow(path, uri => new RouterClient(uri, new Device(requests, rejectStartup)));
         window.Show();
+    }
+
+    private void Reopen(bool rejectStartup = false)
+    {
+        window.Close();
+        requests.Clear();
+        Open(rejectStartup);
+    }
+
+    private void AssertOfficeSelected(string name = "Office")
+    {
+        Assert.True(Control<CheckBox>("RestoreLastRouter").IsChecked);
+        Assert.True(Control<TextBlock>("RestoreLastRouterHint").IsVisible);
+        Assert.Contains(name, Control<TextBlock>("RestoreLastRouterHint").Text);
+        Assert.True(Control<ScrollViewer>("RouterPage").IsVisible);
+        Assert.Equal(name, Control<TextBlock>("SelectedRouterName").Text);
+        Assert.Equal(Office, Control<TextBox>("Address").Text);
+        Assert.True(Control<CheckBox>("RemoteMode").IsChecked);
+        Assert.Empty(Control<TextBox>("Password").Text!);
+        Assert.Empty(requests);
     }
 
     private void Save(string name, string endpoint, bool primary = false, bool remember = false)
@@ -47,10 +67,10 @@ public sealed class RouterProfileTests : IDisposable
         Click("SaveRouter");
     }
 
-    private async Task WaitForSnapshot()
+    private async Task WaitForConnection(bool success = true)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-        while (!Control<Grid>("RoutesPage").IsVisible || !Control<Button>("ConnectButton").IsEnabled)
+        while (Control<Grid>("RoutesPage").IsVisible != success || !Control<Button>("ConnectButton").IsEnabled)
             await Task.Delay(10, timeout.Token);
     }
 
@@ -58,7 +78,7 @@ public sealed class RouterProfileTests : IDisposable
     {
         Control<TextBox>("Password").Text = "example-only";
         Click("ConnectButton");
-        await WaitForSnapshot();
+        await WaitForConnection();
     }
 
     [AvaloniaFact]
@@ -248,7 +268,7 @@ public sealed class RouterProfileTests : IDisposable
             window.Close();
             requests.Clear();
             Open();
-            await WaitForSnapshot();
+            await WaitForConnection();
             Assert.Equal([Office + "/auth", Office + "/ci/startup-config.txt", Office + "/rci/show/running-config"], requests);
             window.Close();
             var file = new RouterProfilesFile(path + ".routers.json");
@@ -263,6 +283,119 @@ public sealed class RouterProfileTests : IDisposable
             window.Close();
         }
         finally { await store.ForgetProfileAsync(); }
+    }
+
+    [AvaloniaFact]
+    public async Task Restoring_last_router_overrides_primary_until_disabled_and_respects_disconnect()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        File.WriteAllText(path + ".language", "ru");
+        Open();
+        Save("Office", Office, remember: true);
+        Save("Home", Home, primary: true, remember: true);
+        var home = Assert.Single(Read(), p => p.Primary);
+        var office = Assert.Single(Read(), p => !p.Primary);
+        var homeStore = new ReconnectStore($"{path}.{home.Id:N}.resume");
+        var officeStore = new ReconnectStore($"{path}.{office.Id:N}.resume");
+        try
+        {
+            Assert.False(Control<CheckBox>("RestoreLastRouter").IsChecked);
+            await Connect();
+            Click("RouterPageButton");
+            TileAction("Office", "ChooseRouter");
+            await Connect();
+            Click("RouterPageButton");
+            Control<CheckBox>("RestoreLastRouter").IsChecked = true;
+            Assert.Equal(office.Id.ToString("N"), File.ReadAllText(path + ".last-router"));
+            Assert.Equal(home, Assert.Single(Read(), p => p.Primary));
+            const string officeHint = "При запуске менеджер выберет «Office».";
+            Assert.Equal(officeHint, Control<TextBlock>("RestoreLastRouterHint").Text);
+
+            Reopen();
+            await WaitForConnection();
+            Assert.Equal([Office + "/auth", Office + "/ci/startup-config.txt", Office + "/rci/show/running-config"], requests);
+            Click("RouterPageButton");
+            Click("DisconnectButton");
+            Assert.True(officeStore.Exists);
+            Assert.False(officeStore.AutoRestore);
+            Assert.True(homeStore.AutoRestore);
+
+            Reopen();
+            AssertOfficeSelected();
+            Assert.Equal(officeHint, Control<TextBlock>("RestoreLastRouterHint").Text);
+            Assert.Contains("снова входить автоматически", Control<TextBlock>("RouterStatus").Text);
+            await DocumentationTests.CaptureAfterLayoutAsync(window, "startup-hint-ru");
+            Click("ConnectButton");
+            await WaitForConnection();
+            Assert.True(officeStore.AutoRestore);
+            Click("RouterPageButton");
+            Control<CheckBox>("RestoreLastRouter").IsChecked = false;
+            Assert.False(Control<TextBlock>("RestoreLastRouterHint").IsVisible);
+            Reopen();
+            await WaitForConnection();
+            Assert.False(Control<CheckBox>("RestoreLastRouter").IsChecked);
+            Assert.Equal([Home + "/auth", Home + "/ci/startup-config.txt", Home + "/rci/show/running-config"], requests);
+        }
+        finally
+        {
+            window.Close();
+            await Task.WhenAll(homeStore.ForgetProfileAsync(), officeStore.ForgetProfileAsync());
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task Last_successful_router_without_password_survives_failed_switch_and_rename_but_never_falls_back_on_delete()
+    {
+        File.WriteAllText(path + ".language", "ru");
+        Open();
+        Save("Home", Home, primary: true, remember: OperatingSystem.IsWindows());
+        Save("Office", Office);
+        var home = Assert.Single(Read(), p => p.Primary);
+        var office = Assert.Single(Read(), p => !p.Primary);
+        var homeStore = new ReconnectStore($"{path}.{home.Id:N}.resume");
+        try
+        {
+            Control<CheckBox>("RestoreLastRouter").IsChecked = true;
+            var firstHint = Control<TextBlock>("RestoreLastRouterHint").Text;
+            Assert.StartsWith("Подключитесь к роутеру", firstHint);
+            await Connect();
+            Assert.False(File.Exists($"{path}.{office.Id:N}.resume"));
+            Reopen(rejectStartup: true);
+            AssertOfficeSelected();
+            TileAction("Home", "ChooseRouter");
+            const string loginHint = "При запуске откроется форма входа для роутера «Office».";
+            Assert.Equal(loginHint, Control<TextBlock>("RestoreLastRouterHint").Text);
+            Assert.Equal(office.Id.ToString("N"), File.ReadAllText(path + ".last-router"));
+            Control<TextBox>("Password").Text = "example-only";
+            Click("ConnectButton");
+            await WaitForConnection(success: false);
+            Assert.Equal([Home + "/auth", Home + "/ci/startup-config.txt"], requests);
+            Assert.Equal(loginHint, Control<TextBlock>("RestoreLastRouterHint").Text);
+
+            if (OperatingSystem.IsWindows())
+                await homeStore.SaveAsync(new RouterLogin(Home, "operator", "example-only"), default);
+            Reopen();
+            AssertOfficeSelected();
+            TileAction("Office", "EditRouter");
+            Save("Work", Office);
+            Reopen();
+            AssertOfficeSelected("Work");
+            Control<ComboBox>("Language").SelectedIndex = 1;
+            Assert.Equal("The sign-in form for “Work” will open on startup.", Control<TextBlock>("RestoreLastRouterHint").Text);
+            Control<ComboBox>("Language").SelectedIndex = 2;
+            TileAction("Work", "DeleteRouter");
+            TileAction("Work", "ConfirmDeleteRouter");
+            Assert.Equal(home, Assert.Single(Read()));
+            Assert.Equal(firstHint, Control<TextBlock>("RestoreLastRouterHint").Text);
+            Reopen();
+            Assert.Empty(requests);
+            Assert.True(Control<ScrollViewer>("RouterPage").IsVisible);
+        }
+        finally
+        {
+            window.Close();
+            await homeStore.ForgetProfileAsync();
+        }
     }
 
     [AvaloniaFact]
@@ -321,7 +454,9 @@ public sealed class RouterProfileTests : IDisposable
     public void Dispose()
     {
         File.Delete(path);
+        File.Delete(path + ".language");
         File.Delete(path + ".remote");
+        File.Delete(path + ".last-router");
         if (File.Exists(path + ".routers.json"))
         {
             foreach (var id in System.Text.Json.JsonSerializer.Deserialize<RouterProfile[]>(File.ReadAllText(path + ".routers.json"))!.Select(p => p.Id))
@@ -336,7 +471,7 @@ public sealed class RouterProfileTests : IDisposable
         if (Directory.Exists(path + ".profiles")) Directory.Delete(path + ".profiles");
     }
 
-    private sealed class Device(List<string> requests) : HttpMessageHandler
+    private sealed class Device(List<string> requests, bool rejectStartup = false) : HttpMessageHandler
     {
         public bool Closed { get; private set; }
         protected override void Dispose(bool disposing)
@@ -350,6 +485,8 @@ public sealed class RouterProfileTests : IDisposable
             const string configuration = "interface VPN\nexit\nip route 203.0.113.0/24 VPN";
             Assert.Equal(HttpMethod.Get, request.Method);
             requests.Add(request.RequestUri!.AbsoluteUri);
+            if (rejectStartup && request.RequestUri.AbsolutePath == "/ci/startup-config.txt")
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized));
             HttpContent content = request.RequestUri.AbsolutePath switch
             {
                 "/auth" => new StringContent(""),

@@ -90,7 +90,7 @@ public partial class MainWindow
         var checkOnly = dnsStatus?.StrictSettingsComplete == true;
         ResolverManual.Header = T(checkOnly ? "ResolverCheckOnly" : "ResolverManual");
         ResolverOnly.IsVisible = ResolverWarning.IsVisible = ResolverStage.IsVisible = !checkOnly;
-        ResolverPageButton.Content = T("ResolverTitle");
+        ResolverPageButton.Content = PageTitle("resolver");
         ResolverIntro.Text = T(checkOnly ? "ResolverCheckOnlyIntro" : "ResolverIntro");
         ResolverPortLabel.Text = T("ResolverPort");
         ResolverNameLabel.Text = T("ResolverName");
@@ -216,6 +216,7 @@ public partial class MainWindow
     private static string DnsReadError(RouterError kind) => kind switch
     {
         RouterError.Timeout => "TimeoutError",
+        RouterError.NameResolutionFailed => "RouterDnsError",
         RouterError.Unreachable => "NetworkError",
         RouterError.CertificateError => "CertificateError",
         RouterError.AuthenticationFailed => "ActiveLoginRequired",

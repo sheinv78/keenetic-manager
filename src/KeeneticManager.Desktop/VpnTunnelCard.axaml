@@ -19,7 +19,13 @@
         <TextBlock Name="StateMismatch" IsVisible="False" TextWrapping="Wrap" Foreground="{DynamicResource KmWarning}"/>
         <TextBlock Name="Internet" TextWrapping="Wrap" Foreground="{DynamicResource KmSecondary}"/>
         <TextBlock Name="Dns" TextWrapping="Wrap" Foreground="{DynamicResource KmSecondary}"/>
-        <TextBlock Name="Routes" TextWrapping="Wrap" Foreground="{DynamicResource KmSecondary}"/>
+        <Grid ColumnDefinitions="Auto,*">
+          <TextBlock Name="Routes" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource KmSecondary}"/>
+          <Border Name="UnboundBadge" Grid.Column="1" IsVisible="False" HorizontalAlignment="Left"
+                  Margin="10,0,0,0" Padding="8,2" CornerRadius="10" Background="{DynamicResource KmDirectTile}">
+            <TextBlock Name="UnboundLabel" TextWrapping="Wrap" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource KmInfo}"/>
+          </Border>
+        </Grid>
       </StackPanel>
       <WrapPanel Grid.Row="2" Name="Actions" Margin="0,-4,-8,0">
         <Button Name="Toggle" Padding="6,4" Margin="0,4,8,0"/>
@@ -35,8 +41,11 @@
           <Button Name="CancelName"/>
         </StackPanel>
       </StackPanel>
-      <TextBlock Grid.Row="3" Name="Notice" IsVisible="False" TextWrapping="Wrap" Foreground="{DynamicResource KmWarning}"
-                 AutomationProperties.LiveSetting="Polite"/>
+      <StackPanel Grid.Row="3" Spacing="6" IsVisible="{Binding IsVisible, ElementName=Notice}">
+        <TextBlock Name="Notice" IsVisible="False" TextWrapping="Wrap" Foreground="{DynamicResource KmWarning}"
+                   AutomationProperties.LiveSetting="Polite"/>
+        <Button Name="ShowReference" IsVisible="False" Padding="6,4"/>
+      </StackPanel>
     </Grid>
   </Border>
 </UserControl>

@@ -366,13 +366,16 @@ public class VpnTransferTests
             Assert.True(start.Bounds.Right < add.Bounds.Left);
             Assert.False(Find<Button>("NavigateBack").IsVisible);
             Assert.Equal("Маршрутов — 1", cards[1].Routes.Text);
+            Assert.False(cards[0].UnboundBadge.IsVisible);
+            Assert.False(cards[1].UnboundBadge.IsVisible);
             if (count == 4)
             {
+                Assert.True(cards[3].UnboundBadge.IsEffectivelyVisible);
                 Assert.True(cards[2].Bounds.Top > cards[0].Bounds.Bottom);
                 Assert.Equal(cards[1].TunnelTitle.Text, cards[2].TunnelTitle.Text);
                 Assert.NotEqual(cards[1].InterfaceId.Text, cards[2].InterfaceId.Text);
             }
-            DocumentationTests.CaptureWindow(window, $"vpn-grid-{count}");
+            await DocumentationTests.CaptureAfterLayoutAsync(window, $"vpn-grid-{count}");
             window.Width = window.MinWidth;
             Layout();
             for (int i = 1; i < count; i++) Assert.True(cards[i].Bounds.Top > cards[i - 1].Bounds.Bottom);
@@ -448,6 +451,7 @@ public class VpnTransferTests
             Assert.Null(from.SelectedItem);
             from.SelectedIndex = 0;
             Assert.Equal(1, to.SelectedIndex);
+            Find<Expander>("VpnAdvanced").IsExpanded = true;
             var batch = Find<CheckBox>("VpnBatch");
             var sizes = Find<ComboBox>("VpnBatchSize");
             Assert.Equal(32, sizes.SelectedItem);
@@ -513,6 +517,7 @@ public class VpnTransferTests
             var sizes = Find<ComboBox>("VpnBatchSize");
             var warning = Find<TextBlock>("VpnBatchWarning");
             var details = Find<TextBlock>("VpnBatchDetails");
+            Find<Expander>("VpnAdvanced").IsExpanded = true;
             Assert.Contains("32", details.Text);
             Assert.False(warning.IsVisible);
             sizes.SelectedIndex = sizes.ItemCount - 1;
@@ -556,10 +561,16 @@ public class VpnTransferTests
             while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, timeout.Token);
             Click("VpnPageButton");
             await CaptureAsync("vpn-cards");
+            Assert.False(window.TunnelCard("Wireguard0").UnboundBadge.IsVisible);
+            var empty = window.TunnelCard("Wireguard1");
+            Assert.True(empty.UnboundBadge.IsEffectivelyVisible);
+            Assert.Equal(language == "ru" ? "Без привязок" : "No bindings", empty.UnboundLabel.Text);
+            Assert.Contains("DNS", ToolTip.GetTip(empty.UnboundBadge)?.ToString());
             window.FindControl<Button>("VpnStartTransfer")!.Press();
             Assert.Contains(language == "ru" ? "К переносу — 3" : "Selected for transfer — 3", Find<TextBlock>("VpnCounts").Text);
             Assert.True(Find<CheckBox>("VpnBatch").IsChecked);
-            Assert.True(Find<CheckBox>("VpnBatch").IsVisible);
+            Assert.True(Find<Expander>("VpnAdvanced").IsVisible);
+            Assert.False(Find<Expander>("VpnAdvanced").IsExpanded);
             Assert.Equal(language == "ru" ? "Подготовить план переноса" : "Prepare transfer plan", Find<Button>("VpnStage").Content);
             Assert.False(Find<TextBox>("VpnHost").IsVisible);
             Assert.False(Find<CheckBox>("VpnTemporaryProbe").IsVisible);
@@ -598,7 +609,8 @@ public class VpnTransferTests
                 Assert.All(rows, row => Assert.False(row.CanUndo));
                 Assert.Equal(BroadNew + "\n" + RemoveBroadOld, rows[2].Commands);
                 Assert.DoesNotContain("ping", Find<TextBlock>("PlanTarget").Text);
-                Assert.Contains(language == "ru" ? "Пакетов — 1" : "Batches — 1", Find<TextBlock>("PlanTarget").Text);
+                Assert.DoesNotContain(language == "ru" ? "Пакетов" : "Batches", Find<TextBlock>("PlanTarget").Text);
+                Assert.Contains(language == "ru" ? "связь с туннелем" : "tunnel connectivity", Find<TextBlock>("PlanTarget").Text);
                 Assert.True(Find<Button>("CancelTransferButton").IsVisible);
                 Assert.True(Find<Button>("NavigateBack").IsEffectivelyVisible);
                 Assert.Contains(language == "ru" ? "выбору направления" : "tunnel selection", Find<Button>("NavigateBack").Content?.ToString());
@@ -763,6 +775,14 @@ public class VpnTransferTests
             Assert.True(card.Tunnel.Enabled);
             Assert.Equal(canToggle, card.Toggle.IsVisible);
             Assert.Equal(!canToggle, card.StateMismatch.IsVisible);
+            Assert.Equal(canToggle, card.UnboundBadge.IsVisible);
+            if (scenario == "status-up")
+            {
+                Find<ComboBox>("ThemePicker").SelectedIndex = 2;
+                window.Width = window.MinWidth;
+                await DocumentationTests.CaptureAfterLayoutAsync(window, "vpn-cards-dark-ru");
+                Assert.True(card.UnboundBadge.IsEffectivelyVisible);
+            }
             Find<Button>("VpnStartTransfer").Press();
             Assert.Equal(label, Find<TextBlock>("VpnToState").Text);
             Assert.Equal(canToggle, Find<Button>("VpnStage").IsVisible);

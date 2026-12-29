@@ -23,6 +23,72 @@ public partial class MainWindow
     private bool profileBusy, profileReadError;
     private readonly Dictionary<Guid, ReconnectStore> stores = [];
 
+    // Без файла действует прежний выбор. «none» оставляет режим включённым без входа на другой роутер.
+    private string LastRouterFile => addressFile + ".last-router";
+    private string lastRouter = "none";
+    private bool restoreLast;
+    private RouterProfile? LastRouterProfile => profiles.FirstOrDefault(item => item.Id.ToString("N") == lastRouter);
+
+    private string StartupRouterHint()
+    {
+        if (lastRouter == "remote") return T("RestoreLastRouterRemote");
+        if (lastRouter == "local") return T("RestoreLastRouterLocal");
+        if (LastRouterProfile is not { } profile) return T("RestoreLastRouterFirst");
+
+        // Сохранённый пароль не гарантирует автовход после отключения вручную.
+        var key = profile.Remember && StoreFor(profile).Exists ? "RestoreLastRouterHint" : "RestoreLastRouterLogin";
+        return string.Format(culture, T(key), profile.Name);
+    }
+
+    private void InitializeStartupRouter()
+    {
+        try
+        {
+            var value = LocalTextFile.Read(LastRouterFile);
+            if (value is not ("none" or "local" or "remote") && !Guid.TryParseExact(value, "N", out _))
+                throw new InvalidDataException();
+            lastRouter = value.ToLowerInvariant();
+            restoreLast = true;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { }
+        catch (Exception ex) when (ReconnectStore.IsStorageError(ex))
+        {
+            restoreLast = true;
+            RestoreLastRouterWarning.IsVisible = true;
+        }
+        RestoreLastRouter.IsChecked = restoreLast;
+        RestoreLastRouter.IsCheckedChanged += (_, _) =>
+        {
+            var enabled = RestoreLastRouter.IsChecked == true;
+            if (enabled == restoreLast) return;
+            SaveStartupRouter(enabled);
+            RestoreLastRouter.IsChecked = restoreLast;
+            RenderRouterProfiles();
+        };
+    }
+
+    private void SaveStartupRouter(bool enabled)
+    {
+        try
+        {
+            if (enabled) PrivateFile.WriteText(LastRouterFile, lastRouter);
+            else File.Delete(LastRouterFile);
+            restoreLast = enabled;
+            RestoreLastRouterWarning.IsVisible = false;
+        }
+        catch (Exception ex) when (ReconnectStore.IsStorageError(ex))
+        {
+            RestoreLastRouterWarning.IsVisible = true;
+        }
+    }
+
+    private void RememberLastRouter(string target)
+    {
+        if (lastRouter == target && !RestoreLastRouterWarning.IsVisible) return;
+        lastRouter = target;
+        if (restoreLast) SaveStartupRouter(true);
+    }
+
     private ReconnectStore StoreFor(RouterProfile profile)
     {
         if (!stores.TryGetValue(profile.Id, out var store))
@@ -68,6 +134,7 @@ public partial class MainWindow
             profileReadError = true;
             connectionMessage = "RouterProfilesError";
         }
+        InitializeStartupRouter();
         RouterPage.SizeChanged += (_, _) => ArrangeRouters();
         RouterProfiles.SizeChanged += (_, args) =>
         {
@@ -86,7 +153,7 @@ public partial class MainWindow
     private void ArrangeRouters()
     {
         var width = RouterPage.Bounds.Width;
-        var wide = width >= 790 && profiles.Length > 0;
+        var wide = width >= 790 && RouterPicker.IsVisible;
         ConnectionPane.Width = wide ? Math.Clamp(width * .54, 440, 520) : Math.Min(width, 540);
         Grid.SetColumn(RouterPicker, wide ? 1 : 0);
         Grid.SetColumnSpan(RouterPicker, wide ? 1 : 2);
@@ -169,6 +236,7 @@ public partial class MainWindow
 
     private void SelectRouter(RouterProfile? profile)
     {
+        alternativeLogin = null;
         deletingProfile = null;
         SelectedRouter = profile;
         Password.Text = "";
@@ -196,9 +264,13 @@ public partial class MainWindow
 
     private void RenderRouterProfiles()
     {
-        RouterPicker.IsVisible = profiles.Length > 0;
+        RouterPicker.IsVisible = profiles.Length > 0 || restoreLast;
         ArrangeRouters();
         SavedRoutersHeading.Text = T("SavedRouters");
+        RestoreLastRouterLabel.Text = T("RestoreLastRouter");
+        RestoreLastRouterHint.IsVisible = restoreLast && !profileReadError && !RestoreLastRouterWarning.IsVisible;
+        RestoreLastRouterHint.Text = RestoreLastRouterHint.IsVisible ? StartupRouterHint() : "";
+        RestoreLastRouterWarning.Text = T("RestoreLastRouterWarning");
         AddRouter.Content = T("AddRouter");
         AddRouter.IsVisible = currentPage == "router" && !editingProfile;
         ProfileSelection.IsVisible = !editingProfile && SelectedRouter != null;
@@ -210,7 +282,7 @@ public partial class MainWindow
         RouterName.Watermark = T("RouterName");
         RememberRouter.Content = T("RememberRouter");
         PrimaryRouter.Content = T("PrimaryRouter");
-        ProfileHint.Text = T("ProfileHint");
+        ProfileHint.Text = T(restoreLast ? "LastRouterProfileHint" : "ProfileHint");
         SaveRouter.Content = T("SaveRouter");
         CancelRouterEdit.Content = T("Cancel");
 
@@ -265,16 +337,18 @@ public partial class MainWindow
             profiles = items;
             deletingProfile = null;
             editingProfile = false;
+            var sameAccount = prior != null && next != null && prior.Address == next.Address &&
+                prior.Username == next.Username && prior.Remote == next.Remote;
+            if (prior != null && !sameAccount && lastRouter == prior.Id.ToString("N"))
+                RememberLastRouter("none");
             if (next != null)
             {
-                var sameAccount = prior?.Address == next.Address && prior.Username == next.Username && prior.Remote == next.Remote;
                 if (sameAccount && activeRouter?.Id == next.Id) activeRouter = next;
                 if (returnToSession && sameAccount && activeRouter?.Id == next.Id) editingConnection = false;
                 SelectRouter(next);
             }
             else if (SelectedRouter?.Id == prior?.Id) SelectRouter(null);
-            if (prior != null && (next == null || !next.Remember || prior.Address != next.Address ||
-                prior.Username != next.Username || prior.Remote != next.Remote))
+            if (prior != null && (!sameAccount || next?.Remember != true))
                 await StoreFor(prior).ForgetProfileAsync();
             connectionMessage = delete ? "RouterRemoved" : connected && !editingConnection ? null : "RouterSaved";
             RouterPage.ScrollToHome();

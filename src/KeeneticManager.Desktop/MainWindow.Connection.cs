@@ -6,6 +6,12 @@ public partial class MainWindow
 {
     private bool editingConnection;
     private string? sessionUsername;
+    private Ndw4Failure? ndw4Failure;
+    private (string Message, string Request, int Status)? connectionResponse;
+    private RouterClient.Ndw2Option? alternativeLogin;
+
+    private bool CanSelectNdw2 => !connected && !editingProfile && IsRemote &&
+        alternativeLogin != null && TryInputAddress(out var address) && alternativeLogin.Matches(address, UserName.Text);
 
     private RouteDraft? PlanAwaitingLogin => !connected && draft is { PlanCount: > 0 } ? draft : null;
 
@@ -13,6 +19,7 @@ public partial class MainWindow
     {
         if (session != client || exiting || !connected) return;
         connected = false;
+        CancelFirmwareCheck();
         client.Dispose();
         session = null;
         configurationText = null;
@@ -61,6 +68,7 @@ public partial class MainWindow
         var summary = endpoint != null && !editingConnection;
         RouterSummary.IsVisible = summary;
         RouterLoginForm.IsVisible = !summary;
+        UpdatePendingNotice();
         RenderBackButton();
         SwitchRouter.Content = T("SwitchRouter");
         RefreshRouter.Content = T("RefreshRouter");
@@ -81,6 +89,60 @@ public partial class MainWindow
             T("Connected") + "\n" + (activeRouter == null ? "" : activeRouter.Name + "\n") + endpoint.Authority;
         RouterStatus.IsVisible = !busy && connectionMessage != null;
         RouterStatus.Text = connectionMessage == null ? "" : T(connectionMessage);
+        if (connectionResponse is { } response && response.Message == connectionMessage)
+            RouterStatus.Text += $"\n{response.Request} · HTTP {response.Status}";
+        AlternativeLogin.IsVisible = !busy && CanSelectNdw2 &&
+            connectionMessage is "AuthNdw4Begin" or "CredentialsRequired";
+        AlternativeLoginHint.Text = T("AlternativeLoginHint");
+        ConnectWithNdw2.Content = T("ConnectWithNdw2");
+        if (ndw4Failure is { } failure && connectionMessage is
+            "AuthNdw4Begin" or "AuthNdw4Invalid" or "AuthNdw4Rejected" or "AuthNdw4Signature" or "AuthNdw4Confirm")
+        {
+            var step = failure.Phase == 0 ? "GET /auth" : string.Format(culture, T("AuthNdw4Step"), failure.Phase);
+            RouterStatus.Text += $"\n{step} · {failure.Field} · HTTP {failure.StatusCode}";
+            var detail = failure.Issue switch
+            {
+                Ndw4Issue.NoCookie => "AuthNdw4NoCookie",
+                Ndw4Issue.ChangedCookie => "AuthNdw4ChangedCookie",
+                Ndw4Issue.Missing or Ndw4Issue.OfferWithoutData => "AuthNdw4Missing",
+                Ndw4Issue.Empty => "AuthNdw4Empty",
+                Ndw4Issue.Duplicate => "AuthNdw4Duplicate",
+                _ => null
+            };
+            if (detail != null) RouterStatus.Text += "\n" + T(detail);
+        }
+    }
+
+    private string ResponseFailure(RouterException error)
+    {
+        var request = error.LoginStep switch
+        {
+            LoginStep.Challenge => "GET /auth",
+            LoginStep.Submit or LoginStep.Ndw2Selected or LoginStep.Ndw4 => "POST /auth",
+            LoginStep.Startup => "GET /ci/startup-config.txt",
+            _ => null
+        };
+        var message = error.StartupIssue switch
+        {
+            StartupIssue.Html => "StartupHtml",
+            StartupIssue.Json => "StartupJson",
+            StartupIssue.Empty => "StartupEmpty",
+            StartupIssue.Binary or StartupIssue.Encoding => "StartupEncoding",
+            StartupIssue.TooLarge => "StartupTooLarge",
+            _ => error.HttpStatus switch
+            {
+                >= 500 and < 600 => "ConnectionServerError",
+                >= 300 and < 400 => "ConnectionRedirect",
+                _ when error.Kind == RouterError.AccessDenied => "PermissionError",
+                404 or 405 when error.LoginStep == LoginStep.Startup => "StartupUnavailable",
+                _ when error.LoginStep == LoginStep.Challenge => "AuthChallenge",
+                _ when request != null => "ConnectionUnexpectedResponse",
+                _ => "RouterError"
+            }
+        };
+        if (request != null && error.HttpStatus is int status)
+            connectionResponse = (message, request, status);
+        return message;
     }
 
     private IProgress<int?> ReadProgressFor(CancellationTokenSource cancellation) => new Progress<int?>(percent =>
@@ -92,12 +154,22 @@ public partial class MainWindow
         UpdateReadProgress();
     });
 
-    private static Task<RouteDraft> ReadSessionSnapshotAsync(RouterClient client, Uri address, string saved,
-        ApplyReview? review, CancellationToken token) => review?.Blocks == true
-        ? Task.FromResult(new RouteDraft(address, saved)) : client.ReadLiveDraftAsync(saved, token);
+    private async Task<(ApplyReview? Review, RouteDraft Snapshot)> ReadSessionSnapshotAsync(
+        RouterClient client, Uri address, string saved, CancellationToken token)
+    {
+        // При успешной сверке журнал уже проверил обе конфигурации в этом сеансе.
+        // Повторная загрузка большого running-config через KeenDNS может занять десятки секунд.
+        RouteDraft? verified = null;
+        var review = await InspectJournalAsync(client, address, saved, token, readback: snapshot => verified = snapshot);
+        token.ThrowIfCancellationRequested();
+        if (review?.Blocks == true) return (review, new RouteDraft(address, saved));
+        return (review, verified ?? await client.ReadLiveDraftAsync(saved, token));
+    }
 
     private void SetRouterSnapshot(RouteDraft snapshot)
     {
+        ResetMaintenance();
+        previousTunnel = null;
         configurationText = snapshot.Baseline;
         snapshotTime = DateTimeOffset.Now;
         report = snapshot.Report;
@@ -117,6 +189,7 @@ public partial class MainWindow
             draft is not { PlanCount: 0, Address: { } endpoint } original || connectionCancellation != null) return;
         using var cancellation = new CancellationTokenSource();
         connectionCancellation = cancellation;
+        connectionResponse = null;
         connectionMessage = "Loading";
         Translate();
         try
@@ -125,8 +198,7 @@ public partial class MainWindow
             connectionMessage = "ReadingRoutes";
             downloadPercent = null;
             UpdateReadProgress();
-            var review = await Task.Run(() => InspectJournalAsync(client, endpoint, configuration, cancellation.Token));
-            var snapshot = await Task.Run(() => ReadSessionSnapshotAsync(client, endpoint, configuration, review, cancellation.Token));
+            var (review, snapshot) = await Task.Run(() => ReadSessionSnapshotAsync(client, endpoint, configuration, cancellation.Token));
             cancellation.Token.ThrowIfCancellationRequested();
             connectionMessage = null;
             if (client != session || draft != original || original.PlanCount != 0) return;
@@ -137,6 +209,7 @@ public partial class MainWindow
             planMessage = lastCommand = null;
             journalReview = review;
             SetRouterSnapshot(snapshot);
+            if (review?.Resume != null) ShowPage("plan");
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { connectionMessage = "Cancelled"; }
         catch (RouterException ex)
@@ -146,14 +219,15 @@ public partial class MainWindow
                 ResetRouteSession();
                 connected = false;
                 activeRouter = null;
-                connectionMessage = ex.Kind == RouterError.AuthenticationFailed ? "SessionExpired" : "PermissionError";
+                connectionMessage = ex.Kind == RouterError.AuthenticationFailed ? "SessionExpired" : ResponseFailure(ex);
             }
             else connectionMessage = ex.Kind switch
             {
                 RouterError.Timeout => "TimeoutError",
+                RouterError.NameResolutionFailed => "RouterDnsError",
                 RouterError.Unreachable => "NetworkError",
                 RouterError.CertificateError => remoteSession ? "RemoteCertificate" : "CertificateError",
-                _ => "RouterError"
+                _ => ResponseFailure(ex)
             };
         }
         finally
@@ -162,5 +236,6 @@ public partial class MainWindow
             downloadPercent = null;
             Translate();
         }
+        if (connectionMessage == null) CheckFirmwareAfterConnection();
     }
 }

@@ -6,11 +6,12 @@ namespace KeeneticManager.Core.Router;
 public sealed partial class RouterClient
 {
     // Only this client's origin and the realm from the original login may reuse the digest.
-    private sealed class SessionKey(string username, string realm, byte[] digest)
+    private sealed class SessionKey(string username, string realm, byte[] digest, Ndw4Parameters? ndw4 = null)
     {
         public string Username => username;
         public string Realm => realm;
         public byte[] Digest => digest;
+        public Ndw4Parameters? Ndw4 => ndw4;
     }
 
     private SessionKey? sessionKey;

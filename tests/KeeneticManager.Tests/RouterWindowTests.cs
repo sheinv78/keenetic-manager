@@ -7,6 +7,7 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using KeeneticManager.Core;
 using KeeneticManager.Core.Router;
 using KeeneticManager.Desktop;
 using Xunit;
@@ -15,6 +16,70 @@ namespace KeeneticManager.Tests;
 
 public class RouterWindowTests
 {
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Offline_navigation_allows_snapshot_routes_and_independent_tools(bool cache)
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        var path = Path.Combine(folder.FullName, "address.txt");
+        File.WriteAllText(path + ".language", "ru");
+        var address = new Uri("http://192.0.2.1");
+        const string text = "ip route 192.0.2.4/32 ISP";
+        if (cache)
+        {
+            var report = RouteReport.Read(new StringReader(text));
+            new RouteCache(DateTimeOffset.UtcNow, report, null, null).Save(RouteCache.FileFor(path, null, address, "admin"));
+        }
+        var window = new MainWindow(path, _ => throw new InvalidOperationException("Unexpected connection"));
+        T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        window.Show();
+        try
+        {
+            Find<TextBox>("Address").Text = address.GetLeftPart(UriPartial.Authority);
+            Assert.False(Find<Button>("VpnPageButton").IsEnabled);
+            Assert.False(Find<Button>("ZonesPageButton").IsEnabled);
+            Assert.False(Find<Button>("PlanPageButton").IsEnabled);
+            Assert.False(Find<Button>("RoutesPageButton").IsEnabled);
+            Assert.True(Find<Button>("UpdatesPageButton").IsEnabled);
+            Assert.Equal("Каталог сервисов", Find<Button>("ServicesPageButton").Content);
+            Assert.Equal("Проверка DNS", Find<Button>("ResolverPageButton").Content);
+            if (cache)
+            {
+                while (!Find<Button>("OpenRouteCache").IsVisible) await Task.Delay(10, limit.Token);
+                await DocumentationTests.CaptureAfterLayoutAsync(window, "offline-sidebar-ru");
+            }
+            Find<Button>("ResolverPageButton").Press();
+            Assert.Equal("Проверка DNS", Find<TextBlock>("Heading").Text);
+            Find<Button>("ServicesPageButton").Press();
+            Assert.Equal("Каталог сервисов", Find<TextBlock>("Heading").Text);
+            Find<Button>("RouterPageButton").Press();
+            if (cache)
+            {
+                Find<Button>("OpenRouteCache").Press();
+                while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, limit.Token);
+            }
+            else
+            {
+                Find<Button>("ConfigurationPageButton").Press();
+                Assert.True(Find<Button>("OpenFile").IsEnabled);
+                using var input = new MemoryStream(Encoding.UTF8.GetBytes(text));
+                await window.ReadConfigurationAsync("example.txt", input);
+            }
+            Find<Button>("RoutesPageButton").Press();
+            Assert.Equal(1, window.ConfiguredRouteCount());
+            Assert.False(Find<Button>("VpnPageButton").IsEnabled);
+            Assert.False(Find<Button>("ZonesPageButton").IsEnabled);
+            Assert.False(Find<Button>("PlanPageButton").IsEnabled);
+            Find<Button>("RouterPageButton").Press();
+            Find<TextBox>("Address").Text = "http://192.0.2.2";
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Assert.Equal(!cache, Find<Button>("RoutesPageButton").IsEnabled);
+        }
+        finally { window.Close(); folder.Delete(true); }
+    }
+
     [AvaloniaFact]
     public async Task Router_summary_uses_the_session_and_refreshes_without_a_saved_password()
     {
@@ -47,6 +112,12 @@ public class RouterWindowTests
             password.Text = "example";
             Click("ConnectButton");
             await WaitForCompletion(Find<Button>("ConnectButton"), timeout.Token);
+            Assert.True(Find<Button>("VpnPageButton").IsEnabled);
+            Assert.True(Find<Button>("ZonesPageButton").IsEnabled);
+            Assert.True(Find<Button>("RoutesPageButton").IsEnabled);
+            Assert.True(Find<Button>("PlanPageButton").IsEnabled);
+            Assert.Equal("Сервисы", Find<Button>("ServicesPageButton").Content);
+            Assert.Equal("Защищённый DNS", Find<Button>("ResolverPageButton").Content);
             Click("ConfigurationPageButton");
             Assert.True(configuration.IsVisible);
             Assert.True(configuration.IsReadOnly);
@@ -88,6 +159,10 @@ public class RouterWindowTests
             Click("DisconnectButton");
             Assert.False(summary.IsVisible);
             Assert.True(form.IsVisible);
+            Assert.False(Find<Button>("VpnPageButton").IsEnabled);
+            Assert.False(Find<Button>("ZonesPageButton").IsEnabled);
+            Assert.False(Find<Button>("RoutesPageButton").IsEnabled);
+            Assert.False(Find<Button>("PlanPageButton").IsEnabled);
             Click("ConfigurationPageButton");
             Assert.Empty(configuration.Text!);
             Assert.False(configuration.IsVisible);

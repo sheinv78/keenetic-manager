@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.Json;
 
 namespace KeeneticManager.Desktop;
@@ -14,6 +15,12 @@ internal static class AppRelease
 
     // У сборки четыре компонента версии, у опубликованного тега три.
     internal static Version Current { get; } = new(typeof(AppRelease).Assembly.GetName().Version!.ToString(3));
+
+    // Предварительные сборки с одной версией можно различить в заголовке окна.
+    // Метаданные сборки и хеш коммита там не нужны.
+    internal static string DisplayVersion { get; } = typeof(AppRelease).Assembly
+        .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] is { } value &&
+        value.StartsWith($"{Current}-", StringComparison.Ordinal) ? value : Current.ToString();
 
     internal static Uri Page(Version version) => new($"https://github.com/{Repository}/releases/tag/v{version}");
 

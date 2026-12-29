@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 
 namespace KeeneticManager.Core.Router;
 
@@ -9,21 +10,38 @@ public sealed partial class RouterClient : IDisposable
 {
     private const int MaxConfigurationBytes = 64 * 1024 * 1024;
     private readonly HttpClient client;
+    private readonly CookieContainer? sessionCookies;
     private readonly Uri baseAddress;
     private readonly TimeSpan timeout;
+    private readonly TimeSpan remoteRunningTimeout;
+    internal TimeSpan RunningTimeout => RemoteManagement ? remoteRunningTimeout : timeout;
+    private readonly Func<RouterClient>? freshConnection;
+    internal Uri Address => baseAddress;
+    internal bool RemoteManagement { get; set; }
 
-    public RouterClient(Uri address, TimeSpan? timeout = null)
-        : this(address, new HttpClientHandler
-        {
-            AllowAutoRedirect = false,
-            UseCookies = true,
-            CookieContainer = new CookieContainer(),
-            UseProxy = false
-        }, timeout)
+    // Предложение действует только для отдельного входа с явным выбором пользователя.
+    // В нём нет пароля, cookie или предыдущего challenge.
+    internal sealed class Ndw2Option(Uri origin, string username, string realm)
+    {
+        internal bool Matches(Uri? address, string? login) => address == origin && username == login;
+        internal bool Matches(Uri address, string login, string offeredRealm) =>
+            Matches(address, login) && realm == offeredRealm;
+    }
+
+    internal Ndw2Option? OfferedNdw2 { get; private set; }
+    internal Ndw2Option? SelectedNdw2 { private get; set; }
+
+    private static HttpClientHandler Transport(CookieContainer cookies) => new()
+    {
+        AllowAutoRedirect = false, UseCookies = true, CookieContainer = cookies, UseProxy = false
+    };
+
+    public RouterClient(Uri address, TimeSpan? timeout = null) : this(address, Transport(new()), timeout)
     {
     }
 
-    internal RouterClient(Uri address, HttpMessageHandler handler, TimeSpan? timeout = null)
+    internal RouterClient(Uri address, HttpMessageHandler handler, TimeSpan? timeout = null,
+        Func<RouterClient>? freshConnection = null)
     {
         ArgumentNullException.ThrowIfNull(address);
         ArgumentNullException.ThrowIfNull(handler);
@@ -36,6 +54,9 @@ public sealed partial class RouterClient : IDisposable
         }
 
         this.timeout = timeout ?? TimeSpan.FromSeconds(30);
+        // На KeenDNS формирование running-config для нескольких тысяч правил
+        // может занимать десятки секунд. Срок для команд записи не увеличиваем.
+        remoteRunningTimeout = timeout ?? TimeSpan.FromSeconds(60);
         if (this.timeout <= TimeSpan.Zero || this.timeout.TotalMilliseconds > uint.MaxValue - 1)
         {
             handler.Dispose();
@@ -43,6 +64,13 @@ public sealed partial class RouterClient : IDisposable
         }
 
         baseAddress = address;
+        // Отдельный пул HTTPS с теми же cookies. Пароль для повторной проверки не нужен.
+        this.freshConnection = freshConnection;
+        if (handler is HttpClientHandler { UseCookies: true } http)
+        {
+            sessionCookies = http.CookieContainer;
+            this.freshConnection ??= () => new RouterClient(address, Transport(http.CookieContainer), timeout);
+        }
         client = new HttpClient(handler, disposeHandler: true)
         {
             Timeout = Timeout.InfiniteTimeSpan,
@@ -94,16 +122,19 @@ public sealed partial class RouterClient : IDisposable
     private async Task<string> DownloadStartupAsync(CancellationToken token, IProgress<int?>? downloadProgress = null)
     {
         using var response = await ReadAsync("/ci/startup-config.txt", token, HttpCompletionOption.ResponseHeadersRead);
-        EnsureSuccess(response);
+        EnsureSuccess(response, LoginStep.Startup);
+        // Диагностика входа не должна хранить тело ответа, заголовки или адрес перенаправления.
+        RouterException InvalidStartup(StartupIssue issue) =>
+            new(RouterError.InvalidResponse, "The router returned an invalid startup configuration.")
+            {
+                LoginStep = LoginStep.Startup, HttpStatus = (int)response.StatusCode, StartupIssue = issue
+            };
         var contentType = response.Content.Headers.ContentType?.MediaType;
-        if (contentType is not null &&
-            (contentType.Contains("html", StringComparison.OrdinalIgnoreCase) ||
-             contentType.Contains("json", StringComparison.OrdinalIgnoreCase)))
-            throw new RouterException(RouterError.InvalidResponse, "The router returned an unexpected configuration format.");
+        if (contentType?.Contains("html", StringComparison.OrdinalIgnoreCase) == true) throw InvalidStartup(StartupIssue.Html);
+        if (contentType?.Contains("json", StringComparison.OrdinalIgnoreCase) == true) throw InvalidStartup(StartupIssue.Json);
 
         var contentLength = response.Content.Headers.ContentLength;
-        if (contentLength > MaxConfigurationBytes)
-            throw new RouterException(RouterError.InvalidResponse, "The configuration exceeds the supported size.");
+        if (contentLength > MaxConfigurationBytes) throw InvalidStartup(StartupIssue.TooLarge);
         var lastPercent = 0;
         if (contentLength > 0)
             downloadProgress?.Report(0);
@@ -113,8 +144,7 @@ public sealed partial class RouterClient : IDisposable
         int count;
         while ((count = await stream.ReadAsync(chunk, token)) != 0)
         {
-            if (buffer.Length + count > MaxConfigurationBytes)
-                throw new RouterException(RouterError.InvalidResponse, "The configuration exceeds the supported size.");
+            if (buffer.Length + count > MaxConfigurationBytes) throw InvalidStartup(StartupIssue.TooLarge);
             buffer.Write(chunk, 0, count);
             if (downloadProgress != null && contentLength is > 0)
             {
@@ -127,11 +157,15 @@ public sealed partial class RouterClient : IDisposable
             }
         }
 
-        var text = new UTF8Encoding(false, true).GetString(buffer.GetBuffer(), 0, (int)buffer.Length).TrimStart('\uFEFF');
+        string text;
+        try { text = new UTF8Encoding(false, true).GetString(buffer.GetBuffer(), 0, (int)buffer.Length).TrimStart('\uFEFF'); }
+        catch (DecoderFallbackException) { throw InvalidStartup(StartupIssue.Encoding); }
         var start = text.AsSpan().TrimStart();
-        if (start.IsEmpty || start.Contains('\0') || start.StartsWith("<!doctype", StringComparison.OrdinalIgnoreCase) ||
-            start.StartsWith("<html", StringComparison.OrdinalIgnoreCase) || start.StartsWith('{') || start.StartsWith('['))
-            throw new RouterException(RouterError.InvalidResponse, "The router returned an unexpected configuration format.");
+        if (start.IsEmpty) throw InvalidStartup(StartupIssue.Empty);
+        if (start.Contains('\0')) throw InvalidStartup(StartupIssue.Binary);
+        if (start.StartsWith("<!doctype", StringComparison.OrdinalIgnoreCase) ||
+            start.StartsWith("<html", StringComparison.OrdinalIgnoreCase)) throw InvalidStartup(StartupIssue.Html);
+        if (start.StartsWith('{') || start.StartsWith('[')) throw InvalidStartup(StartupIssue.Json);
         return text;
     }
 
@@ -139,6 +173,8 @@ public sealed partial class RouterClient : IDisposable
     {
         OperationCanceledException => new(RouterError.Timeout, "The router did not respond in time."),
         DecoderFallbackException => new(RouterError.InvalidResponse, "The configuration is not valid UTF-8."),
+        HttpRequestException { HttpRequestError: HttpRequestError.NameResolutionError } =>
+            new(RouterError.NameResolutionFailed, "Could not resolve the router host name."),
         HttpRequestException { HttpRequestError: HttpRequestError.SecureConnectionError } =>
             new(RouterError.CertificateError, "The secure connection could not be established."),
         _ => new(RouterError.Unreachable, "The connection to the router was interrupted.")
@@ -146,34 +182,88 @@ public sealed partial class RouterClient : IDisposable
 
     private async Task AuthenticateAsync(string username, string? password, CancellationToken cancellationToken)
     {
+        OfferedNdw2 = null;
         var uri = new Uri(baseAddress, "/auth");
-        using var challenge = await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        // Сеанс входа короткий. После GET не ждём очереди событий окна перед отправкой POST.
+        using var challenge = await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+            .ConfigureAwait(false);
         if (challenge.StatusCode == HttpStatusCode.OK)
             return;
         if (challenge.StatusCode != HttpStatusCode.Unauthorized)
         {
-            EnsureSuccess(challenge);
-            throw new RouterException(RouterError.UnsupportedProtocol, "The router returned an unexpected authentication response.");
+            EnsureSuccess(challenge, LoginStep.Challenge);
+            throw MissingChallenge();
         }
 
-        if (!challenge.Headers.TryGetValues("X-NDM-Realm", out var realmValues) ||
-            !challenge.Headers.TryGetValues("X-NDM-Challenge", out var challengeValues))
-            throw new RouterException(RouterError.UnsupportedProtocol, "The router did not provide the expected authentication challenge.");
-        var realms = realmValues.Take(2).ToArray();
-        var tokens = challengeValues.Take(2).ToArray();
-        if (realms.Length != 1 || tokens.Length != 1 ||
-            string.IsNullOrWhiteSpace(realms[0]) || string.IsNullOrWhiteSpace(tokens[0]))
-            throw new RouterException(RouterError.UnsupportedProtocol, "The router returned an invalid authentication challenge.");
+        var realm = Ndw4Realm(challenge);
+        var legacy = Ndw2Challenge(challenge);
+        if (SelectedNdw2 is { } selected && (!CanSelectNdw2() ||
+            !selected.Matches(baseAddress, username, realm!))) throw MissingChallenge();
+        if (realm != null && SelectedNdw2 == null)
+        {
+            await challenge.Content.CopyToAsync(Stream.Null, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await AuthenticateNdw4Async(uri, realm, username, password, cancellationToken).ConfigureAwait(false);
+            }
+            catch (RouterException ex) when (password != null && ex.Ndw4Failure is
+                { Phase: 1, StatusCode: 401, Issue: Ndw4Issue.OfferWithoutData } && CanSelectNdw2())
+            {
+                // Ничего не повторяем. Только сообщаем окну, что доступен второй способ входа.
+                OfferedNdw2 = new Ndw2Option(baseAddress, username, realm);
+                throw;
+            }
+            return;
+        }
+        if (sessionKey?.Ndw4 != null)
+            throw new RouterException(RouterError.AuthenticationFailed, "The authentication scheme changed.");
+        if (legacy is not { } ndw2) throw MissingChallenge();
 
+        // У ответа 401 бывает тело. Освобождаем соединение для POST с тем же сеансом.
+        await challenge.Content.CopyToAsync(Stream.Null, cancellationToken).ConfigureAwait(false);
         if (password != null)
-            sessionKey = new SessionKey(username, realms[0], MD5.HashData(Encoding.UTF8.GetBytes($"{username}:{realms[0]}:{password}")));
-        if (sessionKey is not { } key || key.Realm != realms[0] || key.Username != username)
+            sessionKey = new SessionKey(username, ndw2.Realm, MD5.HashData(Encoding.UTF8.GetBytes($"{username}:{ndw2.Realm}:{password}")));
+        if (sessionKey is not { } key || key.Realm != ndw2.Realm || key.Username != username)
             throw new RouterException(RouterError.AuthenticationFailed, "The authentication realm changed.");
         var digest = Convert.ToHexStringLower(key.Digest);
-        var responseHash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(tokens[0] + digest)));
-        using var response = await client.PostAsJsonAsync(uri,
-            new { login = username, password = responseHash }, cancellationToken);
-        EnsureSuccess(response);
+        var responseHash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(ndw2.Token + digest)));
+        using var response = await PostBufferedJsonAsync(uri, new { login = username, password = responseHash }, cancellationToken)
+            .ConfigureAwait(false);
+        var loginStep = SelectedNdw2 == null ? LoginStep.Submit : LoginStep.Ndw2Selected;
+        EnsureSuccess(response, password == null ? null : loginStep);
+
+        bool CanSelectNdw2()
+        {
+            const string scheme = "x-ndw2-interactive";
+            return baseAddress.Scheme == Uri.UriSchemeHttps && realm != null && legacy?.Realm == realm &&
+                challenge.Headers.NonValidated.TryGetValues("WWW-Authenticate", out var offers) &&
+                offers.SelectMany(h => h.Split(',', StringSplitOptions.TrimEntries)).Count(p =>
+                    p.StartsWith(scheme, StringComparison.OrdinalIgnoreCase) &&
+                    (p.Length == scheme.Length || char.IsWhiteSpace(p[scheme.Length]))) == 1;
+        }
+
+        static RouterException MissingChallenge() => new(RouterError.UnsupportedProtocol,
+            "The router did not provide the expected authentication challenge.") { LoginStep = LoginStep.Challenge };
+    }
+
+    private static (string Realm, string Token)? Ndw2Challenge(HttpResponseMessage response)
+    {
+        if (response.Headers.TryGetValues("X-NDM-Realm", out var names) && names.Take(2).ToArray() is [var realm] &&
+            response.Headers.TryGetValues("X-NDM-Challenge", out var tokens) && tokens.Take(2).ToArray() is [var token] &&
+            !string.IsNullOrWhiteSpace(realm) && !string.IsNullOrWhiteSpace(token))
+            return (realm, token);
+        return null;
+    }
+
+    private async Task<HttpResponseMessage> PostBufferedJsonAsync(Uri uri, object body, CancellationToken token,
+        JsonSerializerOptions? options = null)
+    {
+        // Сразу передаём готовое тело с известной длиной, в том числе через KeenDNS.
+        var json = JsonSerializer.SerializeToUtf8Bytes(body, options ?? JsonSerializerOptions.Web);
+        using var content = new ByteArrayContent(json);
+        content.Headers.ContentType = new("application/json") { CharSet = "utf-8" };
+        content.Headers.ContentLength = json.Length;
+        return await client.PostAsync(uri, content, token).ConfigureAwait(false);
     }
 
     // Через CLI допускаем только одиночные команды поддерживаемых операций без перезагрузки роутера.
@@ -201,7 +291,7 @@ public sealed partial class RouterClient : IDisposable
         return client.PostAsJsonAsync(new Uri(baseAddress, "/rci/"), new { parse = command }, token);
     }
 
-    private static void EnsureSuccess(HttpResponseMessage response)
+    private static void EnsureSuccess(HttpResponseMessage response, LoginStep? loginStep = null)
     {
         if (response.IsSuccessStatusCode)
             return;
@@ -212,7 +302,8 @@ public sealed partial class RouterClient : IDisposable
             HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed => RouterError.UnsupportedProtocol,
             _ => RouterError.InvalidResponse
         };
-        throw new RouterException(kind, "The router rejected the request.");
+        throw new RouterException(kind, "The router rejected the request.")
+            { LoginStep = loginStep, HttpStatus = (int)response.StatusCode };
     }
 
     public void Dispose()

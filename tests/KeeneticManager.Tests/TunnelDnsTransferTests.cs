@@ -233,6 +233,201 @@ public sealed class TunnelDnsTransferTests : IDisposable
         Assert.Equal(draft.Baseline, device.Saved);
     }
 
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(0, 2)]
+    [InlineData(2, 3)]
+    [InlineData(2, 4)]
+    public async Task Restart_resumes_remaining_dns_changes_or_only_save_when_every_change_is_applied(int ipv4, int sent)
+    {
+        var device = new Device(ipv4);
+        using (var journal = new ApplyJournal(Journal)) journal.Begin(Plan(device));
+        for (int i = 0; i < ipv4; i++)
+        {
+            device.Apply(Rule(i, 0));
+            device.Apply(Remove(i, 1));
+        }
+        foreach (var command in DnsCommands.Take(sent)) device.Apply(command);
+        using var client = new RouterClient(Address, device);
+        using var reopened = new ApplyJournal(Journal);
+        var preview = await reopened.InspectAsync(client, device.Saved, default);
+        Assert.Equal(DnsCommands.Skip(sent).Append(Save), preview!.Resume!.Commands);
+        Assert.Empty(device.Writes);
+        var result = await reopened.InspectAsync(client, device.Saved, default, preview, resume: true);
+        Assert.Equal("JournalSaved", result!.Message);
+        Assert.Equal(preview.Resume.Commands, device.Writes);
+        Assert.True(new RouterClient.ConfigurationState(device.Saved, true).Matches(device.Running));
+    }
+
+    [Theory]
+    [InlineData(TunnelTransfer.DefaultBatchSize)]
+    [InlineData(TunnelTransfer.RemoteBatchSize)]
+    public async Task Remote_transfer_moves_4042_ipv4_and_four_dns_bindings_with_the_existing_timer(int size)
+    {
+        const int networks = 4042, lists = 4;
+        var address = new Uri("https://router.example.org");
+        var device = new Device(networks, extraLists: lists - 2)
+            { ExistingTimer = true, InactiveSource = size == TunnelTransfer.RemoteBatchSize };
+        using var client = new RouterClient(address, device,
+            freshConnection: () => new RouterClient(address, new Device.FreshConnection(device))) { RemoteManagement = true };
+        var mode = await client.PlanTransferProtectionAsync(default);
+        Assert.Equal(TransferProtection.Existing, mode);
+        if (device.InactiveSource) Assert.Equal(3, (await client.ReadActiveRoutesAsync()).Count);
+        var plan = RouteDraft.FromRouter(address, device.Saved, device.Running);
+        Assert.Equal(networks + lists,
+            plan.StageTunnelTransfer("Wireguard1", "Wireguard0", new(true, true), batchSize: size, protection: mode).Count);
+        Assert.Empty(device.Writes);
+
+        var saved = await ApplyJournal.ApplyAsync(Journal, client, plan, _ => { }, default);
+        Assert.Equal(Save, device.Writes[0]);
+        Assert.Equal(2 * (networks + lists) + 3, device.Writes.Count);
+        Assert.Equal([Save, RouterClient.CommitTimer], device.Writes.TakeLast(2));
+        Assert.Equal(Enumerable.Range(0, networks).Chunk(size)
+            .SelectMany(batch => new[] { batch.Length, batch.Length }), device.BatchSizes);
+        Assert.Equal(new FailSafeState(true, 0), await client.ReadFailSafeAsync(default));
+        Assert.False(ApplyJournal.HasPending(Journal));
+        var current = RouteDraft.FromRouter(address, saved, device.Running);
+        Assert.Null(current.InitialDifference);
+        Assert.Empty(current.TunnelRoutes("Wireguard1"));
+        Assert.Empty(current.TunnelDnsRoutes("Wireguard1"));
+        Assert.Equal(networks, current.TunnelRoutes("Wireguard0").Count);
+        foreach (var binding in plan.Transfer!.Dns)
+            Assert.Equal(binding.After, current.DnsLists.Find(binding.Id)!.Route);
+    }
+
+    [Fact]
+    public async Task Large_combined_transfer_skips_the_confirmed_batch_and_gaps_in_a_partial_removal()
+    {
+        const int networks = 1288, lists = 43, size = 128;
+        var device = new Device(networks, extraLists: lists - 2);
+        var plan = RouteDraft.FromRouter(Address, device.Saved, device.Running);
+        Assert.Equal(networks + lists,
+            plan.StageTunnelTransfer("Wireguard1", "Wireguard0", new(true, true), batchSize: size).Count);
+        using (var journal = new ApplyJournal(Journal)) journal.Begin(plan);
+        for (int i = 0; i < 2 * size; i++)
+        {
+            device.Apply(Rule(i, 0));
+            if (i < size || i % 2 == 0) device.Apply(Remove(i, 1));
+        }
+        using var client = new RouterClient(Address, device);
+        using var reopened = new ApplyJournal(Journal);
+        var preview = await reopened.InspectAsync(client, device.Saved, default);
+        Assert.Empty(device.Writes);
+        Assert.Equal(size * 3 + size / 2, preview!.Commands!.Length);
+        Assert.Equal(2 * (networks + lists) - preview.Commands.Length + 1, preview.Resume!.Commands.Length);
+        Assert.Equal(Enumerable.Range(size, size).Where(i => i % 2 != 0).Select(i => Remove(i, 1)),
+            preview.Resume.Commands.Take(size / 2));
+        var outcome = await reopened.InspectAsync(client, device.Saved, default, preview, resume: true);
+        Assert.Equal("JournalSaved", outcome!.Message);
+        Assert.Equal(preview.Resume.Commands, device.Writes);
+        Assert.Single(device.Writes, text => text == Save);
+        var result = RouteDraft.FromRouter(Address, device.Saved, device.Running);
+        Assert.Null(result.InitialDifference);
+        Assert.Equal(networks, result.Report.Routes.Count(r => r.Fields.Exit == "Wireguard0"));
+        Assert.Empty(result.TunnelDnsRoutes("Wireguard1"));
+    }
+
+    [Fact]
+    public async Task Second_interruption_during_resume_recalculates_the_remaining_dns_commands()
+    {
+        var device = new Device(0, fault: "lost-remove");
+        using (var journal = new ApplyJournal(Journal)) journal.Begin(Plan(device));
+        device.Apply(RemoveMusic);
+        using var client = new RouterClient(Address, device);
+        using (var first = new ApplyJournal(Journal))
+        {
+            var preview = await first.InspectAsync(client, device.Saved, default);
+            await Assert.ThrowsAsync<RouterException>(() =>
+                first.InspectAsync(client, device.Saved, default, preview, resume: true));
+        }
+        Assert.Equal(new[] { AddMusic, RemoveWork }, device.Writes);
+        using var second = new ApplyJournal(Journal);
+        var updated = await second.InspectAsync(client, device.Saved, default);
+        Assert.Equal(new[] { AddWork, Save }, updated!.Resume!.Commands);
+        Assert.Equal(2, device.Writes.Count);
+        var saved = await second.InspectAsync(client, device.Saved, default, updated, resume: true);
+        Assert.Equal("JournalSaved", saved!.Message);
+        Assert.Equal(DnsCommands.Skip(1).Append(Save), device.Writes);
+    }
+
+    [Theory]
+    [InlineData("save-lost", "JournalSaved")]
+    [InlineData("save-unknown", "JournalConflict")]
+    public async Task Resume_never_repeats_a_save_after_losing_the_reply(string fault, string state)
+    {
+        var device = new Device(0, fault: fault);
+        using (var journal = new ApplyJournal(Journal)) journal.Begin(Plan(device));
+        device.Apply(RemoveMusic);
+        using var client = new RouterClient(Address, device);
+        using (var reopened = new ApplyJournal(Journal))
+        {
+            var preview = await reopened.InspectAsync(client, device.Saved, default);
+            await Assert.ThrowsAsync<RouterException>(() =>
+                reopened.InspectAsync(client, device.Saved, default, preview, resume: true));
+        }
+        using var check = new ApplyJournal(Journal);
+        var result = await check.InspectAsync(client, device.Saved, default);
+        Assert.Equal(state, result!.Message);
+        Assert.Null(result.Resume);
+        Assert.Equal(DnsCommands.Skip(1).Append(Save), device.Writes);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true, "ru")]
+    [InlineData(true, "en")]
+    [InlineData(false, "ru")]
+    public async Task Reconnect_opens_a_read_only_choice_until_confirmation(bool resume, string language)
+    {
+        var device = new Device(resume ? 2 : 0);
+        var path = Path.Combine(folder.FullName, "router.txt");
+        File.WriteAllText(path + ".language", language);
+        using (var journal = new ApplyJournal(ApplyJournal.FileFor(path, Address))) journal.Begin(Plan(device));
+        for (int i = 0; i < device.OldCount; i++)
+        {
+            device.Apply(Rule(i, 0));
+            device.Apply(Remove(i, 1));
+        }
+        device.Apply(RemoveMusic);
+        var window = new MainWindow(path, address => new RouterClient(address, device));
+        T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        window.Show();
+        try
+        {
+            Find<TextBox>("Address").Text = Address.ToString();
+            Find<TextBox>("Password").Text = "demo";
+            Find<Button>("ConnectButton").Press();
+            var confirm = Find<Button>("JournalConfirm");
+            while (!Find<Grid>("PlanPage").IsVisible || !confirm.IsEnabled) await Task.Delay(10, deadline.Token);
+            Assert.Contains(language == "ru" ? "План прерван" : "plan was interrupted", Find<TextBlock>("JournalNotice").Text);
+            Assert.Equal(language == "ru" ? "Незавершённый план" : "Interrupted plan", Find<TextBlock>("Heading").Text);
+            Assert.True(Find<WrapPanel>("JournalChoice").IsVisible);
+            Assert.True(Find<RadioButton>("JournalRestoreChoice").IsChecked);
+            var commands = Find<TextBox>("JournalCommands");
+            var rollback = commands.Text;
+            Assert.DoesNotContain(Save, rollback);
+            Find<RadioButton>("JournalResumeChoice").IsChecked = true;
+            Assert.Equal(language == "ru" ? "Продолжить и сохранить" : "Continue and save", confirm.Content);
+            Assert.Equal(DnsCommands.Skip(1).Append(Save), commands.Text!.ReplaceLineEndings("\n").Split('\n'));
+            if (resume) await DocumentationTests.CaptureAfterLayoutAsync(window, $"vpn-recovery-{language}");
+            else
+            {
+                Find<RadioButton>("JournalRestoreChoice").IsChecked = true;
+                Assert.Equal(rollback, commands.Text);
+            }
+            Assert.Empty(device.Writes);
+            confirm.Press();
+            while (confirm.IsVisible) await Task.Delay(10, deadline.Token);
+            Assert.False(Find<WrapPanel>("JournalChoice").IsVisible);
+            Assert.Equal(resume, Find<Button>("DeletePreviousTunnel").IsVisible);
+            Assert.Equal(resume ? DnsCommands.Skip(1).Append(Save) : new[] { rollback! }, device.Writes);
+            Assert.True(new RouterClient.ConfigurationState(device.Saved, true).Matches(device.Running));
+            Assert.Contains(!resume ? "Исходные настройки" : language == "ru" ? "сохранение подтверждено" : "save is confirmed",
+                Find<TextBlock>("JournalNotice").Text);
+        }
+        finally { window.Close(); }
+    }
+
     [Fact]
     public void Cannot_restore_out_of_order_or_modified_dns_rules()
     {
@@ -278,6 +473,7 @@ public sealed class TunnelDnsTransferTests : IDisposable
             var card = window.TunnelCard("Wireguard1");
             Assert.Equal(2, card.DnsRouteCount);
             Assert.Contains("DNS — 2", card.Routes.Text);
+            Assert.False(card.UnboundBadge.IsVisible);
             Find<Button>("VpnStartTransfer").Press();
             var from = Find<ComboBox>("VpnFrom");
             from.SelectedItem = from.Items.OfType<WireGuardTunnel>().Single(t => t.Name == "Wireguard1");
@@ -308,9 +504,70 @@ public sealed class TunnelDnsTransferTests : IDisposable
             Find<Button>("ApplyPlanButton").Press();
             while (Find<ListBox>("PlanList").ItemCount != 0) await Task.Delay(10, deadline.Token);
             Assert.Equal([.. DnsCommands, Save], device.Writes.TakeLast(5));
+            int writes = device.Writes.Count;
+            var remove = Find<Button>("DeletePreviousTunnel");
+            Assert.True(remove.IsEffectivelyVisible);
+            Assert.Contains("London", remove.Content?.ToString());
+            await DocumentationTests.CaptureAfterLayoutAsync(window, $"vpn-transferred-{scenario}-{language}");
+            remove.Press();
+            var deletion = Assert.Single(Find<ListBox>("PlanList").Items.OfType<PlanRow>());
+            Assert.Contains("no interface Wireguard1", deletion.Commands);
+            Assert.DoesNotContain("no interface Wireguard0", deletion.Commands);
+            Assert.Equal(writes, device.Writes.Count);
             Find<Button>("VpnPageButton").Press();
             Assert.Equal(0, window.TunnelCard("Wireguard1").RouteCount);
+            Assert.True(window.TunnelCard("Wireguard1").UnboundBadge.IsEffectivelyVisible);
+            Assert.False(window.TunnelCard("Wireguard0").UnboundBadge.IsVisible);
             Assert.Equal(3, window.TunnelCard("Wireguard0").DnsRouteCount);
+            Assert.Equal(writes, device.Writes.Count);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData("ru", "batch-error", "Добавление правила", "Команда 2 из 2 в пакете")]
+    [InlineData("en", "batch-error", "Adding a rule", "Command 2 of 2 in the batch")]
+    [InlineData("ru", "dns-warning", "Удаление правила", "предупреждение")]
+    public async Task Wizard_keeps_the_failed_command_visible_after_rollback(string language, string fault, string action, string detail)
+    {
+        var device = new Device(2, fault: fault);
+        var path = Path.Combine(folder.FullName, "router.txt");
+        File.WriteAllText(path + ".language", language);
+        var window = new MainWindow(path, address => new RouterClient(address, device));
+        T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        window.Show();
+        try
+        {
+            Find<TextBox>("Address").Text = Address.ToString();
+            Find<TextBox>("Password").Text = "demo";
+            Find<Button>("ConnectButton").Press();
+            while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, deadline.Token);
+            Find<Button>("VpnPageButton").Press();
+            Find<Button>("VpnStartTransfer").Press();
+            var from = Find<ComboBox>("VpnFrom");
+            from.SelectedItem = from.Items.OfType<WireGuardTunnel>().Single(t => t.Name == "Wireguard1");
+            Find<Button>("VpnStage").Press();
+            while (!Find<Grid>("PlanPage").IsVisible) await Task.Delay(10, deadline.Token);
+            var apply = Find<Button>("ApplyPlanButton");
+            apply.Press();
+            while (!apply.IsEnabled) await Task.Delay(10, deadline.Token);
+            var message = Find<SelectableTextBlock>("PlanSummary").Text;
+            Assert.Contains(action, message);
+            Assert.Contains(detail, message);
+            Assert.DoesNotContain("private", message);
+            if (fault == "batch-error")
+            {
+                Assert.Contains(Prefix(1), message);
+                Assert.Contains("1234567", message);
+            }
+            else
+            {
+                Assert.Contains("Music and video", message);
+                Assert.DoesNotContain("пакет", message);
+            }
+            Assert.DoesNotContain(Save, device.Writes);
+            Assert.True(new RouterClient.ConfigurationState(device.Saved, true).Matches(device.Running));
         }
         finally { window.Close(); }
     }
@@ -345,7 +602,21 @@ public sealed class TunnelDnsTransferTests : IDisposable
 
     private sealed class Device : HttpMessageHandler
     {
+        public sealed class FreshConnection(Device device) : HttpMessageHandler
+        {
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+            {
+                Assert.Equal(HttpMethod.Get, request.Method);
+                return device.SendAsync(request, token);
+            }
+        }
+
+        public bool ExistingTimer { get; init; }
+        public bool InactiveSource { get; init; }
+        private bool countingDown;
+        public List<int> BatchSizes { get; } = [];
         private readonly string? fault;
+        private readonly string header = Header;
         private readonly HashSet<string> routes = [];
         private readonly Dictionary<string, string> bindings = new()
         {
@@ -355,23 +626,35 @@ public sealed class TunnelDnsTransferTests : IDisposable
         public string Saved { get; private set; }
         public List<string> Writes { get; } = [];
         public string Running => (fault == "drift" && Writes.Contains(AddMusic)
-            ? Header.Replace("private.music.example", "other.example") : Header) + "\n" +
+            ? header.Replace("private.music.example", "other.example") : header) + "\n" +
             string.Join('\n', routes) + "\n" + string.Join('\n', bindings.Select(p => Route + p.Key + " " + p.Value));
-        private string Startup => Header + "\n" + string.Join('\n', routes) + "\ndns-proxy\n" +
+        private string Startup => header + "\n" + string.Join('\n', routes) + "\ndns-proxy\n" +
             string.Join('\n', bindings.Reverse().Select(p => $"    route object-group {p.Key} {p.Value}"
                 .Replace("Wireguard1", "UK").Replace("Wireguard0", "NL"))) + "\nexit";
 
-        public Device(int old, int moved = 0, string? fault = null)
+        public Device(int old, int moved = 0, string? fault = null, int extraLists = 0)
         {
             this.fault = fault;
             OldCount = old;
+            for (int i = 0; i < extraLists; i++)
+            {
+                header += $"\nobject-group fqdn Group{i} include group{i}.example";
+                bindings.Add($"Group{i}", "Wireguard1 auto");
+            }
             for (int i = 0; i < old + moved; i++) routes.Add(Rule(i, i < old ? 1 : 0));
             Saved = Startup;
         }
 
         public void Apply(string command)
         {
-            if (command == Save) Saved = Startup;
+            if (ExistingTimer && command == Save) countingDown = true;
+            else if (ExistingTimer && command == RouterClient.CommitTimer)
+            {
+                Assert.True(countingDown);
+                Saved = Startup;
+                countingDown = false;
+            }
+            else if (command == Save) Saved = Startup;
             else if (command.StartsWith("no " + Route))
             {
                 var parts = command.Split(' ');
@@ -384,7 +667,10 @@ public sealed class TunnelDnsTransferTests : IDisposable
                 bindings.Add(parts[0], parts[1]);
             }
             else if (command.StartsWith("no ip route "))
-                Assert.Equal(1, routes.RemoveWhere(rule => rule.StartsWith(command[3..] + " ")));
+            {
+                var prefix = command[3..] + " ";
+                Assert.Equal(1, routes.RemoveWhere(rule => rule.StartsWith(prefix, StringComparison.Ordinal)));
+            }
             else if (command.StartsWith("ip route ")) Assert.True(routes.Add(command));
             else throw new InvalidOperationException(command);
         }
@@ -397,6 +683,15 @@ public sealed class TunnelDnsTransferTests : IDisposable
             switch (request.RequestUri!.AbsolutePath)
             {
                 case "/auth": return new(HttpStatusCode.OK);
+                case "/rci/show/last-change" when ExistingTimer:
+                    return Json(new Dictionary<string, object>
+                    {
+                        ["fail-safe"] = new Dictionary<string, object>
+                        {
+                            ["action"] = "reboot", ["time-left"] = countingDown ? 290 : 0,
+                            ["unsaved"] = countingDown, ["rollback"] = false, ["blocked"] = false
+                        }
+                    });
                 case "/ci/startup-config.txt": return new(HttpStatusCode.OK) { Content = new StringContent(Saved) };
                 case "/rci/show/running-config": return Json(new { message = Running.ReplaceLineEndings("\n").Split('\n') });
                 case "/rci/show/interface":
@@ -404,14 +699,20 @@ public sealed class TunnelDnsTransferTests : IDisposable
                         connected = "yes", wireguard = new { status = "up", peer = new[] {
                             new { online = fault != "offline" || !Writes.Contains(AddMusic), via = "ISP" } } } } });
                 case "/rci/show/ip/route":
-                    return Json(routes.Select(r => r.Split(' ')).Select(parts =>
-                        new { destination = parts[2], @interface = parts[3] }).ToArray());
+                    var active = routes.Select(r => r.Split(' ')).Select(parts =>
+                        new { destination = parts[2], @interface = parts[3] });
+                    if (InactiveSource)
+                        active = active.Where(r => r.@interface != "Wireguard1")
+                            .Concat(new[] { "0.0.0.0/0", "10.0.0.0/24", "192.168.1.0/24" }
+                                .Select(network => new { destination = network, @interface = "ISP" }));
+                    return Json(active.ToArray());
                 case "/rci/":
                     using (var doc = await request.Content!.ReadFromJsonAsync<JsonDocument>(token))
                     {
                         var body = doc!.RootElement;
                         if (body.ValueKind == JsonValueKind.Array)
                         {
+                            BatchSizes.Add(body.GetArrayLength());
                             foreach (var item in body.EnumerateArray())
                             {
                                 var text = item.GetProperty("parse").GetString()!;
@@ -419,11 +720,19 @@ public sealed class TunnelDnsTransferTests : IDisposable
                                 Writes.Add(text);
                                 Apply(text);
                             }
+                            if (fault == "batch-error" && Writes.Count == 2)
+                                return Json(new[] { Ok(), new { parse = new { status = new object[] {
+                                    new { status = "message" }, new { status = "warning" },
+                                    new { status = "error", code = "1234567", message = "private data" }
+                                } } } });
                             return Json(Enumerable.Range(0, body.GetArrayLength()).Select(_ => Ok()).ToArray());
                         }
                         var command = body.GetProperty("parse").GetString()!;
                         Writes.Add(command);
+                        if (fault == "save-unknown" && command == Save) throw new HttpRequestException();
                         if (fault == "refused" && command == AddWork) return new(HttpStatusCode.BadRequest);
+                        if (fault == "dns-warning" && command == RemoveMusic)
+                            return Json(new { parse = new { status = new[] { new { status = "warning", code = "private" } } } });
                         Apply(command);
                         if (fault == "lost-remove" && command == RemoveWork || fault == "lost-add" && command == AddWork ||
                             fault == "save-lost" && command == Save) throw new HttpRequestException();

@@ -5,7 +5,7 @@ namespace KeeneticManager.Tests;
 
 internal static class RouterHttpRequest
 {
-    internal static async Task<string> ReadHeadersAndDrainBodyAsync(Stream stream, CancellationToken token)
+    internal static async Task<string> ReadHeadersAndDrainBodyAsync(Stream stream, CancellationToken token, StringBuilder? body = null)
     {
         // Один символ на байт. При закрытии сокета с непрочитанным телом POST клиент может получить сброс соединения.
         using var reader = new StreamReader(stream, Encoding.Latin1, detectEncodingFromByteOrderMarks: false, leaveOpen: true);
@@ -23,8 +23,10 @@ internal static class RouterHttpRequest
 
         async Task ReadBodyAsync(int size)
         {
-            if (size is < 0 or > 4096 || await reader.ReadBlockAsync(new char[size], token) != size)
-                throw new InvalidDataException("Unexpected test request body.");
+            if (size is < 0 or > 4096) throw new InvalidDataException("Unexpected test request body.");
+            var chunk = new char[size];
+            if (await reader.ReadBlockAsync(chunk, token) != size) throw new InvalidDataException("Incomplete test request body.");
+            body?.Append(chunk);
         }
 
         if (chunked)

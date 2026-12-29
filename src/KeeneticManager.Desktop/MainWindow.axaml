@@ -16,6 +16,40 @@
       <Setter Property="MaxWidth" Value="1120"/>
       <Setter Property="VerticalAlignment" Value="Top"/>
     </Style>
+    <Style Selector="Border.settingsCard.updateReady">
+      <Setter Property="Background" Value="{DynamicResource KmActiveCard}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource KmActiveBorder}"/>
+    </Style>
+    <Style Selector="Border.updateBadge">
+      <Setter Property="Background" Value="{DynamicResource KmSuccessBadge}"/>
+      <Setter Property="Padding" Value="8,3"/>
+      <Setter Property="CornerRadius" Value="10"/>
+    </Style>
+    <Style Selector="Border.updateBadge > TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource KmSuccess}"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
+    <Style Selector="TextBlock.updateHint">
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontWeight" Value="Normal"/>
+      <Setter Property="Foreground" Value="#C0F9E8"/>
+      <Setter Property="TextWrapping" Value="Wrap"/>
+      <Setter Property="Margin" Value="0,3,0,1"/>
+    </Style>
+    <Style Selector="Button#UpdatesPageButton.updateReady">
+      <Setter Property="Background" Value="#11564D"/>
+      <Setter Property="BorderBrush" Value="#62D9BC"/>
+      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="Button#UpdatesPageButton.updateReady:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#176B5E"/>
+    </Style>
+    <Style Selector="Button#UpdatesPageButton.updateReady:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="#0E463F"/>
+    </Style>
   </Window.Styles>
   <Grid ColumnDefinitions="210,*">
     <ThemeVariantScope RequestedThemeVariant="Dark">
@@ -33,7 +67,22 @@
         <Button Name="RoutesPageButton" HorizontalAlignment="Stretch"/>
         <Button Name="ConfigurationPageButton" HorizontalAlignment="Stretch"/>
         <Button Name="PlanPageButton" HorizontalAlignment="Stretch"/>
-        <Button Name="UpdatesPageButton" HorizontalAlignment="Stretch"/>
+        <Button Name="UpdatesPageButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                AutomationProperties.LiveSetting="Polite">
+          <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="6">
+            <TextBlock Name="UpdatesLabel" VerticalAlignment="Center"/>
+            <Border Name="UpdatesBadge" Grid.Column="1" IsVisible="False"
+                    Background="#76E5C5" CornerRadius="10" MinWidth="22" Padding="6,1">
+              <TextBlock Name="UpdatesBadgeCount" Foreground="#0B3831" FontWeight="Bold" FontSize="13"
+                         HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <StackPanel Grid.Row="1" Grid.ColumnSpan="2">
+              <TextBlock Name="FirmwareUpdateHint" Classes="updateHint" IsVisible="False"/>
+              <TextBlock Name="AppUpdateHint" Classes="updateHint" IsVisible="False"/>
+              <TextBlock Name="ListUpdateHint" Classes="updateHint" IsVisible="False"/>
+            </StackPanel>
+          </Grid>
+        </Button>
         <TextBlock Name="RecoveryWarning" TextWrapping="Wrap" Foreground="#FFD393" IsVisible="False"/>
         <Separator Margin="0,4"/>
         <ComboBox Name="ThemePicker" HorizontalAlignment="Stretch"/>
@@ -108,6 +157,8 @@
                 <Button Name="CancelSearchButton" Grid.Column="1" IsVisible="False"/>
               </Grid>
               <TextBlock Name="TransportHint" Foreground="{DynamicResource KmWarning}" FontSize="13" TextWrapping="Wrap" IsVisible="False"/>
+              <TextBlock Name="JournalPendingNotice" TextWrapping="Wrap"
+                         IsVisible="False" AutomationProperties.LiveSetting="Polite"/>
               <TextBlock Name="CandidatesLabel" IsVisible="False" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}"/>
               <ListBox Name="Candidates" IsVisible="False" MaxHeight="130">
                 <ListBox.ItemTemplate><DataTemplate><StackPanel>
@@ -131,6 +182,10 @@
             </StackPanel>
             <Button Name="CancelButton" IsVisible="False"/>
             <TextBlock Name="RouterStatus" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}" AutomationProperties.LiveSetting="Polite"/>
+            <StackPanel Name="AlternativeLogin" Spacing="8" IsVisible="False">
+              <TextBlock Name="AlternativeLoginHint" TextWrapping="Wrap"/>
+              <Button Name="ConnectWithNdw2" Padding="12,8"/>
+            </StackPanel>
             <StackPanel Name="RouterEditor" Spacing="8" IsVisible="False">
               <CheckBox Name="RememberRouter"/>
               <CheckBox Name="PrimaryRouter"/>
@@ -143,7 +198,13 @@
           </StackPanel>
         </Border>
         <Grid Name="RouterPicker" Grid.Column="1" RowDefinitions="Auto,Auto" VerticalAlignment="Top">
-          <TextBlock Name="SavedRoutersHeading" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource KmHeading}" Margin="4,0,0,8"/>
+          <StackPanel Margin="4,0,4,8" Spacing="4">
+            <TextBlock Name="SavedRoutersHeading" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource KmHeading}"/>
+            <CheckBox Name="RestoreLastRouter" HorizontalContentAlignment="Stretch">
+              <TextBlock Name="RestoreLastRouterLabel" TextWrapping="Wrap"/>
+            </CheckBox>
+            <TextBlock Name="RestoreLastRouterHint" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}" IsVisible="False"/>
+          </StackPanel>
           <ItemsControl Name="RouterProfiles" Grid.Row="1" Margin="-5,0">
             <ItemsControl.Styles>
               <Style Selector="Border.routerTile">
@@ -446,36 +507,87 @@
       </ScrollViewer>
       <ScrollViewer Grid.Row="1" Name="UpdatesPage" IsVisible="False" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Spacing="14" MaxWidth="780" HorizontalAlignment="Stretch">
-          <Border Classes="settingsCard">
+          <Border Name="FirmwarePanel" Classes="settingsCard">
             <StackPanel Spacing="10">
-              <TextBlock Name="AppVersion" FontWeight="SemiBold" FontSize="16"/>
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <StackPanel Spacing="4" VerticalAlignment="Center">
+                  <WrapPanel>
+                    <TextBlock Text="KeeneticOS" FontSize="16" FontWeight="SemiBold" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                    <Border Name="FirmwareBadge" Classes="updateBadge" IsVisible="False">
+                      <TextBlock Name="FirmwareBadgeLabel"/>
+                    </Border>
+                  </WrapPanel>
+                  <TextBlock Name="FirmwareRouter" Foreground="{DynamicResource KmMuted}" TextWrapping="Wrap"/>
+                </StackPanel>
+                <Button Name="CheckFirmware" Grid.Column="1" VerticalAlignment="Center"/>
+                <Button Name="FirmwareConnect" Grid.Column="1" VerticalAlignment="Center"/>
+              </Grid>
+              <SelectableTextBlock Name="FirmwareStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+              <Button Name="InstallFirmware" IsVisible="False"/>
+              <StackPanel Name="FirmwareConfirmation" Spacing="8" IsVisible="False">
+                <TextBlock Name="FirmwareWarning" TextWrapping="Wrap" Foreground="{DynamicResource KmWarning}"/>
+                <WrapPanel>
+                  <Button Name="ConfirmFirmware" Classes="accent" Margin="0,0,8,4"/>
+                  <Button Name="CancelFirmware" Margin="0,0,0,4"/>
+                </WrapPanel>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+          <Border Name="AppUpdatePanel" Classes="settingsCard">
+            <StackPanel Spacing="10">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <StackPanel Spacing="4" VerticalAlignment="Center">
+                  <WrapPanel>
+                    <TextBlock Text="Keenetic Manager" FontSize="16" FontWeight="SemiBold" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                    <Border Name="AppUpdateBadge" Classes="updateBadge" IsVisible="False">
+                      <TextBlock Name="AppReleaseMessage" AutomationProperties.LiveSetting="Polite"/>
+                    </Border>
+                  </WrapPanel>
+                  <TextBlock Name="AppVersion" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}"/>
+                </StackPanel>
+                <Button Name="CheckAppRelease" Grid.Column="1" VerticalAlignment="Center"/>
+              </Grid>
               <TextBlock Name="AppReleaseStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-              <Button Name="CheckAppRelease"/>
+              <Border Name="AppReleaseNotice" IsVisible="False" HorizontalAlignment="Left">
+                <HyperlinkButton Name="AppReleaseLink" Foreground="{DynamicResource KmLink}"/>
+              </Border>
             </StackPanel>
           </Border>
-          <Border Background="{DynamicResource KmCard}" BorderBrush="{DynamicResource KmDivider}" BorderThickness="1" CornerRadius="10" Padding="20">
+          <Border Name="ListUpdatePanel" Classes="settingsCard">
             <StackPanel Spacing="10">
-              <TextBlock Name="ListsHeading" FontWeight="SemiBold" FontSize="16"/>
-              <TextBlock Name="UpdatesIntro" Foreground="{DynamicResource KmMuted}" TextWrapping="Wrap"/>
-              <CheckBox Name="BackgroundMode"><TextBlock Name="BackgroundLabel" TextWrapping="Wrap"/></CheckBox>
-              <CheckBox Name="StartAtLogin" IsVisible="False"/>
-              <WrapPanel>
-                <TextBlock Name="FrequencyLabel" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                <ComboBox Name="CheckFrequency" MinWidth="155"/>
-              </WrapPanel>
-              <CheckBox Name="CheckDomains"><TextBlock Name="CheckDomainsLabel" TextWrapping="Wrap"/></CheckBox>
-              <WrapPanel>
-                <Button Name="CheckUpdates" Classes="accent" Margin="0,0,8,4"/>
-                <Button Name="CancelUpdates" IsVisible="False"/>
-              </WrapPanel>
-              <TextBlock Name="UpdateStatus" TextWrapping="Wrap" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
-              <TextBlock Name="UpdateTiming" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}"/>
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <StackPanel Spacing="4" VerticalAlignment="Center">
+                  <WrapPanel>
+                    <TextBlock Name="ListsHeading" FontSize="16" FontWeight="SemiBold" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                    <Border Name="ListUpdateBadge" Classes="updateBadge" IsVisible="False">
+                      <TextBlock Name="ListUpdateBadgeLabel" AutomationProperties.LiveSetting="Polite"/>
+                    </Border>
+                  </WrapPanel>
+                  <TextBlock Name="UpdateStatus" Foreground="{DynamicResource KmMuted}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                </StackPanel>
+                <Button Name="CheckUpdates" Grid.Column="1" VerticalAlignment="Center"/>
+                <Button Name="CancelUpdates" Grid.Column="1" VerticalAlignment="Center" IsVisible="False"/>
+              </Grid>
+              <Grid Name="CatalogNotice" ColumnDefinitions="*,Auto" ColumnSpacing="10" IsVisible="False">
+                <TextBlock Name="CatalogNoticeText" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource KmWarning}"
+                           AutomationProperties.LiveSetting="Polite"/>
+                <Button Name="RetryCatalog" Grid.Column="1"/>
+              </Grid>
               <TextBlock Name="UpdateWarning" TextWrapping="Wrap" Foreground="{DynamicResource KmError}"/>
-            </StackPanel>
-          </Border>
-          <Border Background="{DynamicResource KmCard}" BorderBrush="{DynamicResource KmDivider}" BorderThickness="1" CornerRadius="10" Padding="20">
-            <StackPanel Spacing="10">
-              <TextBlock Name="UpdateVersions" TextWrapping="Wrap"/>
+              <Expander Name="ListPreferences" HorizontalAlignment="Stretch">
+                <StackPanel Spacing="8">
+                  <TextBlock Name="UpdatesIntro" Foreground="{DynamicResource KmMuted}" TextWrapping="Wrap"/>
+                  <CheckBox Name="BackgroundMode"><TextBlock Name="BackgroundLabel" TextWrapping="Wrap"/></CheckBox>
+                  <CheckBox Name="StartAtLogin" IsVisible="False"/>
+                  <WrapPanel>
+                    <TextBlock Name="FrequencyLabel" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <ComboBox Name="CheckFrequency" MinWidth="155"/>
+                  </WrapPanel>
+                  <CheckBox Name="CheckDomains"><TextBlock Name="CheckDomainsLabel" TextWrapping="Wrap"/></CheckBox>
+                  <TextBlock Name="UpdateTiming" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}"/>
+                  <TextBlock Name="UpdateVersions" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}"/>
+                </StackPanel>
+              </Expander>
               <ComboBox Name="ChangedServices" HorizontalAlignment="Stretch"/>
               <TextBlock Name="DifferenceSummary" TextWrapping="Wrap"/>
               <ScrollViewer MaxHeight="240" HorizontalScrollBarVisibility="Disabled">
@@ -748,16 +860,29 @@
               <CheckBox Name="VpnTemporaryProbe">
                 <TextBlock Name="VpnTemporaryLabel" TextWrapping="Wrap"/>
               </CheckBox>
-              <WrapPanel Name="VpnBatchOptions">
-                <CheckBox Name="VpnBatch" IsChecked="True" Margin="0,0,16,0"/>
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <TextBlock Name="VpnBatchSizeLabel" VerticalAlignment="Center"/>
-                  <ComboBox Name="VpnBatchSize" MinWidth="125"/>
+              <Border Name="VpnFileChoice" IsVisible="False" Background="{DynamicResource KmPanel}" CornerRadius="6" Padding="14,12">
+                <StackPanel Spacing="6">
+                  <TextBlock Name="VpnFileOffer" TextWrapping="Wrap"/>
+                  <CheckBox Name="VpnUseStartup" HorizontalContentAlignment="Stretch">
+                    <TextBlock Name="VpnUseStartupLabel" TextWrapping="Wrap"/>
+                  </CheckBox>
                 </StackPanel>
-              </WrapPanel>
-              <TextBlock Name="VpnBatchDetails" TextWrapping="Wrap" Foreground="{DynamicResource KmSecondary}"/>
+              </Border>
+              <Expander Name="VpnAdvanced" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                <StackPanel Spacing="6">
+                  <WrapPanel Name="VpnBatchOptions">
+                    <CheckBox Name="VpnBatch" IsChecked="True" Margin="0,0,16,0"/>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <TextBlock Name="VpnBatchSizeLabel" VerticalAlignment="Center"/>
+                      <ComboBox Name="VpnBatchSize" MinWidth="125"/>
+                    </StackPanel>
+                  </WrapPanel>
+                  <TextBlock Name="VpnBatchDetails" TextWrapping="Wrap" Foreground="{DynamicResource KmSecondary}"/>
+                </StackPanel>
+              </Expander>
               <TextBlock Name="VpnBatchWarning" TextWrapping="Wrap" Foreground="{DynamicResource KmWarning}"/>
               <TextBlock Name="VpnDnsNotice" TextWrapping="Wrap" Foreground="{DynamicResource KmSecondary}"/>
+              <TextBlock Name="VpnRemoteNotice" TextWrapping="Wrap" IsVisible="False" Foreground="{DynamicResource KmSecondary}"/>
               <Button Name="VpnStage" Classes="accent"/>
               <TextBlock Name="VpnTransferStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
             </StackPanel>
@@ -931,6 +1056,7 @@
                 <Button Name="ChooseRoutes" Margin="0,0,8,4"/>
                 <TextBlock Name="MarkedCount" VerticalAlignment="Center" Margin="0,0,8,4"/>
                 <Button Name="SelectVisible" Margin="0,0,8,4"/>
+                <Button Name="RouteExclusivity" Click="ChooseRouteExclusivity" Margin="0,0,8,4"/>
                 <Button Name="SelectedToDns" Click="ChooseDnsList" Margin="0,0,8,4" Classes="primary" CornerRadius="6"/>
                 <Button Name="StageRemoval" Margin="0,0,8,4"/>
                 <ComboBox Name="TargetExit" MinWidth="130" MaxWidth="320" Margin="0,0,6,4"/>
@@ -1527,7 +1653,13 @@
         </Border>
       </Grid>
       <Grid Name="PlanPage" Grid.Row="1" IsVisible="False" RowDefinitions="Auto,*,Auto,Auto">
-        <TextBlock Name="PlanTarget" Margin="0,0,0,12" TextWrapping="Wrap"/>
+        <StackPanel Margin="0,0,0,12" Spacing="6">
+          <TextBlock Name="PlanTarget" TextWrapping="Wrap"/>
+          <WrapPanel Name="JournalChoice" IsVisible="False">
+            <RadioButton Name="JournalRestoreChoice" GroupName="InterruptedPlan" IsChecked="True" Margin="0,0,18,0"/>
+            <RadioButton Name="JournalResumeChoice" GroupName="InterruptedPlan"/>
+          </WrapPanel>
+        </StackPanel>
         <TextBox Grid.Row="1" Name="JournalCommands" IsVisible="False" IsReadOnly="True" AcceptsReturn="True"
                  FontFamily="monospace" TextWrapping="Wrap" ScrollViewer.VerticalScrollBarVisibility="Auto"/>
         <ListBox Grid.Row="1" Name="PlanList"><ListBox.ItemTemplate><DataTemplate>
@@ -1544,11 +1676,13 @@
           <CheckBox Name="JournalBatch" IsVisible="False" IsChecked="True" Margin="12,0,0,0"/>
           <Button Name="PlanReconnect" IsVisible="False" Classes="accent"/>
           <Button Name="ApplyPlanButton" Classes="accent"/>
+          <Button Name="DeletePreviousTunnel" IsVisible="False" Foreground="{DynamicResource KmError}"/>
           <Button Name="CheckPlanButton" IsVisible="False" Margin="10,0,0,0"/>
           <CheckBox Name="RouteBatch" IsVisible="False" Margin="12,0,0,0"/>
           <Button Name="AddServiceToPlan" IsVisible="False" Margin="10,0,0,0"/>
           <Button Name="CancelCleanupButton" Margin="12,0,0,0" IsVisible="False"/>
           <Button Name="CancelTransferButton" Margin="12,0,0,0" IsVisible="False"/>
+          <Button Name="CancelExclusivity" Click="CancelRouteExclusivity" Margin="12,0,0,0" IsVisible="False"/>
         </WrapPanel>
       </Grid>
       <StackPanel Grid.Row="2" Margin="0,12,0,0" Spacing="6">
@@ -1557,23 +1691,22 @@
                      AutomationProperties.LiveSetting="Polite"/>
           <Button Grid.Column="1" Name="KeepWindowOpen"/>
         </Grid>
-        <Grid Name="CatalogNotice" ColumnDefinitions="*,Auto" ColumnSpacing="10" IsVisible="False">
-          <TextBlock Name="CatalogNoticeText" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource KmWarning}"
-                     AutomationProperties.LiveSetting="Polite"/>
-          <Button Name="RetryCatalog" Grid.Column="1"/>
-        </Grid>
         <SelectableTextBlock Name="SnapshotNotice" Foreground="{DynamicResource KmWarning}" TextWrapping="Wrap" IsVisible="False" AutomationProperties.LiveSetting="Polite"/>
-        <TextBlock Name="JournalNotice" Foreground="{DynamicResource KmWarning}" TextWrapping="Wrap" IsVisible="False" AutomationProperties.LiveSetting="Polite"/>
+        <WrapPanel Name="SnapshotActions" IsVisible="False">
+          <Button Name="SnapshotToggle" Margin="0,0,8,0"/>
+          <Button Name="SnapshotRefresh"/>
+        </WrapPanel>
+        <ScrollViewer Name="SnapshotDetails" IsVisible="False" MaxHeight="145" HorizontalScrollBarVisibility="Disabled">
+          <SelectableTextBlock Name="SnapshotGroups" TextWrapping="Wrap"/>
+        </ScrollViewer>
+        <TextBlock Name="JournalNotice" TextWrapping="Wrap" IsVisible="False" AutomationProperties.LiveSetting="Polite"/>
         <Button Name="JournalOpen" IsVisible="False"/>
+        <Button Name="JournalRefresh" IsVisible="False"/>
         <TextBlock Name="RouteCacheWarning" IsVisible="False" TextWrapping="Wrap" Foreground="{DynamicResource KmWarning}"/>
-        <Border Name="AppReleaseNotice" IsVisible="False" Background="{DynamicResource KmSuccessBadge}" CornerRadius="8" Padding="14,6">
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-            <TextBlock Name="AppReleaseMessage" Foreground="{DynamicResource KmSuccess}" VerticalAlignment="Center"
-                       FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-            <HyperlinkButton Name="AppReleaseLink" Grid.Column="1" Foreground="{DynamicResource KmLink}"/>
-          </Grid>
-        </Border>
-        <Button Name="UpdateNotice" IsVisible="False" Background="{DynamicResource KmSuccessBadge}" AutomationProperties.LiveSetting="Polite"/>
+        <SelectableTextBlock Name="MaintenanceNotice" IsVisible="False" TextWrapping="Wrap"
+                             AutomationProperties.LiveSetting="Polite"/>
+        <TextBlock Name="RestoreLastRouterWarning" TextWrapping="Wrap" Foreground="{DynamicResource KmWarning}"
+                   IsVisible="False" AutomationProperties.LiveSetting="Polite"/>
         <TextBlock Name="Footer" TextWrapping="Wrap" Foreground="{DynamicResource KmMuted}"/>
         <ProgressBar Name="ReadProgress" Height="6" IsVisible="False"
                      AutomationProperties.Name="{Binding Text, ElementName=Footer}"/>

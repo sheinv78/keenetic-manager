@@ -1,4 +1,5 @@
 using System.Net;
+using Avalonia.Controls;
 using KeeneticManager.Core;
 using KeeneticManager.Core.Router;
 
@@ -19,6 +20,40 @@ public partial class MainWindow
         UpdatesCount == 0 ? T("NoUpdates") : string.Format(culture, T("UpdatesFound"), UpdatesCount);
 
     private string LocalTime(DateTimeOffset? time) => time?.ToLocalTime().ToString("g", culture) ?? "—";
+
+    private RouterFirmware? AvailableFirmware => HasFirmwareRouter && firmwareOffer is { CanInstall: true } ? firmwareOffer : null;
+    private int AvailableUpdatesCount => UpdatesCount + (availableRelease != null ? 1 : 0) + (AvailableFirmware != null ? 1 : 0);
+    private string UpdateDetails => string.Join("\n", new[] { FirmwareUpdateHint.Text, AppUpdateHint.Text, ListUpdateHint.Text }
+        .Where(text => !string.IsNullOrEmpty(text)));
+
+    private void RenderUpdateIndicators()
+    {
+        int count = AvailableUpdatesCount;
+        var firmware = AvailableFirmware;
+        var title = T("Updates");
+        UpdatesLabel.Text = title;
+        UpdatesPageButton.Classes.Set("updateReady", count > 0);
+        UpdatesBadge.IsVisible = count > 0;
+        UpdatesBadgeCount.Text = count > 0 ? count.ToString(culture) : "";
+        var oldFirmware = FirmwareUpdateHint.Text;
+        ShowSource(FirmwareUpdateHint, FirmwareBadge, FirmwarePanel, firmware == null ? null : $"KeeneticOS {firmware.Available}");
+        ShowSource(AppUpdateHint, AppUpdateBadge, AppUpdatePanel, availableRelease == null ? null : $"Keenetic Manager {availableRelease}");
+        ShowSource(ListUpdateHint, ListUpdateBadge, ListUpdatePanel,
+            UpdatesCount == 0 ? null : $"{T("ServiceListsHeading")} · {UpdatesCount.ToString(culture)}");
+        FirmwareBadgeLabel.Text = T("FirmwareUpdateReady");
+        ListUpdateBadgeLabel.Text = UpdatesCount == 0 ? "" : string.Format(culture, T("UpdatesFound"), UpdatesCount);
+        Avalonia.Automation.AutomationProperties.SetName(UpdatesPageButton,
+            count == 0 ? title : $"{title} · {UpdatesBadgeCount.Text}");
+        Avalonia.Automation.AutomationProperties.SetHelpText(UpdatesPageButton, UpdateDetails);
+        if (FirmwareUpdateHint.Text != oldFirmware) RenderTray();
+
+        static void ShowSource(TextBlock hint, Border badge, Border panel, string? text)
+        {
+            hint.Text = text ?? "";
+            hint.IsVisible = badge.IsVisible = text != null;
+            panel.Classes.Set("updateReady", text != null);
+        }
+    }
 
     private void RenderCatalogNotice()
     {
@@ -42,10 +77,9 @@ public partial class MainWindow
         renderingUpdates = true;
         try
         {
-            UpdatesPageButton.Content = T("Updates") + (UpdatesCount > 0 ? $" · {UpdatesCount}" : "");
-            UpdateNotice.IsVisible = currentPage != "updates" && UpdatesCount > 0;
-            UpdateNotice.Content = string.Format(culture, T("UpdatesFound"), UpdatesCount) + " →";
-            ListsHeading.Text = T("ListUpdates");
+            RenderUpdateIndicators();
+            ListsHeading.Text = T("ServiceListsHeading");
+            ListPreferences.Header = T("ListPreferences");
             UpdatesIntro.Text = T("UpdatesIntro");
             BackgroundLabel.Text = T("BackgroundLabel");
             StartAtLogin.Content = T("StartAtLogin");
@@ -56,12 +90,15 @@ public partial class MainWindow
             CheckFrequency.SelectedIndex = Array.IndexOf(Intervals, preferences.Hours);
             CheckFrequency.IsEnabled = preferences.Background;
             CheckDomainsLabel.Text = T("CheckDomainsLabel");
-            CheckUpdates.Content = T("CheckUpdates");
+            CheckUpdates.Content = T("CheckNow");
+            Avalonia.Automation.AutomationProperties.SetName(CheckUpdates, T("CheckUpdates"));
+            CheckUpdates.IsVisible = updateRequest == null;
             CheckUpdates.IsEnabled = CanCheck;
             CancelUpdates.Content = T("Cancel");
             CancelUpdates.IsVisible = updateRequest != null;
             RenderCatalogNotice();
             UpdateStatus.Text = UpdateResult;
+            UpdateStatus.IsVisible = UpdatesCount == 0 || updateRequest != null || preferences.Failures > 0;
             var due = preferences.Due;
             UpdateTiming.Text = string.Format(culture, T("UpdateTimes"), LocalTime(preferences.Last),
                 LocalTime(preferences.Success), due == null ? "—" : due <= DateTimeOffset.UtcNow ? T("DueNow") : LocalTime(due));

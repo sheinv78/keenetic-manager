@@ -528,7 +528,7 @@ public partial class MainWindow
             AcceptUpdates.IsEnabled = CanCheck && draft is null or { PlanCount: 0 };
             ReviewProfileUpdate.IsEnabled = CanCheck && CanRefreshService && refreshSource == null;
         }
-        ServicesPageButton.Content = T("Services");
+        ServicesPageButton.Content = PageTitle("services");
         CreateService.Content = T("CreateService");
         ServiceExitTitle.Text = T("OutboundInterface");
         CatalogDetails.Text = CatalogInfo;

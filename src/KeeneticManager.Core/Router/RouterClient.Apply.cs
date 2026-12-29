@@ -12,9 +12,11 @@ public sealed partial class RouterClient
         ApplyRoutesAsync(draft, executing, token, null);
 
     internal async Task<string> ApplyRoutesAsync(RouteDraft draft, Action<string>? executing, CancellationToken token,
-        Action<string>? beforeSave, Action<TransferProgress>? transferProgress = null, Action<string>? readback = null)
+        Action<string>? beforeSave, Action<TransferProgress>? transferProgress = null, Action<string>? readback = null,
+        Action<TunnelStage>? tunnelProgress = null)
     {
-        if (draft.Address != baseAddress || draft.PlanCount == 0 || !await applyLock.WaitAsync(0, token))
+        if (draft.Address != baseAddress || draft.PlanCount == 0 || draft.Transfer?.ReplaceStartup == true ||
+            !await applyLock.WaitAsync(0, token))
             throw new RouterException(RouterError.InvalidResponse, "The plan cannot be applied to this session.");
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         try
@@ -55,9 +57,17 @@ public sealed partial class RouterClient
                     throw new RouterException(RouterError.RouteCommandUnsupported, "Unsupported route command or rollback.");
             }
 
-            deadline.CancelAfter(timeout);
+            // Через KeenDNS передача каждого из двух снимков может занимать большую
+            // часть тайм-аута. В VerifySnapshotAsync оба чтения уже ограничены отдельно.
+            var remoteTunnel = RemoteManagement &&
+                (draft.TunnelState != null || draft.Import != null || draft.DiscardImport != null ||
+                 draft.Protection is TransferProtection.Temporary or TransferProtection.Existing);
+            if (!remoteTunnel) deadline.CancelAfter(timeout);
             var expected = new ConfigurationState(draft.Baseline, draft.Transfer is { Dns.Count: > 0 });
             var initialRunning = await VerifySnapshotAsync(draft, expected, deadline.Token);
+            if (remoteTunnel) deadline.CancelAfter(timeout);
+            var original = new ConfigurationState(draft.Baseline, draft.Transfer is { Dns.Count: > 0 });
+            var guard = GuardFor(draft.Protection, original, executing);
             if (draft.DiscardImport is { } cancel)
             {
                 deadline.Token.ThrowIfCancellationRequested();
@@ -67,6 +77,7 @@ public sealed partial class RouterClient
                 deadline.CancelAfter(timeout);
                 var restored = await DownloadStartupAsync(deadline.Token);
                 if (!expected.Matches(restored)) throw Changed();
+                if (remoteTunnel) deadline.CancelAfter(RunningTimeout);
                 var current = await ReadRunningAsync(deadline.Token);
                 if (!expected.Matches(current)) throw Changed();
                 readback?.Invoke(current);
@@ -125,33 +136,78 @@ public sealed partial class RouterClient
                 var name = removal.Tunnel.Name;
                 if (TunnelRemoval.Inspect(initialRunning, name, out var current).Issue != null ||
                     current?.Tunnel.Enabled != removal.Tunnel.Enabled) throw Changed();
+                if (guard != null)
+                {
+                    deadline.CancelAfter(Timeout.InfiniteTimeSpan);
+                    tunnelProgress?.Invoke(TunnelStage.CheckAccess);
+                    await guard.StartAsync(deadline.Token, tunnelProgress);
+                    await guard.CheckAsync(deadline.Token);
+                }
                 if (removal.Disable is { } disable)
                 {
                     deadline.CancelAfter(timeout);
                     deadline.Token.ThrowIfCancellationRequested();
+                    tunnelProgress?.Invoke(TunnelStage.Disable);
                     executing?.Invoke(disable.Command);
                     await ExecuteAsync(disable.Command, deadline.Token);
+                    tunnelProgress?.Invoke(TunnelStage.CheckDisabled);
                     // Сначала убеждаемся, что изменилось только состояние выбранного интерфейса.
                     // Сохранять промежуточную конфигурацию с отключённым туннелем не нужно.
-                    if (!expected.Matches(await DownloadStartupAsync(deadline.Token))) throw Changed();
-                    var disabled = await ReadRunningAsync(deadline.Token);
+                    if (guard != null) deadline.CancelAfter(Timeout.InfiniteTimeSpan);
+                    if (!expected.Matches(await RefreshStartupConfigurationAsync(deadline.Token))) throw Changed();
+                    var disabled = await ReadCurrentConfigurationAsync(deadline.Token);
                     if (!disable.Expected(draft.Baseline).Matches(disabled) ||
                         TunnelRemoval.Inspect(disabled, name, out var checkedRemoval).Issue != null ||
                         checkedRemoval?.Tunnel.Enabled != false) throw Changed();
+                    if (guard != null) await guard.VerifyAccessAsync(disable.Expected(draft.Baseline).Matches, deadline.Token);
                 }
                 deadline.CancelAfter(timeout);
                 deadline.Token.ThrowIfCancellationRequested();
+                tunnelProgress?.Invoke(TunnelStage.Remove);
                 executing?.Invoke(removal.Command);
                 try { await ExecuteAsync(removal.Command, deadline.Token); }
                 catch (RouterException ex) when (ex.Kind == RouterError.CommandFailed && removal.Disable != null)
                 {
-                    await RestoreDisabledTunnelAsync(removal.Disable, draft.Baseline, expected, executing, token);
+                    tunnelProgress?.Invoke(TunnelStage.Restore);
+                    await RestoreDisabledTunnelAsync(removal.Disable, draft.Baseline, expected, executing, token, guard);
                     throw;
                 }
+                tunnelProgress?.Invoke(TunnelStage.CheckRemoval);
                 expected = removal.Expected;
+                if (guard != null)
+                {
+                    deadline.CancelAfter(Timeout.InfiniteTimeSpan);
+                    await guard.VerifyAccessAsync(expected.Matches, deadline.Token);
+                }
             }
 
             var defaults = new WireGuardImport.CreationDefaults();
+            ConfigurationState? verifiedOutside = null;
+            string? importMismatch = null;
+            SnapshotDifference? importDifference = null;
+
+            bool MatchesImport(WireGuardImport profile, string configuration,
+                WireGuardImport.CreationDefaults? initial = null, bool beforeEnable = false)
+            {
+                importDifference = null;
+                var rest = profile.VerifyAndRemoveInterface(configuration, out importMismatch, initial,
+                    beforeEnable, defaults.IgnoresDns);
+                if (rest == null) return false;
+                // После первой проверки настроенного туннеля фиксируем также запреты в политиках.
+                // При включении и сохранении они уже не должны исчезать, добавляться или перемещаться.
+                var outside = verifiedOutside ?? expected;
+                var newGlobal = initial == null && verifiedOutside == null ? profile.Name : null;
+                if (!outside.MatchesImportRemainder(rest, newGlobal, out var actual, out _))
+                {
+                    importDifference = outside.DescribeDifference(actual);
+                    return false;
+                }
+                if (initial == null) verifiedOutside ??= actual;
+                return true;
+            }
+
+            RouterException VerificationFailed() => Changed(importMismatch, difference: importDifference);
+
             if (draft.Import is { SaveOnly: false } import)
             {
                 if (import.Asc != null)
@@ -164,17 +220,14 @@ public sealed partial class RouterClient
                     {
                         // Роутер может подтвердить команду и проигнорировать часть настроек.
                         var configured = await ReadRunningAsync(deadline.Token);
-                        if (import.VerifyAndRemoveInterface(configured, out var mismatch, beforeEnable: true,
-                                inheritedDnsBlock: defaults.IgnoresDns) is not { } prior ||
-                            !expected.Matches(prior)) throw Changed(mismatch);
+                        if (!MatchesImport(import, configured, beforeEnable: true)) throw VerificationFailed();
                     }
                     executing?.Invoke(step.Preview.Replace(import.PeerKey, "•••", StringComparison.Ordinal));
                     await ExecuteAsync(step.Command, deadline.Token);
                     if (step.Purpose == "WgCreate")
                     {
                         var created = await ReadRunningAsync(deadline.Token);
-                        var prior = import.VerifyAndRemoveInterface(created, out var mismatch, defaults);
-                        if (prior == null || !expected.Matches(prior)) throw Changed(mismatch);
+                        if (!MatchesImport(import, created, defaults)) throw VerificationFailed();
                     }
                 }
             }
@@ -195,17 +248,13 @@ public sealed partial class RouterClient
             {
                 deadline.CancelAfter(Timeout.InfiniteTimeSpan);
                 deadline.Token.ThrowIfCancellationRequested();
-                await TransferTunnelAsync(draft, changes, expected, executing, token, transferProgress);
+                await TransferTunnelAsync(draft, changes, expected, executing, token, transferProgress, guard);
             }
-            string? importMismatch = null;
             bool MatchesResult(string config) => dnsPlan != null ? dnsPlan.Matches(config, dnsPlan.Steps.Count, expected) :
                 dnsRoutes != null ? dnsRoutes.Matches(config, dnsRoutes.After) :
                 zone != null ? ZoneState(zone, config, expected) == 2 :
                 draft.Rename is { } edit ? edit.Matches(config, expected) :
-                draft.Import is { } wg
-                ? wg.VerifyAndRemoveInterface(config, out importMismatch, inheritedDnsBlock: defaults.IgnoresDns)
-                    is { } rest && expected.Matches(rest) : expected.Matches(config);
-            var original = new ConfigurationState(draft.Baseline, draft.Transfer is { Dns.Count: > 0 });
+                draft.Import is { } wg ? MatchesImport(wg, config) : expected.Matches(config);
 
             bool pending = false;
             TransferStep[]? pendingBatch = null;
@@ -236,7 +285,6 @@ public sealed partial class RouterClient
                 await ExecuteAsync(step.Command, deadline.Token);
             }
 
-            const string save = "system configuration save";
             int dnsSent = 0;
             try
             {
@@ -310,12 +358,16 @@ public sealed partial class RouterClient
                 if (beforeSave != null || !transfer && resolver == null && zone == null)
                 {
                     if (!original.Matches(await DownloadStartupAsync(deadline.Token))) throw Changed();
+                    if (remoteTunnel) deadline.CancelAfter(RunningTimeout);
                     verified = await ReadRunningAsync(deadline.Token);
                     if (!MatchesResult(verified))
                     {
                         if (draft.Removal?.Disable is { } disabled)
-                            await RestoreDisabledTunnelAsync(disabled, draft.Baseline, original, executing, token);
-                        throw Changed(importMismatch);
+                        {
+                            tunnelProgress?.Invoke(TunnelStage.Restore);
+                            await RestoreDisabledTunnelAsync(disabled, draft.Baseline, original, executing, token, guard);
+                        }
+                        throw VerificationFailed();
                     }
                     if (draft.Import is { SaveOnly: true, Pending: { } resume } &&
                         resume.Fingerprint != new ConfigurationState(verified).Fingerprint()) throw Changed();
@@ -329,8 +381,15 @@ public sealed partial class RouterClient
                 pending = false;
                 if (merge != null) await VerifyMergedPathAsync(merge, expectedPaths!, deadline.Token);
                 if (cleanup != null || rebuild != null) VerifyPaths(expectedPaths!, await ReadActiveRoutesAsync(deadline.Token));
+                if (guard != null)
+                {
+                    deadline.CancelAfter(Timeout.InfiniteTimeSpan);
+                    await guard.CheckAsync(deadline.Token);
+                }
+                if (remoteTunnel || guard != null) deadline.CancelAfter(timeout);
+                deadline.Token.ThrowIfCancellationRequested();
                 if (beforeSave != null) beforeSave(verified!);
-                executing?.Invoke(save);
+                executing?.Invoke(SaveCommand);
                 deadline.Token.ThrowIfCancellationRequested();
             }
             catch (Exception ex) when (dnsRoutes != null && dnsSent > 0 && IsRouteFailure(ex))
@@ -353,6 +412,10 @@ public sealed partial class RouterClient
                     // При обрыве RCI мог принять любые команды последнего пакета, в том числе с пропусками.
                     using var recovery = new CancellationTokenSource(timeout);
                     var running = new ConfigurationState(await ReadRunningAsync(recovery.Token));
+                    // Два правила с одинаковыми сетью и выходом нельзя адресно отменить через no ip route.
+                    if (draft.OnlyExclusivityChanges)
+                        for (int i = 0; i < pendingBatch.Length; i += 2)
+                            if (pendingBatch[i].PresentIn(running) && pendingBatch[i + 1].PresentIn(running)) throw Changed();
                     foreach (var step in pendingBatch)
                     {
                         if (step.PresentIn(running) != step.Adding) continue;
@@ -368,29 +431,15 @@ public sealed partial class RouterClient
             }
 
             // После отправки save его результат может быть неизвестен. Откат уже небезопасен.
-            await ExecuteAsync(save, deadline.Token);
-            // После подтверждения команды Keenetic ещё несколько секунд может отдавать прежний startup-config.
-            deadline.CancelAfter(timeout);
-            const int maxAttempts = 24;
-            for (int attempt = 1; attempt <= maxAttempts; attempt++)
-            {
-                var saved = await DownloadStartupAsync(deadline.Token);
-                if (MatchesResult(saved))
-                {
-                    var current = await ReadRunningAsync(deadline.Token);
-                    if (!MatchesResult(current)) throw Changed(importMismatch);
-                    if (dnsPlan != null && !dnsPlan.Accepts(await ReadProxyAsync(dnsPlan.Resolvers, deadline.Token)))
-                        throw Changed();
-                    if (zone != null && !await zone.VerifyAsync(draft, this, true, deadline.Token)) throw Changed();
-                    if (transfer && changes.Length > 0) VerifyTransferPaths(changes, await ReadActiveRoutesAsync(deadline.Token));
-                    if (cleanup != null || rebuild != null) VerifyPaths(expectedPaths!, await ReadActiveRoutesAsync(deadline.Token));
-                    readback?.Invoke(current);
-                    return saved;
-                }
-                if (!original.Matches(saved)) throw Changed(importMismatch);
-                if (attempt < maxAttempts) await Task.Delay(500, deadline.Token);
-            }
-            throw Changed();
+            var confirmed = await SaveAndVerifyAsync(original, MatchesResult, deadline, guard, VerificationFailed, transfer,
+                draft.Removal == null ? null : tunnelProgress);
+            if (dnsPlan != null && !dnsPlan.Accepts(await ReadProxyAsync(dnsPlan.Resolvers, deadline.Token)))
+                throw Changed();
+            if (zone != null && !await zone.VerifyAsync(draft, this, true, deadline.Token)) throw Changed();
+            if (transfer && changes.Length > 0) VerifyTransferPaths(changes, await ReadActiveRoutesAsync(deadline.Token));
+            if (cleanup != null || rebuild != null) VerifyPaths(expectedPaths!, await ReadActiveRoutesAsync(deadline.Token));
+            readback?.Invoke(confirmed.Running);
+            return confirmed.Saved;
         }
         catch (JsonException)
         {
@@ -404,22 +453,67 @@ public sealed partial class RouterClient
         finally { applyLock.Release(); }
     }
 
+    internal const string SaveCommand = "system configuration save";
+
+    private async Task<(string Saved, string Running)> SaveAndVerifyAsync(ConfigurationState original,
+        Func<string, bool> matches, CancellationTokenSource deadline, TransferGuard? guard = null,
+        Func<RouterException>? mismatch = null, bool transfer = false, Action<TunnelStage>? tunnelProgress = null)
+    {
+        // Оба вызывающих метода проверяют таймер перед отметкой о сохранении в журнале.
+        tunnelProgress?.Invoke(TunnelStage.SaveResult);
+        await ExecuteAsync(SaveCommand, deadline.Token);
+        if (guard != null)
+        {
+            deadline.CancelAfter(Timeout.InfiniteTimeSpan);
+            tunnelProgress?.Invoke(TunnelStage.Confirm);
+            await guard.CommitAsync(matches, deadline.Token, afterTransferSave: transfer);
+        }
+        // После подтверждения команды Keenetic ещё несколько секунд может отдавать прежний startup-config.
+        tunnelProgress?.Invoke(TunnelStage.CheckSaved);
+        deadline.CancelAfter(timeout);
+        const int maxAttempts = 24;
+        for (int attempt = 1; attempt <= maxAttempts; attempt++)
+        {
+            var saved = await DownloadStartupAsync(deadline.Token);
+            if (matches(saved))
+            {
+                // Ожидание обновления startup ограничено прежним сроком. На одно
+                // финальное чтение running даём свой срок без продления Fail-safe.
+                if (RemoteManagement || guard != null) deadline.CancelAfter(RunningTimeout);
+                var current = await ReadRunningAsync(deadline.Token);
+                if (!matches(current)) throw mismatch?.Invoke() ?? Changed();
+                if (guard != null)
+                {
+                    deadline.CancelAfter(Timeout.InfiniteTimeSpan);
+                    await guard.FinishAsync(matches, deadline.Token);
+                }
+                return (saved, current);
+            }
+            if (!original.Matches(saved)) throw mismatch?.Invoke() ?? Changed();
+            if (attempt < maxAttempts) await Task.Delay(500, deadline.Token);
+        }
+        throw Changed();
+    }
+
     private async Task RestoreDisabledTunnelAsync(TunnelStateChange disable, string baseline,
-        ConfigurationState original, Action<string>? executing, CancellationToken token)
+        ConfigurationState original, Action<string>? executing, CancellationToken token, TransferGuard? guard)
     {
         // Команда up допустима только для прежнего туннеля. Не создаём заново удалённый интерфейс.
-        using var recovery = CancellationTokenSource.CreateLinkedTokenSource(token);
-        recovery.CancelAfter(timeout);
-        if (!original.Matches(await DownloadStartupAsync(recovery.Token))) return;
-        var current = await ReadRunningAsync(recovery.Token);
+        if (!original.Matches(await RefreshStartupConfigurationAsync(token))) return;
+        var current = await ReadCurrentConfigurationAsync(token);
         if (!disable.Expected(baseline).Matches(current) ||
             TunnelRemoval.Inspect(current, disable.Tunnel.Name, out var existing).Issue != null ||
             existing?.Tunnel.Enabled != false) return;
         var command = new TunnelStateChange(disable.Tunnel, true).Command;
+        if (guard != null) await guard.CheckAsync(token);
+        using var recovery = CancellationTokenSource.CreateLinkedTokenSource(token);
+        recovery.CancelAfter(timeout);
+        recovery.Token.ThrowIfCancellationRequested();
         executing?.Invoke(command);
         await ExecuteAsync(command, recovery.Token);
-        if (!original.Matches(await ReadRunningAsync(recovery.Token)) ||
-            !original.Matches(await DownloadStartupAsync(recovery.Token))) throw Changed();
+        if (!original.Matches(await ReadCurrentConfigurationAsync(token)) ||
+            !original.Matches(await RefreshStartupConfigurationAsync(token))) throw Changed();
+        if (guard != null) await guard.RestoredAsync();
         throw new RouterException(RouterError.TunnelRemovalRestored, "Tunnel removal failed. Original state restored.");
     }
 
@@ -427,14 +521,15 @@ public sealed partial class RouterClient
         IOException or JsonException or DecoderFallbackException or OperationCanceledException;
 
     private async Task<bool> RestoreRoutesAsync(Stack<RouteStep> undo, bool pending, ConfigurationState original, ConfigurationState expected,
-        IReadOnlyList<ActiveRoute>? active, Action<string>? executing, Action<int>? verified = null, int batchSize = 1)
+        IReadOnlyList<ActiveRoute>? active, Action<string>? executing, Action<int>? verified = null, int batchSize = 1,
+        TransferGuard? guard = null)
     {
         // Отмена пользователем прерывает план, но не восстановление уже изменённых маршрутов.
         async Task<string> ReadState()
         {
-            using var recovery = new CancellationTokenSource(timeout);
-            if (!original.Matches(await DownloadStartupAsync(recovery.Token))) throw Changed();
-            return await ReadRunningAsync(recovery.Token);
+            if (!original.Matches(await ReadForPlanAsync(PlanRead.Startup, RefreshStartupConfigurationAsync(CancellationToken.None))))
+                throw Changed(read: PlanRead.Startup);
+            return await ReadForPlanAsync(PlanRead.Running, ReadCurrentConfigurationAsync(CancellationToken.None));
         }
 
         var running = await ReadState();
@@ -454,6 +549,7 @@ public sealed partial class RouterClient
             while (step is TransferStep { IsProbe: false } && reverse.Count < batchSize &&
                 undo.TryPeek(out var next) && next is TransferStep { IsProbe: false } && next.Adding == step.Adding)
                 reverse.Add(undo.Pop().Reverse());
+            if (guard != null) await guard.CheckAsync(CancellationToken.None);
             try
             {
                 using var command = new CancellationTokenSource(timeout);
@@ -479,9 +575,9 @@ public sealed partial class RouterClient
     }
 
     private static RouterException Changed(string? setting = null, SnapshotConflict? conflict = null,
-        SnapshotDifference? difference = null) =>
+        SnapshotDifference? difference = null, PlanRead? read = null) =>
         new(RouterError.StateMismatch, "Configuration differs from the expected state.")
-            { WireGuardSetting = setting, Conflict = conflict, Difference = difference };
+            { WireGuardSetting = setting, Conflict = conflict, Difference = difference, ReadStep = read };
 
     private async Task CheckAscVersionAsync(bool extended, CancellationToken token)
     {
@@ -547,23 +643,58 @@ public sealed partial class RouterClient
     }
 
     private async Task ExecuteAsync(string command, CancellationToken token, ResolverPlan? plan = null,
-        DnsRoutePlan? dnsRoutes = null, DnsTransferStep? binding = null)
+        DnsRoutePlan? dnsRoutes = null, DnsTransferStep? binding = null, bool verifySourceRemoval = false)
     {
         using var response = await SendLiveCommandAsync(command, token, plan, dnsRoutes, binding);
         EnsureSuccess(response);
         using var result = await response.Content.ReadFromJsonAsync<JsonDocument>(token);
-        if (result == null) throw new RouterException(RouterError.CommandFailed, "Missing command response.");
-        VerifyCommandResponse(result.RootElement);
+        VerifyCommandResponse(result?.RootElement ?? default, 0, verifySourceRemoval);
     }
 
-    private static void VerifyCommandResponse(JsonElement result)
+    private static void VerifyCommandResponse(JsonElement result, int index, bool verifySourceRemoval)
     {
+        RouterException Failure(CommandIssue issue, string? code = null) =>
+            new(RouterError.CommandFailed, "The router did not confirm the command.")
+            { CommandFailure = new(issue, index, Code: code) };
+
+        // Текст ответа может содержать параметры команды. Показываем только числовой код.
+        static string? ErrorCode(JsonElement item)
+        {
+            if (!item.TryGetProperty("code", out var code) || code.ValueKind is not (JsonValueKind.String or JsonValueKind.Number))
+                return null;
+            var text = code.ToString();
+            return text.Length is > 0 and <= 10 && text.All(char.IsAsciiDigit) ? text : null;
+        }
+
         if (result.ValueKind != JsonValueKind.Object ||
             !result.TryGetProperty("parse", out var parse) || parse.ValueKind != JsonValueKind.Object ||
             !parse.TryGetProperty("status", out var status) || status.ValueKind != JsonValueKind.Array ||
-            status.GetArrayLength() == 0 || status.EnumerateArray().Any(item => item.ValueKind != JsonValueKind.Object ||
-                !item.TryGetProperty("status", out var kind) || kind.ValueKind != JsonValueKind.String || RouterText.ReadString(kind) != "message"))
-            throw new RouterException(RouterError.CommandFailed, "The router did not confirm the command.");
+            status.GetArrayLength() == 0) throw Failure(CommandIssue.InvalidStatus);
+
+        JsonElement warning = default;
+        bool invalid = false;
+        foreach (var item in status.EnumerateArray())
+        {
+            var value = item.ValueKind == JsonValueKind.Object && item.TryGetProperty("status", out var kind) &&
+                kind.ValueKind == JsonValueKind.String ? RouterText.ReadString(kind) : null;
+            if (value == "error")
+            {
+                var code = ErrorCode(item);
+                // При двух выходах одной сети Io::Netlink может вернуть EEXIST после снятия
+                // старого правила. Результат определят сверка обоих снимков и проверка путей.
+                if (verifySourceRemoval && code == "268239279" &&
+                    item.TryGetProperty("ident", out var ident) && ident.ValueKind == JsonValueKind.String &&
+                    ident.ValueEquals("Io::Netlink") &&
+                    item.TryGetProperty("message", out var message) && message.ValueKind == JsonValueKind.String &&
+                    RouterText.ReadString(message).TrimEnd().EndsWith(": file exists.", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                throw Failure(CommandIssue.Rejected, code);
+            }
+            if (value == "warning") warning = item;
+            else if (value != "message") invalid = true;
+        }
+        if (invalid) throw Failure(CommandIssue.InvalidStatus);
+        if (warning.ValueKind != JsonValueKind.Undefined) throw Failure(CommandIssue.Warning, ErrorCode(warning));
     }
 
     internal sealed partial class ConfigurationState
@@ -596,6 +727,9 @@ public sealed partial class RouterClient
         }
 
         public ConfigurationState(string configuration, bool separateBindings = false)
+            : this(configuration, out _, separateBindings) { }
+
+        internal ConfigurationState(string configuration, out RouteReport report, bool separateBindings = false)
         {
             if (separateBindings)
             {
@@ -604,7 +738,8 @@ public sealed partial class RouterClient
                     .ToDictionary(l => l.Id, l => l.Route!, StringComparer.Ordinal);
                 configuration = dns.Remainder;
             }
-            var parsed = RouteReport.Read(new StringReader(configuration)).Routes.ToDictionary(r => r.Line);
+            report = RouteReport.Read(new StringReader(configuration));
+            var parsed = report.Routes.ToDictionary(r => r.Line);
             using var reader = new StringReader(configuration);
             int number = 0;
             while (reader.ReadLine() is { } line)
@@ -657,15 +792,15 @@ public sealed partial class RouterClient
             return null;
         }
 
+        internal static bool NamedSection(string line, string prefix) =>
+            line.StartsWith(prefix, StringComparison.Ordinal) && line.Length > prefix.Length &&
+            !line.AsSpan(prefix.Length).ContainsAny(' ', '\t');
+
         private static IEnumerable<string> ResolveInterfaces(List<string> lines, bool normalizeInterfaceCommands = true)
         {
-            static bool NamedSection(string line, string prefix) =>
-                line.StartsWith(prefix, StringComparison.Ordinal) && line.Length > prefix.Length &&
-                !line.AsSpan(prefix.Length).ContainsAny(' ', '\t');
-
             var aliases = ReadAliases(lines);
             string section = "";
-            bool inInterface = false, inIpv6Subnet = false;
+            bool inInterface = false, inIpv6Subnet = false, inIpPolicy = false;
             foreach (var line in lines)
             {
                 if (!line.StartsWith(' '))
@@ -673,8 +808,9 @@ public sealed partial class RouterClient
                     section = line;
                     inInterface = normalizeInterfaceCommands && NamedSection(section, "interface ");
                     inIpv6Subnet = normalizeInterfaceCommands && NamedSection(section, "ipv6 subnet ");
+                    inIpPolicy = normalizeInterfaceCommands && NamedSection(section, "ip policy ");
                 }
-                else if (!line.StartsWith("    ", StringComparison.Ordinal)) inInterface = inIpv6Subnet = false;
+                else if (!line.StartsWith("    ", StringComparison.Ordinal)) inInterface = inIpv6Subnet = inIpPolicy = false;
                 // Только известные команды первого уровня интерфейса. Для журнала оставляем исходную запись.
                 if (inInterface &&
                     line is "    ip no name-servers" or "    ip dhcp client no name-servers" or
@@ -716,6 +852,8 @@ public sealed partial class RouterClient
                     _ when section.StartsWith("interface Bridge", StringComparison.Ordinal) => "    include ",
                     _ when inIpv6Subnet || section.StartsWith("ip dhcp pool ", StringComparison.Ordinal) ||
                            section.StartsWith("mws wlan ", StringComparison.Ordinal) => "    bind ",
+                    // Сопоставляем весь аргумент с одним rename. Порядок выходов остаётся значимым.
+                    _ when inIpPolicy => "    permit global ",
                     _ when section == "ip hotspot" => "    policy ",
                     _ => ""
                 };
@@ -766,9 +904,7 @@ public sealed partial class RouterClient
 
         internal bool Matches(ConfigurationState actual)
         {
-            if (routes.Count != actual.routes.Count ||
-                routes.Any(entry => actual.routes.GetValueOrDefault(entry.Key) != entry.Value) ||
-                !SameBindings(actual)) return false;
+            if (!SameBindings(actual) || !SameRoutes(actual)) return false;
             if (SameSettings(actual)) return true;
             return SeparateDnsBindings() is { } before && actual.SeparateDnsBindings() is { } after &&
                 before.SameBindings(after) && before.SameSettings(after);

@@ -16,7 +16,7 @@ using Xunit;
 
 namespace KeeneticManager.Tests;
 
-public class RouteApplyTests
+public partial class RouteApplyTests
 {
     private static readonly Uri Address = new("http://192.0.2.1/");
     private const string Source = "ip route 4.160.0.0 255.255.240.0 Wireguard2 auto !Microsoft+LinkedIn";
@@ -559,6 +559,235 @@ public class RouteApplyTests
         foreach (var section in new[] { "ipv6 policy Local", "ipv6 subnet", "ipv6 subnet Local extra", "ipv6 subnet Local\n  nested" })
             Assert.False(new RouterClient.ConfigurationState(saved.Replace("ipv6 subnet Local\n", section + "\n"))
                 .Matches(running.Replace("ipv6 subnet Local\n", section + "\n")));
+    }
+
+    [AvaloniaFact]
+    public async Task Extra_known_host_with_another_change_hides_private_values_and_blocks_writes_until_refresh()
+    {
+        const string first = "known host \"PrivateLaptop\" 02:00:00:00:00:01\n";
+        const string extra = "known host \"PrivatePhone\" 02:00:00:00:00:02\n";
+        const string last = "known host \"PrivatePrinter\" 02:00:00:00:00:03\n";
+        var saved = new string('\n', 33) + first + last + Baseline + "\nhostname PrivateSaved";
+        var running = saved.Replace(last, extra + last).Replace("PrivateSaved", "PrivateLive");
+        var router = new TestRouter(baseline: saved, initialRunning: running);
+        var folder = Directory.CreateTempSubdirectory();
+        var path = Path.Combine(folder.FullName, "address.txt");
+        File.WriteAllText(path + ".language", "ru");
+        var window = new MainWindow(path, address => new RouterClient(address, router));
+        T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        window.Show();
+        try
+        {
+            Find<CheckBox>("RemoteMode").IsChecked = true;
+            Find<TextBox>("Address").Text = "https://office.example.org";
+            Find<TextBox>("Password").Text = "example";
+            Find<Button>("ConnectButton").Press();
+            while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, limit.Token);
+            var notice = Find<TextBlock>("SnapshotNotice");
+            Assert.True(notice.IsEffectivelyVisible);
+            Assert.Contains("строка 35", notice.Text);
+            Assert.Contains("known host", notice.Text);
+            Assert.Contains("сохранено 2 · действует 3", notice.Text);
+            Assert.DoesNotContain("Private", notice.Text);
+            Assert.DoesNotContain("02:00:00", notice.Text);
+            Find<Button>("SnapshotToggle").Press();
+            var details = Find<TextBlock>("SnapshotGroups");
+            Assert.True(details.IsEffectivelyVisible);
+            Assert.Contains("known host · только в startup-config — 0 · только в running-config — 1", details.Text);
+            Assert.Contains("hostname · только в startup-config — 1", details.Text);
+            Assert.DoesNotContain("Private", details.Text);
+            Assert.DoesNotContain("02:00:00", details.Text);
+            Assert.Empty(router.Commands);
+            Assert.Equal(1, router.RunningReads);
+            Find<Button>("SnapshotToggle").Press();
+
+            Find<ComboBox>("TargetExit").SelectedItem = "Wireguard3";
+            Find<TextBox>("NewNetwork").Text = "203.0.113.42/32";
+            Find<Button>("StageAddition").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var list = Find<ListBox>("PlanList");
+            Assert.Single(list.Items);
+            Assert.False(Find<Button>("ApplyPlanButton").IsEnabled);
+            window.UpdateLayout();
+            list.GetVisualDescendants().OfType<Button>().Single(b => b.DataContext is PlanRow).Press();
+            router.Running = saved;
+            Find<Button>("SnapshotRefresh").Press();
+            while (!Find<Button>("RefreshRouter").IsEnabled) await Task.Delay(10, limit.Token);
+            Assert.Equal(2, router.RunningReads);
+            Assert.False(notice.IsVisible);
+            Assert.False(Find<ScrollViewer>("SnapshotDetails").IsVisible);
+            Assert.Equal("", details.Text);
+            Assert.Empty(router.Commands);
+        }
+        finally { window.Close(); folder.Delete(true); }
+    }
+
+    [AvaloniaFact]
+    public async Task Changed_route_comment_shows_both_line_numbers_without_values_and_blocks_writes()
+    {
+        var saved = Baseline.Replace("Microsoft+LinkedIn", "PrivateSaved");
+        var running = "! header\n" + saved.Replace("PrivateSaved", "PrivateLive");
+        var router = new TestRouter(baseline: saved, initialRunning: running);
+        var folder = Directory.CreateTempSubdirectory();
+        var path = Path.Combine(folder.FullName, "address.txt");
+        File.WriteAllText(path + ".language", "ru");
+        var window = new MainWindow(path, address => new RouterClient(address, router));
+        T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        window.Show();
+        try
+        {
+            Find<CheckBox>("RemoteMode").IsChecked = true;
+            Find<TextBox>("Address").Text = "https://office.example.org";
+            Find<TextBox>("Password").Text = "example";
+            Find<Button>("ConnectButton").Press();
+            while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, limit.Token);
+            var notice = Find<TextBlock>("SnapshotNotice");
+            Assert.True(notice.IsEffectivelyVisible);
+            Assert.Contains("строка 5 · ip route", notice.Text);
+            Assert.Contains("строка 6 · ip route", notice.Text);
+            Assert.Contains("IPv4", notice.Text);
+            Assert.Contains("комментари", notice.Text, StringComparison.OrdinalIgnoreCase);
+            Find<Button>("SnapshotToggle").Press();
+            var details = Find<TextBlock>("SnapshotGroups");
+            Assert.True(details.IsEffectivelyVisible);
+            Assert.Contains("ip route · только в startup-config — 1", details.Text);
+            Assert.Contains("только в running-config — 1", details.Text);
+            var visible = notice.Text + "\n" + details.Text;
+            Assert.DoesNotContain("Private", visible);
+            Assert.DoesNotContain("4.160.0.0", visible);
+            Assert.DoesNotContain("Wireguard2", visible);
+            Assert.Equal(1, router.RunningReads);
+            Find<Button>("SnapshotToggle").Press();
+
+            Find<ComboBox>("TargetExit").SelectedItem = "Wireguard3";
+            Find<TextBox>("NewNetwork").Text = "203.0.113.42/32";
+            Find<Button>("StageAddition").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Single(Find<ListBox>("PlanList").Items);
+            Assert.False(Find<Button>("ApplyPlanButton").IsEnabled);
+            Assert.Empty(router.Commands);
+        }
+        finally { window.Close(); folder.Delete(true); }
+    }
+
+    private const string PolicyWithAlias =
+        "interface GigabitEthernet1\n    rename Uplink\n!\nip policy PrivatePolicy\n    permit global Uplink\nexit\n";
+
+    [AvaloniaFact]
+    public async Task Policy_warning_is_absent_for_an_alias_but_shows_the_command_for_a_changed_exit_after_refresh()
+    {
+        var saved = new string('\n', 4436) + PolicyWithAlias + Baseline;
+        var running = saved.Replace("permit global Uplink", "permit global GigabitEthernet1");
+        var router = new TestRouter(baseline: saved, initialRunning: running);
+        var folder = Directory.CreateTempSubdirectory();
+        var path = Path.Combine(folder.FullName, "address.txt");
+        File.WriteAllText(path + ".language", "ru");
+        var window = new MainWindow(path, address => new RouterClient(address, router));
+        T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        window.Show();
+        try
+        {
+            Find<CheckBox>("RemoteMode").IsChecked = true;
+            Find<TextBox>("Address").Text = "https://office.example.org";
+            Find<TextBox>("Password").Text = "example";
+            Find<Button>("ConnectButton").Press();
+            while (!Find<Grid>("RoutesPage").IsVisible) await Task.Delay(10, limit.Token);
+            var notice = Find<TextBlock>("SnapshotNotice");
+            Assert.False(notice.IsVisible);
+            Find<Button>("RouterPageButton").Press();
+            router.Running = saved.Replace("permit global Uplink", "permit global Wireguard2");
+            Find<Button>("RefreshRouter").Press();
+            while (!Find<Button>("RefreshRouter").IsEnabled) await Task.Delay(10, limit.Token);
+            Assert.True(notice.IsEffectivelyVisible);
+            Assert.Contains("4441 · ip policy › permit global", notice.Text);
+            Assert.DoesNotContain("PrivatePolicy", notice.Text);
+            Assert.DoesNotContain("Uplink", notice.Text);
+            Assert.DoesNotContain("Wireguard2", notice.Text);
+            Assert.Empty(router.Commands);
+        }
+        finally { window.Close(); folder.Delete(true); }
+    }
+
+    [Fact]
+    public async Task Policy_permit_global_alias_accepts_both_snapshots_and_preserves_the_policy_when_applying()
+    {
+        var saved = new string('\n', 4436) + PolicyWithAlias + Baseline;
+        var running = saved.Replace("permit global Uplink", "permit global GigabitEthernet1");
+        var before = new RouterClient.ConfigurationState(saved);
+        var after = new RouterClient.ConfigurationState(running);
+        Assert.True(before.Matches(after));
+        Assert.True(after.Matches(before));
+        Assert.NotEqual(before.Fingerprint(), after.Fingerprint());
+        var router = new TestRouter(baseline: saved, initialRunning: running);
+        using var client = new RouterClient(Address, router);
+        var draft = await client.ReadLiveDraftAsync(router.Saved, default);
+        Assert.Null(draft.InitialDifference);
+        Assert.Equal(saved, draft.SavedBaseline);
+        Assert.Equal(running, draft.Baseline);
+        Assert.True(draft.StageAddition("203.0.113.42", "Wireguard3"));
+        await client.CheckPlanSnapshotAsync(draft, default);
+        Assert.Empty(router.Commands);
+        await client.ApplyRoutesAsync(draft, null, default);
+        Assert.Equal([NewRoute, "system configuration save"], router.Commands);
+        Assert.Equal(running + "\n" + NewRoute, router.Saved);
+    }
+
+    [Theory]
+    [InlineData("ip policy Office\n    permit global Uplink order 1")]
+    [InlineData("ip policy Office\n    no permit global Uplink")]
+    [InlineData("ip policy Office\n    description permit global Uplink")]
+    [InlineData("ip policy Office\n    nested\n        permit global Uplink")]
+    [InlineData("ip policy Office\n  nested\n    permit global Uplink")]
+    [InlineData("ip policy\n    permit global Uplink")]
+    [InlineData("ip policy Office extra\n    permit global Uplink")]
+    [InlineData("ip policy Office\nexit\n    permit global Uplink")]
+    [InlineData("ip hotspot\n    permit global Uplink")]
+    [InlineData("permit global Uplink")]
+    public void Policy_alias_requires_a_direct_single_interface_reference(string command)
+    {
+        const string prefix = "interface GigabitEthernet1\n    rename Uplink\n!\n";
+        var stored = new RouterClient.ConfigurationState(prefix + command);
+        Assert.False(stored.Matches(prefix + command.Replace("Uplink", "GigabitEthernet1")));
+    }
+
+    [Fact]
+    public void Policy_alias_does_not_hide_ambiguous_names_reordering_or_other_changes()
+    {
+        const string saved = PolicyWithAlias + Baseline;
+        var running = saved.Replace("permit global Uplink", "permit global GigabitEthernet1");
+        foreach (var extra in new[] { "\ninterface Uplink", "\ninterface Wireguard9\n    rename Uplink" })
+            Assert.False(new RouterClient.ConfigurationState(saved + extra).Matches(running + extra));
+        var stored = new RouterClient.ConfigurationState(saved);
+        Assert.False(stored.Matches(running.Replace("rename Uplink", "rename Other")));
+        Assert.False(stored.Matches(running.Replace("ip policy PrivatePolicy", "ip policy Other")));
+        Assert.False(stored.Matches(running.Replace("permit global", "no permit global")));
+        Assert.False(stored.Matches(running + "\nhostname changed"));
+        const string another = "    permit global Wireguard2\n";
+        var first = saved.Replace("    permit global", another + "    permit global");
+        var last = running.Replace("    permit global GigabitEthernet1\n", "    permit global GigabitEthernet1\n" + another);
+        Assert.False(new RouterClient.ConfigurationState(first).Matches(last));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Policy_interface_change_still_blocks_writes_and_hides_both_names(bool changedAfterReading)
+    {
+        var saved = new string('\n', 4436) + PolicyWithAlias + Baseline;
+        var equivalent = saved.Replace("permit global Uplink", "permit global GigabitEthernet1");
+        var changed = saved.Replace("permit global Uplink", "permit global Wireguard2");
+        var router = new TestRouter(baseline: saved, initialRunning: changedAfterReading ? equivalent : changed);
+        using var client = new RouterClient(Address, router);
+        var draft = await client.ReadLiveDraftAsync(saved, default);
+        Assert.Equal(changedAfterReading, draft.InitialDifference == null);
+        router.Running = changed;
+        Assert.True(draft.StageAddition("203.0.113.42", "Wireguard3"));
+        var error = await Assert.ThrowsAsync<RouterException>(() => client.ApplyRoutesAsync(draft, null, default));
+        Assert.Equal(changedAfterReading ? SnapshotConflict.UnsavedChanges : SnapshotConflict.InitialDifference, error.Conflict);
+        var point = new SnapshotLocation(4441, "ip policy › permit global");
+        Assert.Equal(new SnapshotDifference(point, point, SnapshotDetail.InterfaceReference), error.Difference);
+        Assert.Empty(router.Commands);
     }
 
     private const string PortRole = """

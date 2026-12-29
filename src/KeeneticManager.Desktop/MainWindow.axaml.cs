@@ -40,7 +40,7 @@ public partial class MainWindow : Window
     private string currentPage = "router";
 
     public MainWindow() : this(AddressFile, reconnectStore: new ReconnectStore(AddressFile + ".resume"),
-        loadCatalogOnStartup: true, getLatestRelease: AppRelease.GetLatestAsync)
+        loadCatalogOnStartup: true, getLatestRelease: AppRelease.GetLatestAsync, checkFirmwareOnConnect: true)
     {
     }
 
@@ -48,9 +48,11 @@ public partial class MainWindow : Window
         Func<CancellationToken, Task<RockBlackCatalog>>? downloadCatalog = null,
         Func<string, CancellationToken, Task<System.Net.IPAddress[]>>? resolveDomain = null,
         Func<System.Net.IPNetwork, CancellationToken, Task<RipeNetworkInfo>>? lookupNetwork = null,
-        bool loadCatalogOnStartup = false, Func<CancellationToken, Task<Version>>? getLatestRelease = null)
+        bool loadCatalogOnStartup = false, Func<CancellationToken, Task<Version>>? getLatestRelease = null,
+        bool checkFirmwareOnConnect = false)
     {
         this.addressFile = addressFile;
+        this.checkFirmwareOnConnect = checkFirmwareOnConnect;
         this.lookupNetwork = lookupNetwork ?? RipeNetworkInfo.LookupAsync;
         this.resolveDomain = resolveDomain ?? ((domain, token) => System.Net.Dns.GetHostAddressesAsync(
             domain + ".", System.Net.Sockets.AddressFamily.InterNetwork, token));
@@ -59,7 +61,7 @@ public partial class MainWindow : Window
         this.createClient = createClient ?? (address => new RouterClient(address));
         InitializeComponent();
         InitializeNavigation();
-        Title = $"Keenetic Manager {AppRelease.Current}";
+        Title = $"Keenetic Manager {AppRelease.DisplayVersion}";
         this.getLatestRelease = getLatestRelease;
         CheckAppRelease.Click += async (_, _) => await CheckAppReleaseAsync();
         int selectedLanguage = 0;
@@ -109,7 +111,17 @@ public partial class MainWindow : Window
         var syntax = ConfigColorizer.Install(ConfigurationText, ActualThemeVariant == ThemeVariant.Dark);
         ActualThemeVariantChanged += (_, _) => syntax.Theme(ConfigurationText, ActualThemeVariant == ThemeVariant.Dark);
         ConnectButton.Click += async (_, _) => await ConnectAsync();
+        ConnectWithNdw2.Click += async (_, _) =>
+        {
+            if (AlternativeLogin.IsVisible && CanSelectNdw2) await ConnectAsync(useNdw2: true);
+        };
         RefreshRouter.Click += async (_, _) => await RefreshRouterAsync();
+        SnapshotRefresh.Click += async (_, _) => await RefreshRouterAsync();
+        SnapshotToggle.Click += (_, _) =>
+        {
+            SnapshotDetails.IsVisible = !SnapshotDetails.IsVisible;
+            SnapshotToggle.Content = T(SnapshotDetails.IsVisible ? "SnapshotHide" : "SnapshotShow");
+        };
         SwitchRouter.Click += (_, _) => ShowConnectionForm(true);
         PasswordVisibilityButton.Click += (_, _) => SetPasswordVisibility(!Password.RevealPassword);
         CancelButton.Click += (_, _) => connectionCancellation?.Cancel();
@@ -127,7 +139,7 @@ public partial class MainWindow : Window
                 }
             }
         };
-        Address.TextChanged += (_, _) => { UpdateTransportHint(); UpdatePasswordHint(); };
+        Address.TextChanged += (_, _) => { UpdateTransportHint(); UpdatePasswordHint(); UpdatePendingNotice(); };
         UserName.TextChanged += (_, _) => UpdatePasswordHint();
         DisconnectButton.Click += async (_, _) => await DisconnectAsync();
         OpenRouteCache.Click += async (_, _) => await OpenRouteCacheAsync();
@@ -148,6 +160,7 @@ public partial class MainWindow : Window
             exiting = true;
             releaseTimer.Stop();
             releaseRequest?.Cancel();
+            CancelFirmwareCheck();
             registryRequest?.Cancel();
             matchingRequest?.Cancel();
             CancelActiveRead();
@@ -189,6 +202,7 @@ public partial class MainWindow : Window
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         manualAddress = Address.Text!;
         InitializeRouterProfiles();
+        InitializeMaintenance();
         InitializeUpdates();
         Translate();
         ShowPage("router");
@@ -218,11 +232,24 @@ public partial class MainWindow : Window
     private async Task RestoreConnectionOnOpenAsync()
     {
         if (profileReadError) return;
-        if (profiles.FirstOrDefault(item => item.Primary) is { } primary)
+        RouterProfile? target;
+        if (restoreLast)
         {
-            SelectRouter(primary);
-            if (primary.Remember && StoreFor(primary).Exists)
-                await ConnectAsync(restore: true);
+            if (lastRouter == "remote")
+            {
+                // Manual HTTPS sign-in only has address history. Never use a local password.
+                RemoteMode.IsChecked = true;
+                return;
+            }
+            target = LastRouterProfile;
+            if (target == null && lastRouter != "local") return;
+        }
+        else target = profiles.FirstOrDefault(item => item.Primary);
+
+        if (target != null)
+        {
+            SelectRouter(target);
+            if (target.Remember && StoreFor(target).Exists) await ConnectAsync(restore: true);
         }
         else if (reconnectStore?.Exists == true)
             await ConnectAsync(restore: true);
@@ -265,6 +292,7 @@ public partial class MainWindow : Window
 
     private void Translate()
     {
+        if (!CanOpenPage(currentPage)) ShowPage("router");
         ThemeWarning.Text = T("ThemeError");
         Heading.Text = PageTitle(currentPage);
         RouterPageButton.Content = T("Router");
@@ -437,12 +465,12 @@ public partial class MainWindow : Window
             RenderConnection();
         }
         currentPage = page;
+        RenderMaintenance();
         UpdateJournalNotice();
         if (page != "router") deletingProfile = null;
         AddRouter.IsVisible = page == "router" && !editingProfile;
         if (page == "router") RenderRouterProfiles();
         UpdateReadProgress();
-        UpdateNotice.IsVisible = page != "updates" && UpdatesCount > 0;
         RouterPage.IsVisible = page == "router";
         UpdatesPage.IsVisible = page == "updates";
         if (page == "updates") RenderUpdates();
@@ -500,9 +528,21 @@ public partial class MainWindow : Window
             ReadProgress.IsIndeterminate = false;
             ReadProgress.Value = 100d * verified / total;
         }
-        if (journalVerified is int completed && journalReview?.Commands is { Length: > 0 } commands)
+        if (journalVerified != null && journalReview?.Confirmation != null)
         {
-            ShowProgress("JournalProgress", completed, commands.Length);
+            Footer.IsVisible = false;
+            ReadProgress.IsVisible = ReadProgress.IsIndeterminate = true;
+            return;
+        }
+        if (journalVerified is int completed && JournalPreview is { Length: > 0 } commands)
+        {
+            ShowProgress(ResumingRoutes ? "JournalResumeProgress" : "JournalProgress", completed, commands.Length);
+            return;
+        }
+        if (applyCancellation != null && planMessage == "Applying" && removalStage != null)
+        {
+            ReadProgress.IsVisible = ReadProgress.IsIndeterminate = Footer.IsVisible = true;
+            Footer.Text = string.Format(culture, T("VpnRemoveElapsed"), removalElapsed.Elapsed);
             return;
         }
         if (applyCancellation != null && planMessage == "Applying" && transferProgress is { Total: > 0 } transfer)
@@ -517,7 +557,8 @@ public partial class MainWindow : Window
             return;
         }
         var stage = connectionCancellation != null ? connectionMessage : notice == "Loading" ? "Loading" : null;
-        Footer.IsVisible = currentPage != "router" || stage != null || reconnectStorageError;
+        Footer.IsVisible = currentPage is not ("router" or "updates") && !(currentPage == "plan" && JournalBlocked) ||
+            stage != null || reconnectStorageError;
         ReadProgress.IsVisible = stage != null;
         ReadProgress.IsIndeterminate = stage != null && !downloadPercent.HasValue;
         ReadProgress.Value = downloadPercent ?? 0;
@@ -542,6 +583,7 @@ public partial class MainWindow : Window
     private void UpdatePasswordHint()
     {
         RenderCacheButton();
+        if (offlineCachePath != null) RenderNavigation();
         var saved = SelectedRouter is { } profile
             ? profile.Remember && StoreFor(profile).Exists && MatchesInput(profile)
             : !IsRemote && savedLoginIdentity is { } identity && identity.Username == UserName.Text &&
@@ -549,11 +591,15 @@ public partial class MainWindow : Window
         Password.Watermark = saved ? T("UseSavedPassword") : null;
     }
 
-    private async Task ConnectAsync(bool restore = false)
+    private async Task ConnectAsync(bool restore = false, bool useNdw2 = false)
     {
         if (Observing || connectionCancellation != null || applyCancellation != null || openingFile || (session != null || fileCommentPlan != null) && VisiblePlan?.PlanCount > 0)
             return;
         var pending = PlanAwaitingLogin;
+        if (useNdw2 && !CanSelectNdw2) return;
+        var selectedLogin = useNdw2 ? alternativeLogin : null;
+        ndw4Failure = null;
+        connectionResponse = null;
         Uri? address = null;
         var username = UserName.Text;
         var password = Password.Text;
@@ -584,7 +630,7 @@ public partial class MainWindow : Window
             Translate();
             return;
         }
-        bool useSaved = restore || string.IsNullOrEmpty(password) && store?.Exists == true;
+        bool useSaved = !useNdw2 && (restore || string.IsNullOrEmpty(password) && store?.Exists == true);
         if (!restore && (string.IsNullOrWhiteSpace(username) || !useSaved && string.IsNullOrEmpty(password)))
         {
             connectionMessage = "CredentialsRequired";
@@ -592,6 +638,7 @@ public partial class MainWindow : Window
             return;
         }
         using var cancellation = new CancellationTokenSource();
+        alternativeLogin = null;
         connectionCancellation = cancellation;
         SetPasswordVisibility(false);
         PasswordInput.IsEnabled = false;
@@ -643,6 +690,8 @@ public partial class MainWindow : Window
             deletingProfile = null;
             RenderRouterProfiles();
             var client = createClient(address!);
+            client.RemoteManagement = remote;
+            client.SelectedNdw2 = selectedLogin;
             session = client;
             client.SessionExpired += () => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {
@@ -663,8 +712,7 @@ public partial class MainWindow : Window
                 return;
             }
             cancellation.Token.ThrowIfCancellationRequested();
-            var review = await Task.Run(() => InspectJournalAsync(client, address!, configuration, cancellation.Token));
-            var snapshot = await Task.Run(() => ReadSessionSnapshotAsync(client, address!, configuration, review, cancellation.Token));
+            var (review, snapshot) = await Task.Run(() => ReadSessionSnapshotAsync(client, address!, configuration, cancellation.Token));
             if (pending != null && (draft != pending || !await Task.Run(() => pending.MatchesSnapshot(snapshot.Baseline), cancellation.Token)))
             {
                 connectionMessage = "PlanStale";
@@ -713,7 +761,9 @@ public partial class MainWindow : Window
             {
                 connectionMessage = remote ? "HistoryError" : "AddressSaveError";
             }
-            ShowPage(pending == null ? "routes" : "plan");
+            RememberLastRouter(reconnectStorageError || connectionMessage != null ? "none" :
+                profile?.Id.ToString("N") ?? (remote ? "remote" : "local"));
+            ShowPage(pending == null && review?.Resume == null ? "routes" : "plan");
         }
         catch (OperationCanceledException)
         {
@@ -726,7 +776,8 @@ public partial class MainWindow : Window
         catch (RouterException exception)
         {
             connected = false;
-            if (useSaved && exception.Kind == RouterError.AuthenticationFailed)
+            // HTTP 401 при чтении может означать потерю сеанса уже после успешного входа.
+            if (useSaved && exception is { Kind: RouterError.AuthenticationFailed, LoginStep: LoginStep.Submit })
             {
                 if (profile == null) await ForgetConnectionAsync();
                 else
@@ -735,14 +786,24 @@ public partial class MainWindow : Window
                     catch (Exception ex) when (ReconnectStore.IsStorageError(ex)) { reconnectStorageError = true; }
                 }
             }
+            ndw4Failure = exception.Ndw4Failure;
+            if (remote && exception.Ndw4Failure != null) alternativeLogin = session?.OfferedNdw2;
             connectionMessage = exception.Kind switch
             {
-                RouterError.AuthenticationFailed => "AuthError",
-                RouterError.AccessDenied => "PermissionError",
+                RouterError.AuthenticationFailed when exception.LoginStep == LoginStep.Submit => "AuthError",
+                RouterError.AuthenticationFailed when exception.LoginStep == LoginStep.Ndw2Selected => "AuthNdw2Selected",
+                RouterError.InvalidResponse or RouterError.AuthenticationFailed when exception.Ndw4Failure?.Phase == 1 => "AuthNdw4Begin",
+                RouterError.AuthenticationFailed when exception.LoginStep == LoginStep.Ndw4Signature => "AuthNdw4Signature",
+                RouterError.AuthenticationFailed when exception.Ndw4Failure?.Phase == 3 => "AuthNdw4Confirm",
+                RouterError.AuthenticationFailed when exception.LoginStep == LoginStep.Ndw4 => "AuthNdw4Rejected",
+                RouterError.InvalidResponse when exception.LoginStep == LoginStep.Ndw4 => "AuthNdw4Invalid",
+                RouterError.AuthenticationFailed when exception.LoginStep == LoginStep.Startup => "AuthStartup",
+                RouterError.AuthenticationFailed => "SessionExpired",
                 RouterError.CertificateError => remote ? "RemoteCertificate" : "CertificateError",
                 RouterError.Timeout => "TimeoutError",
+                RouterError.NameResolutionFailed => "RouterDnsError",
                 RouterError.Unreachable => "NetworkError",
-                _ => "RouterError"
+                _ => ResponseFailure(exception)
             };
         }
         finally
@@ -772,6 +833,7 @@ public partial class MainWindow : Window
             FindButton.IsEnabled = true;
             Translate();
         }
+        if (attempted && connected) CheckFirmwareAfterConnection();
     }
 
     private async Task DisconnectAsync()

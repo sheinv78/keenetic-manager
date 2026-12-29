@@ -158,7 +158,10 @@ public sealed class ApplyJournalTests : IDisposable
         using var journal = new ApplyJournal(FileName);
         var device = new Device(Baseline) { Saved = Target };
         using var client = new RouterClient(Address, device);
-        Assert.Equal("JournalReadFailed", (await journal.InspectAsync(client, Baseline, default))!.Message);
+        var review = await journal.InspectAsync(client, Baseline, default);
+        Assert.Equal("JournalReadFailed", review!.Message);
+        Assert.Equal(RouterError.StateMismatch, review.ReadError);
+        Assert.True(review.Blocks);
         device.Saved = Baseline;
         Assert.Equal("JournalOriginal", (await journal.InspectAsync(client, Baseline, default))!.Message);
         Assert.Empty(device.Commands);
@@ -215,6 +218,37 @@ public sealed class ApplyJournalTests : IDisposable
             update.ExecuteNonQuery();
         }
         Assert.Throws<InvalidDataException>(() => new ApplyJournal(FileName));
+    }
+
+    [AvaloniaFact]
+    public async Task Login_shows_local_pending_notice_only_for_the_saved_address_without_contacting_the_router()
+    {
+        Interrupt();
+        File.WriteAllText(Settings, Address.ToString());
+        File.WriteAllText(Settings + ".language", "ru");
+        int clients = 0;
+        var window = new MainWindow(Settings, uri =>
+        {
+            clients++;
+            return new RouterClient(uri, new Device(Target));
+        });
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        window.Show();
+        try
+        {
+            var notice = window.FindControl<TextBlock>("JournalPendingNotice")!;
+            var address = window.FindControl<TextBox>("Address")!;
+            while (!notice.IsVisible) await Task.Delay(10, deadline.Token);
+            Assert.Contains("незавершённая операция", notice.Text);
+            Assert.Contains("warning", notice.Classes);
+            Assert.False(window.FindControl<Button>("JournalConfirm")!.IsVisible);
+            address.Text = "http://192.0.2.2";
+            while (notice.IsVisible) await Task.Delay(10, deadline.Token);
+            Assert.Equal(0, clients);
+            Assert.True(ApplyJournal.HasPending(FileName));
+            Assert.False(File.Exists(ApplyJournal.FileFor(Settings, new Uri(address.Text))));
+        }
+        finally { window.Close(); }
     }
 
     [AvaloniaTheory]

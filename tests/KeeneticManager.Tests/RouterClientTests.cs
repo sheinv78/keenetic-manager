@@ -98,12 +98,52 @@ public class RouterClientTests
             Assert.Equal("ip route default ISP\n", configuration);
             Assert.Contains("Cookie: unique-session=abc", requests[1], StringComparison.OrdinalIgnoreCase);
             Assert.Contains("Cookie: unique-session=abc", requests[2], StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("Content-Length: ", requests[1], StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("Transfer-Encoding:", requests[1], StringComparison.OrdinalIgnoreCase);
         }
         finally
         {
             await timeout.CancelAsync();
             listener.Stop();
         }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Login_finishes_the_challenge_and_posts_once_on_the_open_connection(bool withBody)
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var token = timeout.Token;
+        var server = Task.Run(async () =>
+        {
+            using var connection = await listener.AcceptTcpClientAsync(token);
+            await using var stream = connection.GetStream();
+            Task<string> Read() => RouterHttpRequest.ReadHeadersAndDrainBodyAsync(stream, token);
+            ValueTask Send(string message) => stream.WriteAsync(Encoding.ASCII.GetBytes(message), token);
+            Assert.StartsWith("GET /auth HTTP/", await Read());
+            string body = withBody ? "Sign in" : "";
+            await Send("HTTP/1.1 401 Unauthorized\r\nX-NDM-Realm: Keenetic\r\nX-NDM-Challenge: xyz\r\n" +
+                "Set-Cookie: session=first; Path=/; HttpOnly; SameSite=Strict\r\n" +
+                $"Content-Length: {body.Length}\r\n\r\n{body}");
+            var post = await Read();
+            Assert.StartsWith("POST /auth HTTP/", post);
+            Assert.Contains("Cookie: session=first", post);
+            Assert.Contains("Content-Length: ", post);
+            Assert.DoesNotContain("Transfer-Encoding:", post);
+            await Send("HTTP/1.1 200 OK\r\nSet-Cookie: session=next; Path=/; HttpOnly\r\nContent-Length: 0\r\n\r\n");
+            var startup = await Read();
+            Assert.StartsWith("GET /ci/startup-config.txt HTTP/", startup);
+            Assert.Contains("Cookie: session=next", startup);
+            await Send("HTTP/1.1 200 OK\r\nContent-Length: 21\r\nConnection: close\r\n\r\nip route default ISP\n");
+        }, token);
+        using var client = new RouterClient(new Uri($"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}"));
+        var login = client.ReadStartupConfigurationAsync("admin", "correct", token);
+        await Task.WhenAll(server, login);
+        Assert.Equal("ip route default ISP\n", await login);
+        Assert.False(listener.Pending());
     }
 
     [Theory]
@@ -120,6 +160,9 @@ public class RouterClientTests
         using var client = new RouterClient(RouterAddress, handler);
         var error = await Assert.ThrowsAsync<RouterException>(() => client.ReadStartupConfigurationAsync("admin", "secret-password-value"));
         Assert.Equal(kind, error.Kind);
+        Assert.Equal(LoginStep.Startup, error.LoginStep);
+        Assert.Equal((int)status, error.HttpStatus);
+        Assert.Null(error.StartupIssue);
         Assert.DoesNotContain("secret", error.ToString());
         Assert.DoesNotContain("secret-password-value", error.ToString());
     }
@@ -135,6 +178,7 @@ public class RouterClientTests
         }));
         var error = await Assert.ThrowsAsync<RouterException>(() => client.ReadStartupConfigurationAsync("admin", "password"));
         Assert.Equal(RouterError.UnsupportedProtocol, error.Kind);
+        Assert.Equal(LoginStep.Challenge, error.LoginStep);
         Assert.Equal(1, requests);
     }
 
@@ -155,7 +199,27 @@ public class RouterClientTests
         }));
         var error = await Assert.ThrowsAsync<RouterException>(() => client.ReadStartupConfigurationAsync("admin", "wrong"));
         Assert.Equal(RouterError.AuthenticationFailed, error.Kind);
+        Assert.Equal(LoginStep.Submit, error.LoginStep);
         Assert.Equal(new[] { "GET /auth", "POST /auth" }, requests);
+    }
+
+    [Fact]
+    public async Task Dns_failure_stops_before_credentials_without_disclosing_the_host()
+    {
+        int requests = 0;
+        using var client = new RouterClient(new Uri("https://remote.example.org"), new FakeHandler((request, _) =>
+        {
+            requests++;
+            Assert.Equal(HttpMethod.Get, request.Method);
+            Assert.Equal("/auth", request.RequestUri!.AbsolutePath);
+            throw new HttpRequestException(HttpRequestError.NameResolutionError, "remote.example.org");
+        }));
+        var error = await Assert.ThrowsAsync<RouterException>(() =>
+            client.ReadStartupConfigurationAsync("admin", "example-only"));
+        Assert.Equal(RouterError.NameResolutionFailed, error.Kind);
+        Assert.Equal(1, requests);
+        Assert.DoesNotContain("example-only", error.ToString());
+        Assert.DoesNotContain("remote.example.org", error.ToString());
     }
 
     [Fact]
@@ -168,10 +232,13 @@ public class RouterClientTests
     }
 
     [Theory]
-    [InlineData("text/html", "<html>Login</html>")]
-    [InlineData("text/plain", "  <!DOCTYPE html><html></html>")]
-    [InlineData("application/json", "{\"error\":true}")]
-    public async Task Unexpected_login_page_is_not_treated_as_configuration(string type, string body)
+    [InlineData("text/html", "<html>Login</html>", "Html")]
+    [InlineData("text/plain", "  <!DOCTYPE html><html></html>", "Html")]
+    [InlineData("application/json", "{\"error\":true}", "Json")]
+    [InlineData("text/plain", " [{\"error\":true}]", "Json")]
+    [InlineData("text/plain", " \r\n ", "Empty")]
+    [InlineData("text/plain", "value\0", "Binary")]
+    public async Task Unexpected_configuration_is_classified_without_returning_the_body(string type, string body, string issue)
     {
         using var client = new RouterClient(RouterAddress, new FakeHandler((request, _) => Task.FromResult(
             request.RequestUri!.AbsolutePath == "/auth"
@@ -179,6 +246,32 @@ public class RouterClientTests
                 : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, type) })));
         var error = await Assert.ThrowsAsync<RouterException>(() => client.ReadStartupConfigurationAsync("admin", "password"));
         Assert.Equal(RouterError.InvalidResponse, error.Kind);
+        Assert.Equal(LoginStep.Startup, error.LoginStep);
+        Assert.Equal(200, error.HttpStatus);
+        Assert.Equal(issue, error.StartupIssue.ToString());
+        Assert.DoesNotContain(body, error.ToString());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Startup_size_and_decoding_errors_keep_the_request_stage(bool tooLarge)
+    {
+        using var client = new RouterClient(RouterAddress, new FakeHandler((request, _) =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.OK);
+            if (request.RequestUri!.AbsolutePath != "/auth")
+            {
+                response.Content = new ByteArrayContent([0xff]);
+                if (tooLarge) response.Content.Headers.ContentLength = 64 * 1024 * 1024 + 1;
+            }
+            return Task.FromResult(response);
+        }));
+        var error = await Assert.ThrowsAsync<RouterException>(() => client.ReadStartupConfigurationAsync("admin", "password"));
+        Assert.Equal(RouterError.InvalidResponse, error.Kind);
+        Assert.Equal(LoginStep.Startup, error.LoginStep);
+        Assert.Equal(200, error.HttpStatus);
+        Assert.Equal(tooLarge ? StartupIssue.TooLarge : StartupIssue.Encoding, error.StartupIssue);
     }
 
     [Fact]
